@@ -1815,13 +1815,13 @@
       .audit-change { font-variant-numeric: tabular-nums; }
       .audit-change .audit-change-label { display: none; }
       .audit-change strong, .audit-change span { display: block; }
-      .audit-change strong { font-size: 13px; white-space: nowrap; overflow-x: auto; }
+      .audit-change strong { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
       .audit-change span { color: var(--muted); font-size: 12px; margin-top: 4px; }
       .audit-change-value.increase { color: #16866b; }
       .audit-change-value.decrease { color: #cf5362; }
       .audit-ledger-change { margin-top: 8px; }
       .audit-ledger-change .audit-change-value { font-size: 12px; font-weight: 600; }
-      .audit-table.audit-table-compare { min-width: 1420px; }
+      .audit-table.audit-table-compare { min-width: 0; }
       .audit-table-compare .audit-no { width: 4%; }
       .audit-table-compare .audit-coin { width: 12%; }
       .audit-table-compare .audit-quantity { width: 11%; }
@@ -1978,7 +1978,7 @@
 
       .audit-table {
         width: 100%;
-        min-width: 1180px;
+        min-width: 0;
         border-collapse: collapse;
         table-layout: fixed;
       }
@@ -1989,6 +1989,9 @@
         border-bottom: 1px solid var(--line);
         text-align: left;
         vertical-align: middle;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: keep-all;
       }
 
       .audit-table th {
@@ -1996,6 +1999,8 @@
         font-size: 12px;
         font-weight: 800;
       }
+
+      .audit-table .audit-no { padding-inline: 2px; text-align: center; }
 
       .audit-column-sort {
         display: inline-flex;
@@ -2010,6 +2015,8 @@
         font: inherit;
         font-weight: inherit;
         text-align: left;
+        max-width: 100%;
+        white-space: normal;
       }
 
       .audit-column-sort:hover,

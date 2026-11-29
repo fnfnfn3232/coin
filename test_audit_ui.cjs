@@ -108,6 +108,53 @@ async function main() {
     assert.equal(await page.locator('#auditComparisonSelect').inputValue(), reports[1].reportId);
     assert.equal(await page.locator('#auditReportSelect option:checked').textContent(), '2026년 3분기');
     assert.equal(await page.locator('#auditComparisonSelect option:checked').textContent(), '2026년 2분기');
+    async function assertAuditFits() {
+      const layout = await page.locator('.audit-table-wrap').evaluate(wrap => {
+        const table = wrap.querySelector('table'), clip = wrap.getBoundingClientRect();
+        const row = table.querySelector('tbody tr'), cells = [...row.querySelectorAll('td')];
+        const overflow = [];
+        for (const cell of [...table.querySelectorAll('th'), ...cells]) {
+          const bounds = cell.getBoundingClientRect();
+          const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+          for (let node; (node = walker.nextNode());) {
+            if (!node.textContent.trim() || !node.parentElement.getClientRects().length) continue;
+            const range = document.createRange(); range.selectNodeContents(node);
+            for (const rect of range.getClientRects()) if (rect.width > 0 && (rect.right > bounds.right + 1 || rect.left < bounds.left - 1)) {
+              overflow.push(node.textContent.trim().slice(0, 80)); break;
+            }
+          }
+        }
+        return { width: innerWidth, wrap: wrap.clientWidth, scroll: wrap.scrollWidth, right: clip.right,
+          tableRight: table.getBoundingClientRect().right, lastRight: cells.at(-1).getBoundingClientRect().right, overflow };
+      });
+      assert.ok(layout.scroll <= layout.wrap + 1, 'audit columns must fit the panel: ' + JSON.stringify(layout));
+      assert.ok(layout.tableRight <= layout.right + 1 && layout.lastRight <= layout.right + 1, 'the last audit column is visible');
+      assert.deepEqual(layout.overflow, [], 'audit text must wrap inside its own cell at ' + layout.width + 'px');
+    }
+    await page.locator('#auditSearchForm input').fill('BTC');
+    for (const comparison of [reports[1].reportId, 'none']) {
+      await page.locator('#auditComparisonSelect').selectOption(comparison);
+      await page.locator('.audit-table tbody tr').evaluate(row => {
+        row.querySelector('.audit-no').textContent = '595';
+        row.querySelector('.audit-quantity strong').textContent = '123,456,789,012,345,678,901,234,567,890';
+        row.querySelector('[data-audit-value] span').textContent = '분산원장 × 참조 가격 · 긴 보유가치 평가 설명';
+      });
+      for (const width of [2182, 1920, 1440, 1280, 1100, 1024, 821, 820, 390, 320]) {
+        await page.setViewportSize({width,height:1000});
+        await assertAuditFits();
+        if (process.env.AUDIT_SCREENSHOT_PREFIX && [2182,1280,390,320].includes(width)) {
+          await page.locator('.audit-table-wrap').screenshot({path:`${process.env.AUDIT_SCREENSHOT_PREFIX}-fit-${comparison === 'none' ? 'single' : 'compare'}-${width}.png`});
+        }
+      }
+      await page.setViewportSize({width:2182,height:1200});
+      await page.evaluate(() => {document.body.style.zoom = '1.5';});
+      await assertAuditFits();
+      if (process.env.AUDIT_SCREENSHOT_PREFIX) await page.locator('.audit-table-wrap').screenshot({path:`${process.env.AUDIT_SCREENSHOT_PREFIX}-zoom-${comparison === 'none' ? 'single' : 'compare'}.png`});
+      await page.evaluate(() => {document.body.style.zoom = '';});
+    }
+    await page.setViewportSize({width:1440,height:1000});
+    await page.locator('#auditComparisonSelect').selectOption(reports[1].reportId);
+    await page.locator('#auditSearchForm input').fill('');
     const networkGuards = await page.evaluate(() => {
       const previous = data.upbitWalletNetworks;
       const result = { multi: renderUpbitWalletNetworks('USDT'), exact: renderUpbitWalletNetworks('UP2'),
@@ -326,7 +373,7 @@ async function main() {
     await page.locator('#resourcesMenuBtn').click();
     await page.locator('[data-resource-view="ranking"]').first().click();
     assert.equal(await page.evaluate(() => [...window.__auditSockets].filter(socket => socket.readyState === 1).length), 0, 'audit subscriptions stop on navigation');
-    console.log('PASS: official KRW/BTC/USDT/other market filters, multi-market deduplication, reference-price independence, search clearing, historical assets, quarter comparison, history/reload and desktop/mobile layout');
+    console.log('PASS: audit columns and long text fit at 320-2182px and 150% zoom, with/without comparison; market filters, quantities, sorting, history/reload and responsive layout remain intact');
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
