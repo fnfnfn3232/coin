@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-XSo6SoxEw1HT2tKjOWmoen4hLqXMb0V6rb7UqfZLZns='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-Kiese7NBL3eCUQtudvEu9Ar4k2BO1WZ8IjqB/qo7nwQ='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -7541,6 +7541,19 @@
     .coin-issues-panel .coin-issue-delete { background: transparent; border-color: var(--line); color: var(--muted); }
     .coin-issues-panel .coin-issue-delete:hover { color: var(--text); border-color: var(--muted); }
     .coin-issue-error { margin: 12px 0; color: #d0757d; line-height: 1.6; overflow-wrap: anywhere; }
+    .coin-telegram-controls { margin-top: 16px; }
+    .coin-telegram-embed { position: relative; width: 100%; min-width: 0; overflow: hidden; margin-top: 12px; }
+    .coin-telegram-embed[hidden] { display: none; }
+    .coin-telegram-frame { display: block; width: 100%; height: 180px; border: 0; background: transparent; }
+    .coin-telegram-frame.is-loading { visibility: hidden; }
+    .coin-telegram-status { margin: 12px 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+    .coin-telegram-embed[aria-busy="true"] .coin-telegram-status { position: absolute; top: 0; left: 0; }
+    /* The hosted Telegram document needs 300px; preserve its text size in narrow dialogs. */
+    @media(max-width: 360px) {
+      .coin-info-card.coin-telegram-active { scrollbar-gutter: auto; scrollbar-width: none; }
+      .coin-info-card.coin-telegram-active::-webkit-scrollbar { display: none; }
+      .coin-telegram-embed { width: calc(100% + 28px); margin-inline: -14px; }
+    }
     @media(max-width: 640px) { .coin-issues-panel { padding: 18px 14px; } .coin-info-tabs { padding: 0 14px; } }
   </style>
   <script src="./vendor/js-md5.min.js"></script>
@@ -8201,6 +8214,7 @@
       const deleteAuthCancelBtn = document.getElementById("deleteAuthCancelBtn");
       const coinInfoModal = document.getElementById("coinInfoModal");
       let coinIssuesView = null;
+      let coinIssueTelegramEmbed = null;
       const coinIssuesCache = new Map();
       const coinIssuesPending = new Map();
       const coinIntroductionRequests = new Map();
@@ -15733,6 +15747,7 @@
         if (issues && document.getElementById(ids[section]).getAttribute("aria-selected") === "true") return;
         if (coinIssueDraftChanged() && !window.confirm("작성 중인 내용을 버리고 다른 탭으로 이동할까요?")) return;
         if (coinIssuesView?.busy) return;
+        destroyCoinIssueTelegramEmbed();
         for (const [name, id] of Object.entries(ids)) {
           const tab = document.getElementById(id), selected = section === name;
           tab.setAttribute("aria-selected", String(selected));
@@ -15755,6 +15770,7 @@
       }
 
       function renderCoinIssues() {
+        destroyCoinIssueTelegramEmbed();
         const view = coinIssuesView;
         const panel = document.getElementById("coinIssuesPanel");
         if (!view) { panel.replaceChildren(); return; }
@@ -15779,12 +15795,14 @@
           const automatic = ["coinness", "telegram"].includes(view.post.source);
           const telegram = view.post.source === "telegram";
           const sourceUrl = view.post.source === "coinness" && /^https:\/\/coinness\.com\/news\/[1-9]\d*$/.test(view.post.sourceUrl || "")
-            || telegram && /^https:\/\/t\.me\/(?:BChoSN|umjuninsight|deganlululala|enjoymyhobby|officialunivercityofcrypto|JoshuaDeukKOR|fireant_crypto|shrimp_notice)\/[1-9]\d{0,15}$/.test(view.post.sourceUrl || "")
+            || telegram && coinIssueTelegramUrl(view.post)
             ? view.post.sourceUrl : "";
           content = `<article class="coin-issues-article">${admin && !automatic ? `<div class="coin-issues-toolbar">${button("edit", "수정")}</div>` : ""}
             <h3>${escapeHtml(view.post.title)}</h3><div class="coin-issues-meta">${escapeHtml(attribution(view.post))} · ${escapeHtml(coinIssueDate(view.post.createdAt))}
               ${view.post.revision > 1 ? ` · 수정 ${escapeHtml(coinIssueDate(view.post.updatedAt))}` : ""}</div>
             <pre class="coin-issue-text">${escapeHtml(view.post.body)}</pre>
+            ${telegram && sourceUrl ? `<div class="coin-telegram-controls"><button type="button" data-coin-issue-action="telegram" aria-expanded="false" aria-controls="coinIssueTelegramEmbed">원문·이미지 보기</button></div>
+              <div id="coinIssueTelegramEmbed" class="coin-telegram-embed" hidden></div>` : ""}
             ${sourceUrl ? `<p><a href="${escapeAttr(sourceUrl)}" target="_blank" rel="noopener noreferrer">${telegram ? "텔레그램" : "코인니스"} 원문 보기</a></p>` : ""}
             <div class="coin-issue-footer">${button("list", "목록")}${admin ? button("delete", "삭제", "coin-issue-delete") : ""}</div></article>`;
         } else {
@@ -15798,6 +15816,104 @@
         }
         panel.innerHTML = content + '<p id="coinIssueError" class="coin-issue-error" role="alert"></p>';
         document.getElementById("coinIssueError").textContent = view.error || "";
+      }
+
+      function coinIssueTelegramUrl(post) {
+        return post?.source === "telegram" && /^https:\/\/t\.me\/(?:BChoSN|umjuninsight|deganlululala|enjoymyhobby|officialunivercityofcrypto|JoshuaDeukKOR|fireant_crypto|shrimp_notice)\/[1-9]\d{0,15}$/.test(post.sourceUrl || "")
+          ? post.sourceUrl : "";
+      }
+
+      function destroyCoinIssueTelegramEmbed() {
+        const embedded = coinIssueTelegramEmbed;
+        coinIssueTelegramEmbed = null;
+        if (embedded) {
+          clearTimeout(embedded.timeout);
+          window.removeEventListener("message", embedded.onMessage);
+          embedded.observer?.disconnect();
+          embedded.frame.remove();
+        }
+        const host = document.getElementById("coinIssueTelegramEmbed");
+        if (host) { host.replaceChildren(); host.hidden = true; host.removeAttribute("aria-busy"); }
+        coinInfoModal.querySelector(".coin-info-card")?.classList.remove("coin-telegram-active");
+        const toggle = document.querySelector('[data-coin-issue-action="telegram"]');
+        if (toggle) { toggle.setAttribute("aria-expanded", "false"); toggle.textContent = "원문·이미지 보기"; }
+      }
+
+      function mountCoinIssueTelegramEmbed(view) {
+        destroyCoinIssueTelegramEmbed();
+        const source = coinIssueTelegramUrl(view?.post), host = document.getElementById("coinIssueTelegramEmbed");
+        if (!source || !host || view !== coinIssuesView || view.mode !== "read" || !canReadCoinIssueCache()
+          || coinInfoModal.classList.contains("hidden") || document.getElementById("coinIssuesPanel").hidden) return;
+        const toggle = document.querySelector('[data-coin-issue-action="telegram"]');
+        host.hidden = false; host.setAttribute("aria-busy", "true");
+        coinInfoModal.querySelector(".coin-info-card")?.classList.add("coin-telegram-active");
+        toggle.setAttribute("aria-expanded", "true"); toggle.textContent = "원문·이미지 닫기";
+        const status = document.createElement("p");
+        status.className = "coin-telegram-status"; status.setAttribute("role", "status");
+        status.textContent = "텔레그램 게시물을 불러오는 중입니다.";
+        host.append(status);
+        const frame = document.createElement("iframe");
+        frame.id = "coin-telegram-post"; frame.className = "coin-telegram-frame is-loading";
+        frame.title = "텔레그램 원문·이미지";
+        frame.referrerPolicy = "no-referrer";
+        frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+        frame.setAttribute("allow", "autoplay 'none'; camera 'none'; microphone 'none'; geolocation 'none'; fullscreen");
+        const embedded = { view, postId: view.post.id, frame, onMessage: null, observer: null, timeout: 0, ready: false };
+        coinIssueTelegramEmbed = embedded;
+        const current = () => coinIssueTelegramEmbed === embedded && coinIssuesView === view && view.mode === "read"
+          && view.post?.id === embedded.postId && host.isConnected && !host.hidden;
+        const send = (event, data = {}) => {
+          if (current()) frame.contentWindow?.postMessage(JSON.stringify({ ...data, event }), "https://t.me");
+        };
+        const visible = () => {
+          const rect = frame.getBoundingClientRect();
+          if (embedded.ready && !document.hidden && rect.bottom > 0 && rect.top < window.innerHeight) send("visible", { frame: frame.id });
+        };
+        const fail = () => {
+          if (embedded.failed || !current()) return;
+          embedded.failed = true;
+          clearTimeout(embedded.timeout); embedded.observer?.disconnect();
+          window.removeEventListener("message", embedded.onMessage); frame.remove();
+          host.setAttribute("aria-busy", "false");
+          status.hidden = false; status.textContent = "게시물을 표시할 수 없습니다.";
+          const retry = document.createElement("button");
+          retry.type = "button"; retry.dataset.coinIssueAction = "telegram-retry"; retry.textContent = "다시 시도";
+          host.append(retry);
+        };
+        // Accept only the official frame's bounded sizing/readiness messages, never navigation or HTML.
+        embedded.onMessage = event => {
+          if (!current() || event.origin !== "https://t.me" || event.source !== frame.contentWindow
+            || typeof event.data !== "string" || event.data.length > 4096) return;
+          let message;
+          try { message = JSON.parse(event.data); } catch (_) { return; }
+          if (!message || typeof message !== "object") return;
+          if (message.event === "ready" || message.event === "resize") {
+            const height = Number(message.height);
+            if (message.event === "resize" && (!Number.isFinite(height) || height <= 0 || height > 20000)) return;
+            if (!canReadCoinIssueCache() || !current()) return;
+            if (message.event === "resize") frame.style.height = Math.max(100, Math.ceil(height)) + "px";
+            const firstReady = !embedded.ready;
+            embedded.ready = true; clearTimeout(embedded.timeout);
+            frame.classList.remove("is-loading"); host.setAttribute("aria-busy", "false"); status.hidden = true;
+            if (firstReady) { send("focus", { has_focus: document.hasFocus() }); visible(); }
+          } else if (message.event === "get_coords" && ["string", "number"].includes(typeof message._cb)
+            && String(message._cb).length <= 64) {
+            const rect = frame.getBoundingClientRect();
+            send("callback", { _cb: message._cb, value: { frameTop: rect.top, frameBottom: rect.bottom, frameLeft: rect.left, frameRight: rect.right } });
+          }
+        };
+        window.addEventListener("message", embedded.onMessage);
+        if (typeof IntersectionObserver === "function") {
+          embedded.observer = new IntersectionObserver(visible);
+          embedded.observer.observe(frame);
+        }
+        frame.addEventListener("error", fail, { once: true });
+        embedded.timeout = setTimeout(fail, 15000);
+        if (!navigator.onLine) { fail(); return; }
+        const url = new URL(source);
+        url.searchParams.set("embed", "1"); url.searchParams.set("userpic", "false");
+        frame.src = url.href;
+        host.append(frame);
       }
 
       function canReadCoinIssueCache() {
@@ -15832,6 +15948,7 @@
       }
 
       async function loadCoinIssues(id = "", background = false, fresh = false) {
+        if (!background) destroyCoinIssueTelegramEmbed();
         const view = coinIssuesView;
         if (!view || !canReadCoinIssueCache()) return;
         const request = ++view.request;
@@ -15962,6 +16079,11 @@
         const post = event.target.closest("[data-coin-issue-id]");
         if (post) { loadCoinIssues(post.dataset.coinIssueId); return; }
         const action = event.target.closest("[data-coin-issue-action]")?.dataset.coinIssueAction;
+        if (action === "telegram" || action === "telegram-retry") {
+          if (action === "telegram" && coinIssueTelegramEmbed) destroyCoinIssueTelegramEmbed();
+          else mountCoinIssueTelegramEmbed(view);
+          return;
+        }
         if (["new", "edit", "delete"].includes(action) && siteSessionRole !== "admin") return;
         if (action === "edit" && ["coinness", "telegram"].includes(view.post?.source)) return;
         if (action === "new" && view.section !== "issues") return;
@@ -15983,6 +16105,7 @@
 
       function openCoinInfo(symbol, fallbackRow = null) {
         if (coinIssuesView?.busy || (coinIssueDraftChanged() && !window.confirm("작성 중인 내용을 버리고 다른 코인을 열까요?"))) return;
+        destroyCoinIssueTelegramEmbed();
         fallbackRow ||= getBoardRows(state.board).find(row => getComparableSymbol(row) === symbol) || null;
         const info = getCoinInfo(symbol, fallbackRow);
         coinIssuesView?.details.clear();
@@ -16028,6 +16151,7 @@
         if (force !== true && (coinIssuesView?.busy || (coinIssueDraftChanged() && !window.confirm("작성 중인 내용을 버리고 닫을까요?")))) return;
         coinIssuesView?.details.clear();
         coinIssuesView?.pendingDetails.clear();
+        destroyCoinIssueTelegramEmbed();
         coinIssuesView = null;
         document.getElementById("coinIssuesPanel").replaceChildren();
         coinInfoModal.classList.add("hidden");

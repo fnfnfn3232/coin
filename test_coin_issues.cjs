@@ -25,6 +25,8 @@ async function main() {
     || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined) });
   const errors = [];
   const requests = [];
+  const telegramRequests = [];
+  let telegramMode = 'ready';
   let slowAsset = '';
   let releaseSlow;
   let failIssueLists = false;
@@ -41,6 +43,14 @@ async function main() {
       await context.route('https://**/*', async route => {
         const url = new URL(route.request().url());
         const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' };
+        if (url.hostname === 't.me') {
+          telegramRequests.push(url.href);
+          if (telegramMode === 'abort') return route.abort();
+          return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+            <body style="margin:0;background:#171b1c;color:#e3e9eb;font:16px sans-serif"><div style="padding:12px;box-sizing:border-box;width:100%">
+              <p>Telegram public post</p><img alt="Telegram post photo" width="300" height="200" style="display:block;width:100%;height:200px;object-fit:cover;background:#1d626c" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="><p>Original text and image</p></div>
+              ${telegramMode === 'ready' ? `<script>window.sendWidget = data => parent.postMessage(JSON.stringify(data), '${origin}'); sendWidget({event:'ready'}); sendWidget({event:'resize',height:420});</script>` : ''}</body></html>` });
+        }
         if (url.origin === origin) {
           const file = path.join(__dirname, url.pathname.slice('/coin/'.length) || 'index.html');
           if (file.endsWith('data.js')) return route.fulfill({ body: 'window.BOARD_DATA=null;', contentType: 'text/javascript' });
@@ -310,6 +320,67 @@ async function main() {
     assert.equal(await livePage.getByRole('link', { name: '텔레그램 원문 보기' }).getAttribute('href'), telegram.sourceUrl);
     assert.equal(await livePage.getByRole('button', { name: '수정', exact: true }).count(), 0);
     assert.equal(await livePage.locator('#coinIssuesPanel script').count(), 0);
+    assert.equal(telegramRequests.length, 0, 'opening coin info, lists and text does not contact Telegram');
+    const embedToggle = livePage.getByRole('button', { name: '원문·이미지 보기', exact: true });
+    await embedToggle.click();
+    await livePage.waitForFunction(() => coinIssueTelegramEmbed?.ready);
+    assert.equal(telegramRequests.length, 1);
+    assert.equal(telegramRequests[0], telegram.sourceUrl + '?embed=1&userpic=false');
+    const widget = livePage.frameLocator('#coin-telegram-post');
+    const widgetFrame = livePage.frames().find(frame => frame.url().startsWith('https://t.me/'));
+    await widget.getByAltText('Telegram post photo').waitFor();
+    assert.equal(await livePage.locator('#coin-telegram-post').getAttribute('referrerpolicy'), 'no-referrer');
+    assert.match(await livePage.locator('#coin-telegram-post').getAttribute('sandbox'), /allow-scripts/);
+    assert.doesNotMatch(await livePage.locator('#coin-telegram-post').getAttribute('sandbox'), /allow-top-navigation/);
+    assert.equal(await widgetFrame.evaluate(() => { try { return parent.sessionStorage.length; } catch (_) { return 'blocked'; } }), 'blocked');
+    await livePage.evaluate(() => {
+      const frame = document.getElementById('coin-telegram-post');
+      for (const [origin, source, data] of [['https://evil.test', frame.contentWindow, JSON.stringify({event:'resize',height:9999})],
+        ['https://t.me', window, JSON.stringify({event:'resize',height:9999})], ['https://t.me', frame.contentWindow, 'not JSON'],
+        ['https://t.me', frame.contentWindow, JSON.stringify({event:'resize',height:900000})]]) {
+        window.dispatchEvent(new MessageEvent('message', {origin,source,data}));
+      }
+    });
+    assert.equal(await livePage.locator('#coin-telegram-post').evaluate(frame => frame.style.height), '420px');
+    await widgetFrame.evaluate(() => sendWidget({event:'resize',height:610,width:999999}));
+    await livePage.waitForFunction(() => document.getElementById('coin-telegram-post')?.style.height === '610px');
+    for (const width of [1440, 390, 320]) {
+      await livePage.setViewportSize({width,height:900});
+      await livePage.locator('#coinIssueTelegramEmbed').scrollIntoViewIfNeeded();
+      assert.equal(await livePage.locator('#coinIssuesPanel').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+      await livePage.locator('#coinInfoModal').screenshot({path:path.join(screenshotRoot, 'coin-telegram-embed-' + width + '.png')});
+    }
+    assert.equal(telegramRequests.length, 1, 'resizing and viewing images do not remount the external post');
+    await livePage.getByRole('button', { name: '원문·이미지 닫기', exact: true }).click();
+    assert.equal(await livePage.locator('#coin-telegram-post').count(), 0);
+    assert.equal(await livePage.locator('#coinIssueTelegramEmbed').isVisible(), false);
+    await livePage.getByRole('button', { name: '원문·이미지 보기', exact: true }).click();
+    await livePage.waitForFunction(() => coinIssueTelegramEmbed?.ready);
+    await livePage.locator('#coinIntroTab').click();
+    assert.equal(await livePage.locator('#coin-telegram-post').count(), 0, 'intro tab tears down the external frame');
+    await livePage.locator('#coinIssuesTab').click();
+    assert.equal(await livePage.locator('#coin-telegram-post').count(), 0, 'returning to issues never automatically reloads media');
+    telegramMode = 'silent';
+    await livePage.getByRole('button', { name: '원문·이미지 보기', exact: true }).click();
+    await livePage.clock.fastForward(15001);
+    assert.equal(await livePage.getByText('게시물을 표시할 수 없습니다.', {exact:true}).isVisible(), true);
+    assert.equal(await livePage.locator('#coin-telegram-post').count(), 0, 'unresponsive embeds are detached');
+    assert.equal(await livePage.getByRole('link', { name: '텔레그램 원문 보기' }).getAttribute('href'), telegram.sourceUrl);
+    telegramMode = 'ready';
+    await livePage.getByRole('button', { name: '다시 시도', exact: true }).click();
+    await livePage.waitForFunction(() => coinIssueTelegramEmbed?.ready);
+    assert.equal(await livePage.locator('.coin-issue-text').textContent(), telegram.body);
+    await livePage.getByRole('button', { name: '목록', exact: true }).click();
+    assert.equal(await livePage.locator('#coin-telegram-post').count(), 0, 'returning to the list stops media');
+    await livePage.getByRole('button', { name: telegram.title, exact: true }).click();
+    await livePage.evaluate(() => {
+      window.__originalTelegramPost = coinIssuesView.post;
+      coinIssuesView.post = {...coinIssuesView.post,sourceUrl:'https://t.me.evil.test/shrimp_notice/123'};
+      renderCoinIssues();
+    });
+    assert.equal(await livePage.locator('[data-coin-issue-action="telegram"]').count(), 0);
+    await livePage.evaluate(() => { coinIssuesView.post = window.__originalTelegramPost; delete window.__originalTelegramPost; renderCoinIssues(); });
+    await livePage.setViewportSize({ width: 1440, height: 980 });
     await assertQuietDelete(livePage);
     await livePage.locator('#coinInfoModal').screenshot({ path: path.join(screenshotRoot, 'coin-telegram-issue-desktop.png') });
     await livePage.setViewportSize({ width: 390, height: 844 });
@@ -403,8 +474,28 @@ async function main() {
     assert.equal(await paged.page.evaluate(() => coinIssuesView.page), 50);
     assert.equal(await paged.page.getByRole('button', { name: '다음', exact: true }).count(), 0);
     await paged.context.close();
+    posts.set('SKY:skyprotocol', [telegram]);
+    const embeddedMember = await start('member', true);
+    await embeddedMember.page.evaluate(() => openCoinInfo('SKY'));
+    await embeddedMember.page.locator('#coinIssuesTab').click();
+    await embeddedMember.page.getByRole('button', {name:telegram.title,exact:true}).click();
+    await embeddedMember.page.getByRole('button', {name:'원문·이미지 보기',exact:true}).click();
+    await embeddedMember.page.waitForFunction(() => coinIssueTelegramEmbed?.ready);
+    await embeddedMember.page.locator('#coinInfoCloseBtn').click();
+    assert.equal(await embeddedMember.page.locator('#coin-telegram-post').count(),0,'closing the coin modal tears down the frame');
+    await embeddedMember.page.evaluate(() => {openCoinInfo('SKY');setCoinInfoTab('issues');});
+    await embeddedMember.page.getByRole('button', {name:telegram.title,exact:true}).click();
+    await embeddedMember.page.getByRole('button', {name:'원문·이미지 보기',exact:true}).click();
+    await embeddedMember.page.waitForFunction(() => coinIssueTelegramEmbed?.ready);
+    await embeddedMember.page.evaluate(() => handleServerAuthExpired());
+    assert.equal(await embeddedMember.page.locator('#coin-telegram-post').count(),0,'logout/expiry removes the external browsing context');
+    assert.equal(await embeddedMember.page.evaluate(() => coinIssueTelegramEmbed),null);
+    const afterEmbedExpiry = telegramRequests.length;
+    await embeddedMember.page.clock.fastForward(20000);
+    assert.equal(telegramRequests.length,afterEmbedExpiry,'expired users never retry or recreate media');
+    await embeddedMember.context.close();
     assert.deepEqual(errors, []);
-    console.log('PASS: synchronous first/repeat article opening without detail HTTP, bounded inline bodies, coalesced long-body prefetch, revision invalidation, admin CRUD, automatic news, XSS, drafts, expiry/logout privacy and responsive layout');
+    console.log('PASS: instant articles, bounded bodies, admin CRUD, automatic news, XSS, drafts, responsive Telegram click-only embeds, trusted-frame messages, retries, tab/list/modal teardown and expiry/logout privacy');
   } finally { await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
