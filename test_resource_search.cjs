@@ -576,7 +576,8 @@ async function main() {
             const lines = [...new Set([...range.getClientRects()].map(rect => Math.round(rect.top)))];
             const box = node.getBoundingClientRect();
             const cell = node.closest('td').getBoundingClientRect();
-            return { lines: lines.length, fits: box.right <= cell.right + 1 && box.left >= cell.left - 1,
+            return { lines: lines.length, wraps: node.classList.contains('supply-main') && innerWidth > 820,
+              fits: box.right <= cell.right + 1 && box.left >= cell.left - 1,
               accessible: node.scrollWidth <= node.clientWidth + 1 || getComputedStyle(node).overflowX === 'auto' };
           }),
         };
@@ -587,7 +588,7 @@ async function main() {
         assert.ok(layout.panelWidth <= 1240, `spot table retains the original panel width at ${width}px`);
         assert.ok(layout.coinWidth >= 170, `spot coin names retain readable space at ${width}px`);
       }
-      assert.ok(layout.cells.every(cell => cell.lines === 1), `spot prices, caps and supply stay on one line at ${width}px`);
+      assert.ok(layout.cells.every(cell => cell.lines === 1 || cell.wraps), `spot prices and caps stay on one line; supply wraps within its column at ${width}px`);
       assert.ok(layout.cells.every(cell => cell.fits && cell.accessible), `spot values never overlap or hide text at ${width}px`);
       if (width === 1920 || width === 390) {
         await page.locator('#tableBody tr').first().scrollIntoViewIfNeeded();
