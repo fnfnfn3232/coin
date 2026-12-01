@@ -2911,6 +2911,12 @@ function marketDataWithoutRefreshHistory(payload) {
   safe.noticeRefresh = Object.fromEntries(Object.entries(payload.noticeRefresh || {}).map(([name, status]) => [name, status?.error ? { error: true } : {}]));
   if (payload.robinhoodRefresh) safe.robinhoodRefresh = { error: Boolean(payload.robinhoodRefresh.error) };
   delete safe.spotMarketCatalogs;
+  if (payload.futuresListings) safe.futuresListings = Object.fromEntries(
+    ["binance", "bybit", "okx", "coinbase", "bitget", "gateio"].filter(exchange => payload.futuresListings[exchange]).map(exchange => {
+      const entry = payload.futuresListings[exchange];
+      return [exchange, { version: entry.version, observedAt: entry.observedAt, assets: entry.assets, assetIds: entry.assetIds,
+        ...(entry.error ? { error: true } : {}) }];
+    }));
   safe.spotMarketStatus = Object.fromEntries(["bybit", "bitget"].map(board => {
     const status = payload.spotMarketStatus?.[board];
     return [board, { usePublicFeed: Boolean(status?.listingsError || status?.quotesError) }];

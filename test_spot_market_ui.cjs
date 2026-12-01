@@ -97,14 +97,17 @@ async function main() {
       data.futuresListings = { ...old, binance: { ...old.binance, observedAt: Date.now() / 1000 - 21601 },
         bybit: { ...old.bybit, observedAt: Date.now() / 1000 + 3600 } };
       const expired = renderSpotFuturesListings(row);
+      data.futuresListings = { binance: { ...old.binance, assetIds: { BTC: ['unrelated-bitcoin'] } } };
+      const wrongId = renderSpotFuturesListings({ ...row, marketIdentityVerified: true, coingeckoId: 'bitcoin' });
       data.futuresListings = old;
-      return { before, expired, conflict: renderSpotFuturesListings({ ...row, assetIdentityConflict: true }),
+      return { before, expired, wrongId, conflict: renderSpotFuturesListings({ ...row, assetIdentityConflict: true }),
         gensyn: renderSpotFuturesListings({ symbol: 'AI', englishName: 'Gensyn', exchange: 'upbit' }),
         pepe: renderSpotFuturesListings({ symbol: 'PEPE', englishName: 'Pepe', exchange: 'binance' }) };
     });
     assert.match(guards.before, /data-futures-listing="binance"/);
     assert.doesNotMatch(guards.expired, /data-futures-listing="(?:binance|bybit)"/);
     assert.doesNotMatch(guards.conflict, /data-futures-listing=/);
+    assert.doesNotMatch(guards.wrongId, /data-futures-listing=/);
     assert.doesNotMatch(guards.gensyn, /data-futures-listing=/, 'Gensyn cannot inherit Sleepless AI listings');
     assert.match(guards.pepe, /data-futures-listing="binance"/);
     if (process.env.SPOT_SCREENSHOT_PREFIX) await spotRow.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-1440.png' });

@@ -120,7 +120,7 @@ def fetch_contracts(fetch, exchange, now):
 
 def collect_listings(fetch, boards, previous, now):
     previous = previous or {}
-    names, own = {}, {}
+    names, own, references = {}, {}, {}
     for exchange, rows in boards.items():
         own[exchange] = {}
         for row in rows:
@@ -131,11 +131,13 @@ def collect_listings(fetch, boards, previous, now):
                 continue
             names.setdefault(symbol, set()).add(name)
             own[exchange].setdefault(symbol, set()).add(name)
+            references.setdefault(symbol, []).append({**row, "referenceExchange": exchange})
     known = set(names)
 
     def collect(exchange):
         old = previous.get(exchange) or {}
-        if old.get("version") == 1 and 0 <= now - int(old.get("checkedAt") or 0) < 600 and not old.get("error"):
+        if (old.get("version") == 1 and isinstance(old.get("assetIds"), dict)
+                and 0 <= now - int(old.get("checkedAt") or 0) < 600 and not old.get("error")):
             return exchange, old
         try:
             bases = fetch_contracts(fetch, exchange, now)
@@ -155,7 +157,7 @@ def collect_listings(fetch, boards, previous, now):
                     name = by_id.get(item.get("base_currency_uuid"))
                     if name:
                         official_names.setdefault(item.get("base_currency"), set()).add(name)
-            assets = {}
+            assets, asset_ids = {}, {}
             for raw in sorted(bases):
                 symbol = underlying(raw, known)
                 candidates = (official_names.get(raw) if exchange == "coinbase" else
@@ -163,10 +165,20 @@ def collect_listings(fetch, boards, previous, now):
                 # An ambiguous ticker is not evidence that both unrelated projects are listed.
                 if not candidates or not all(same_name(symbol, a, b) for a in candidates for b in candidates):
                     continue
+                refs = [row for row in references.get(symbol, [])
+                        if any(same_name(symbol, name, row.get("englishName")) for name in candidates)]
+                direct = [row for row in refs if row["referenceExchange"] == exchange]
+                ids = {row["coingeckoId"] for row in (direct or refs)
+                       if row.get("marketIdentityVerified") is True and row.get("coingeckoId")}
+                if len(ids) > 1:
+                    continue
                 for name in sorted(candidates):
                     key = canonical(symbol, name)
                     assets.setdefault(key, []).append(name)
-            return exchange, {"version": 1, "bases": sorted(bases), "assets": assets, "observedAt": now, "checkedAt": now}
+                    if ids:
+                        asset_ids[key] = sorted(ids)
+            return exchange, {"version": 1, "bases": sorted(bases), "assets": assets, "assetIds": asset_ids,
+                              "observedAt": now, "checkedAt": now}
         except Exception as error:
             usable = old.get("version") == 1 and 0 <= now - int(old.get("observedAt") or 0) <= MAX_AGE
             return exchange, {**(old if usable else {"assets": {}, "bases": [], "observedAt": 0}),

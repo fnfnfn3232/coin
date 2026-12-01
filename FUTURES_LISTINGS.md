@@ -28,3 +28,5 @@ Exchange-specific spot identities take precedence over cross-exchange names.
 Ambiguous ticker-only matches are omitted. Coinbase underlying UUIDs are resolved
 against its official crypto asset metadata. Known multiplier symbols are mapped
 only when that underlying exists. Brand/ticker aliases preserve native spot IDs.
+Conflicting verified CoinGecko IDs are not merged, even when names are identical.
+Raw contract lists and upstream error details stay out of browser responses.

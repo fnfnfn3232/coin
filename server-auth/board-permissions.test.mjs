@@ -259,7 +259,7 @@ test("scoped snapshots retain comparison identity while excluding unrelated data
     coinInfo: { BTC: { englishName: "Bitcoin", koreanName: "비트코인", sources: { bithumb: {
       description: "INTRODUCTION".repeat(40000), explorer: "https://etherscan.io/token/0x1111111111111111111111111111111111111111" } }, listings: {} } },
     futures: { binance: [{ symbol: "BTC", pad: "FUTURES".repeat(30000) }] },
-    futuresListings: { binance: { version: 1, observedAt: 100, assets: { BTC: ["Bitcoin"] } } },
+    futuresListings: { binance: { version: 1, observedAt: 100, assets: { BTC: ["Bitcoin"] }, bases: ["BTC"], checkedAt: 101 } },
     defillamaRankings: { categories: { tvl: [{ pad: "RANKING".repeat(30000) }] } },
     upbitAudit: { rows: [[1, "BTC", "100", "101"]] }, refreshHealth: { history: [{ private: "private incident" }], state: "healthy" } };
   await f.store.writeMarketData(new Request("https://worker.example/api/market-data", { method: "POST", body: JSON.stringify(payload) }));
@@ -273,7 +273,7 @@ test("scoped snapshots retain comparison identity while excluding unrelated data
   assert.equal(scoped.coinInfo.BTC.identityOnly, true);
   assert.doesNotMatch(scopedText, /INTRODUCTION|FUTURES|RANKING|private incident/);
   assert.equal(scoped.futures, undefined);
-  assert.deepEqual(scoped.futuresListings, payload.futuresListings, 'market scope includes only the small listing catalog, not futures price rows');
+  assert.deepEqual(scoped.futuresListings, { binance: { version: 1, observedAt: 100, assets: { BTC: ["Bitcoin"] } } }, 'market scope excludes catalog internals and price rows');
   assert.equal(scoped.upbitAudit, undefined);
   const delivery = await (await f.store.probeComparisonSource('delivery')).json();
   assert.equal(delivery.deliveryVersion, 1);

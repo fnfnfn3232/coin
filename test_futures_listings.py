@@ -131,6 +131,13 @@ class FuturesListingTests(unittest.TestCase):
         self.assertEqual(result["okx"]["assets"], {})
         self.assertEqual(result["binance"]["assets"], {})
 
+    def test_identical_names_with_different_verified_asset_ids_are_not_merged(self):
+        boards = {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin", "coingeckoId": "bitcoin", "marketIdentityVerified": True}],
+                  "binance": [{"symbol": "BTC", "englishName": "Bitcoin", "coingeckoId": "unrelated-bitcoin", "marketIdentityVerified": True}]}
+        result = collect_listings(fetch, boards, None, NOW)
+        self.assertEqual(result["binance"]["assetIds"], {"BTC": ["unrelated-bitcoin"]})
+        self.assertEqual(result["bybit"]["assets"], {})
+
 
 if __name__ == "__main__":
     unittest.main()

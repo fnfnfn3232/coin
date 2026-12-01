@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-rvdtzKZuzejqZZ5WuRXvK57zbFCrT6Oui63oc58L7dg='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-w3zZzb9Sa2Stk8bbedOqYgaoX/7FBCIpaLsIbOSU17Y='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -19763,6 +19763,8 @@
           if (!entry || entry.version !== 1 || !entry.observedAt || entry.observedAt > now + 60 || now - entry.observedAt > 21600) continue;
           const names = entry.assets?.[canonical];
           if (!Array.isArray(names) || row.assetIdentityConflict) continue;
+          const ids = entry.assetIds?.[canonical];
+          if (row.marketIdentityVerified === true && row.coingeckoId && Array.isArray(ids) && ids.length && !ids.includes(row.coingeckoId)) continue;
           const matched = names.some(englishName => typeof englishName === "string" && englishName.length <= 120
             && (spotNamesMatch(canonical, row.englishName, englishName)
               || String(row.englishName || "").normalize("NFKC").trim().toLowerCase() === englishName.normalize("NFKC").trim().toLowerCase()
