@@ -11,12 +11,13 @@ NOW = 1_800_000_000
 
 def catalog(exchange, base="BTC", **changes):
     row = {
-        "binance": {"baseAsset": base, "status": "TRADING", "contractType": "PERPETUAL", "underlyingType": "COIN"},
-        "bybit": {"baseCoin": base, "status": "Trading", "contractType": "LinearPerpetual"},
-        "okx": {"instFamily": base + "-USDT", "state": "live", "instType": "SWAP"},
+        "binance": {"baseAsset": base, "symbol": base + "USDT", "quoteAsset": "USDT", "marginAsset": "USDT", "status": "TRADING", "contractType": "PERPETUAL", "underlyingType": "COIN"},
+        "bybit": {"baseCoin": base, "symbol": base + "USDT", "quoteCoin": "USDT", "settleCoin": "USDT", "status": "Trading", "contractType": "LinearPerpetual"},
+        "okx": {"instFamily": base + "-USDT", "instId": base + "-USDT-SWAP", "settleCcy": "USDT", "ctType": "linear", "state": "live", "instType": "SWAP"},
         "coinbase": {"base_currency": base, "base_currency_uuid": "btc-uuid", "kind": "future", "is_active": True,
-                     "state": "open", "underlying_type": "crypto"},
-        "bitget": {"baseCoin": base, "symbolStatus": "normal", "symbolType": "perpetual", "isRwa": "NO"},
+                     "state": "open", "underlying_type": "crypto", "quote_currency": "USDC", "settlement_currency": "USDC",
+                     "instrument_type": "linear", "instrument_name": base + "_USDC-PERPETUAL", "settlement_period": "perpetual"},
+        "bitget": {"baseCoin": base, "symbol": base + "USDT", "quoteCoin": "USDT", "supportMarginCoins": ["USDT"], "symbolStatus": "normal", "symbolType": "perpetual", "isRwa": "NO"},
         "gateio": {"name": base + "_USDT", "status": "trading", "in_delisting": False},
     }[exchange]
     row.update(changes)
@@ -52,14 +53,14 @@ class FuturesListingTests(unittest.TestCase):
                                   ("gateio", {"contract_type": "stocks"}), ("gateio", {"in_delisting": True})]:
             self.assertEqual(active_contracts(exchange, catalog(exchange, **changes), NOW), set())
 
-    def test_delivery_and_inverse_contracts_count_without_duplicate_marks(self):
+    def test_usdt_delivery_contracts_count_without_duplicate_marks(self):
         for exchange, changes in [("binance", {"contractType": "CURRENT_QUARTER"}),
-                                  ("bybit", {"contractType": "InverseFutures"}),
+                                  ("bybit", {"contractType": "LinearFutures"}),
                                   ("okx", {"instType": "FUTURES"}), ("bitget", {"symbolType": "delivery"})]:
             self.assertEqual(active_contracts(exchange, catalog(exchange, **changes), NOW), {"BTC"})
         self.assertEqual(fetch_contracts(fetch, "binance", NOW), {"BTC"})
 
-    def test_bybit_pagination_and_both_categories(self):
+    def test_bybit_pagination_uses_only_linear_category(self):
         calls = []
         def paged(url):
             query = parse_qs(urlsplit(url).query)
@@ -69,8 +70,8 @@ class FuturesListingTests(unittest.TestCase):
                 value["result"]["nextPageCursor"] = "next"
             return value
         self.assertEqual(fetch_contracts(paged, "bybit", NOW), {"BTC", "ETH"})
-        self.assertEqual(len(calls), 3)
-        self.assertTrue(any(c["category"] == ["inverse"] for c in calls))
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all(c["category"] == ["linear"] for c in calls))
         def loop(url):
             value = catalog("bybit")
             value["result"]["nextPageCursor"] = "loop"
@@ -91,6 +92,9 @@ class FuturesListingTests(unittest.TestCase):
         for exchange in EXCHANGES:
             self.assertEqual(result[exchange]["assets"], {"BTC": ["Bitcoin"]})
             self.assertEqual(result[exchange]["observedAt"], NOW)
+            self.assertEqual(result[exchange]["version"], 2)
+            self.assertEqual(result[exchange]["quoteAsset"], "USDC" if exchange == "coinbase" else "USDT")
+            self.assertIn("BTC", result[exchange]["links"])
         self.assertEqual(boards, original)
         def forbidden(url):
             raise AssertionError("fresh catalogs should not fetch")
@@ -143,25 +147,25 @@ class FuturesListingTests(unittest.TestCase):
     def test_cmc_fallback_uses_all_pages_and_matching_recent_exchange_markets(self):
         at = datetime.fromtimestamp(NOW - 60, timezone.utc).isoformat()
         row = {"exchangeId": 521, "category": "perpetual", "baseSymbol": "BTC", "baseCurrencyName": "Bitcoin",
-               "baseCurrencyId": 1, "lastUpdated": at, "marketUrl": "https://www.bybit.com/trade/usdt/BTCUSDT"}
+               "baseCurrencyId": 1, "quoteSymbol": "USDT", "derivativeTickerId": "BTCUSDT", "lastUpdated": at, "marketUrl": "https://www.bybit.com/trade/usdt/BTCUSDT"}
         calls = []
         def pages(url):
             calls.append(url)
             if "start=1001" in url:
-                return {"data": {"numMarketPairs": 1001, "marketPairs": [{**row, "baseSymbol": "ETH", "baseCurrencyName": "Ethereum"}]}}
+                return {"data": {"numMarketPairs": 1001, "marketPairs": [{**row, "baseSymbol": "ETH", "derivativeTickerId": "ETHUSDT", "baseCurrencyName": "Ethereum"}]}}
             return {"data": {"numMarketPairs": 1001, "marketPairs": [row] * 999 + [{**row, "baseSymbol": "BAD", "exchangeId": 270}]}}
         bases, names, clock = cmc_contracts(pages, "bybit", NOW)
         self.assertEqual(bases, {"BTC", "ETH"})
         self.assertEqual(names["BTC"], {"Bitcoin"})
         self.assertEqual(clock, NOW - 60)
         self.assertEqual(len(calls), 2)
-        for invalid in [{**row, "category": "spot"}, {**row, "lastUpdated": "2020-01-01T00:00:00Z"},
+        for invalid in [{**row, "category": "spot"}, {**row, "quoteSymbol": "USDC"}, {**row, "lastUpdated": "2020-01-01T00:00:00Z"},
                         {**row, "marketUrl": "https://other.example/"}]:
             with self.assertRaises(ValueError):
                 cmc_contracts(lambda url: {"data": {"numMarketPairs": 1, "marketPairs": [invalid]}}, "bybit", NOW)
 
     def test_okx_crypto_policy_migration_does_not_retain_stock_contracts(self):
-        old = {"version": 1, "source": "official", "checkedAt": NOW - 700, "observedAt": NOW - 700,
+        old = {"version": 2, "quoteAsset": "USDT", "links": {}, "source": "official", "checkedAt": NOW - 700, "observedAt": NOW - 700,
                "bases": [f"STOCK{i}" for i in range(100)], "assets": {"STOCK": ["Stock"]}, "assetIds": {}}
         boards = {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin"}]}
         result = collect_listings(fetch, boards, {"okx": old}, NOW)
@@ -171,11 +175,11 @@ class FuturesListingTests(unittest.TestCase):
         self.assertIn("incomplete_futures_catalog", result["okx"]["error"], 'same-policy suspicious drops remain protected')
 
     def test_blocked_official_sources_use_only_recent_unexpired_crypto_fallback(self):
-        row = {"base": "BTC", "coin_id": "bitcoin", "contract_type": "perpetual", "last_traded": NOW - 30,
+        row = {"base": "BTC", "symbol": "BTCUSDT", "target": "USDT", "coin_id": "bitcoin", "contract_type": "perpetual", "last_traded": NOW - 30,
                "expired_at": None, "trade_url": "https://www.bybit.com/trade/usdt/BTCUSDT"}
         invalid = [{**row, **changes, "base": "BAD"} for changes in [
             {"last_traded": NOW - 901}, {"last_traded": NOW + 61}, {"expired_at": NOW - 1},
-            {"contract_type": "option"}, {"rwa_id": "stock"}, {"trade_url": "https://other.example/"}]]
+            {"contract_type": "option"}, {"target": "USDC"}, {"rwa_id": "stock"}, {"trade_url": "https://other.example/"}]]
         def blocked(url):
             if "coingecko" in url:
                 return {"tickers": [row, *invalid]}
@@ -188,6 +192,53 @@ class FuturesListingTests(unittest.TestCase):
         self.assertEqual(result["bybit"]["observedAt"], NOW - 30)
         with self.assertRaises(ValueError):
             fallback_contracts(lambda url: {"tickers": invalid}, "bybit", NOW)
+
+    def test_other_quotes_and_settlement_assets_never_count(self):
+        wrong = {"binance": [{"quoteAsset": "USDC"}, {"marginAsset": "BTC"}],
+                 "bybit": [{"quoteCoin": "USDC"}, {"settleCoin": "BTC"}, {"contractType": "InversePerpetual"}],
+                 "okx": [{"settleCcy": "USDC"}, {"ctType": "inverse"}, {"instId": "BTC-USD-SWAP"}],
+                 "bitget": [{"quoteCoin": "USDC"}, {"supportMarginCoins": ["BTC"]}],
+                 "coinbase": [{"quote_currency": "USD"}, {"settlement_currency": "BTC"}, {"instrument_type": "reversed"}],
+                 "gateio": [{"name": "BTC_USD"}]}
+        for exchange, changes in wrong.items():
+            for change in changes:
+                with self.subTest(exchange=exchange, change=change):
+                    self.assertEqual(active_contracts(exchange, catalog(exchange, **change), NOW), set())
+
+    def test_policy_migration_discards_mixed_quote_cache_even_during_failure(self):
+        mixed = {"version": 1, "checkedAt": NOW, "observedAt": NOW, "assets": {"OLD": ["Old"]}, "assetIds": {}}
+        def broken(url):
+            raise ValueError("unavailable")
+        result = collect_listings(broken, {}, {exchange: mixed for exchange in EXCHANGES}, NOW)
+        self.assertTrue(all(not value["assets"] for value in result.values()))
+
+    def test_delisted_usdt_does_not_survive_as_a_usdc_listing_and_multiplier_links_are_native(self):
+        boards = {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin"}, {"symbol": "PEPE", "englishName": "Pepe"}]}
+        def initial(url):
+            if "binance" not in url:
+                return fetch(url)
+            btc = catalog("binance")["symbols"][0]
+            pepe = catalog("binance", "1000PEPE")["symbols"][0]
+            return {"symbols": [btc, pepe]}
+        first = collect_listings(initial, boards, None, NOW)
+        self.assertEqual(first["binance"]["links"]["PEPE"], "https://www.binance.com/en/futures/1000PEPEUSDT")
+        def delisted(url):
+            if "binance" not in url:
+                return fetch(url)
+            return {"symbols": [catalog("binance")["symbols"][0],
+                catalog("binance", "1000PEPE", status="SETTLING")["symbols"][0],
+                catalog("binance", "PEPE", quoteAsset="USDC", marginAsset="USDC", symbol="PEPEUSDC")["symbols"][0]]}
+        after = collect_listings(delisted, boards, first, NOW + 700)
+        self.assertNotIn("PEPE", after["binance"]["assets"])
+        self.assertNotIn("PEPE", after["binance"]["links"])
+
+    def test_perpetual_link_has_priority_over_dated_contract_in_any_order(self):
+        for contracts in [("PERPETUAL", "CURRENT_QUARTER"), ("CURRENT_QUARTER", "PERPETUAL")]:
+            markets = {}
+            for kind in contracts:
+                symbol = "BTCUSDT" if kind == "PERPETUAL" else "BTCUSDT_261225"
+                active_contracts("binance", catalog("binance", contractType=kind, symbol=symbol), NOW, markets)
+            self.assertEqual(markets["BTC"][1], "https://www.binance.com/en/futures/BTCUSDT")
 
 
 if __name__ == "__main__":

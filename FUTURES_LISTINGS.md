@@ -7,12 +7,23 @@ price rows. The six small local logo files are shared across every row.
 
 Sources:
 
-- Binance USD-M and COIN-M exchangeInfo: https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Exchange-Information
-- Bybit linear and inverse instruments, including all cursor pages: https://bybit-exchange.github.io/docs/v5/market/instrument
+- Binance USDT-quoted and USDT-margined USD-M exchangeInfo: https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Exchange-Information
+- Bybit USDT-quoted and USDT-settled linear instruments, including all cursor pages: https://bybit-exchange.github.io/docs/v5/market/instrument
 - OKX SWAP and FUTURES instruments: https://www.okx.com/docs-v5/en/#public-data-rest-api-get-instruments
 - Coinbase / Deribit public future instruments, consistent with this site's existing Coinbase futures view: https://drb.coinbase.com/api/v2/public/get_instruments?currency=any&kind=future&expired=false
-- Bitget USDT, USDC and coin-margined contracts: https://www.bitget.com/docs/catalog/classic-contract-market/classic-contract-market
-- Gate USDT and BTC perpetual contracts: https://www.gate.com/docs/developers/apiv4/en/futures/
+- Bitget USDT futures only: https://www.bitget.com/docs/catalog/classic-contract-market/classic-contract-market
+- Gate USDT perpetual contracts only: https://www.gate.com/docs/developers/apiv4/en/futures/
+
+Catalog version 2 restricts Coinbase / Deribit to linear USDC-quoted and
+USDC-settled futures. All other exchanges require USDT. Old mixed-quote catalogs
+cannot be reused, including on collection failure or from a browser startup cache.
+The quote restriction applies equally to CoinMarketCap and CoinGecko fallbacks.
+
+Each logo links to the actual native contract in a new tab, with `noopener
+noreferrer`. Multiplier prefixes are retained in URLs, and perpetual contracts
+take priority over dated contracts when both exist. Coinbase uses the official
+Deribit trading interface for this site's Coinbase / Deribit catalog. Browser
+rendering only permits the six known trading domains and expected quote routes.
 
 Only active crypto contracts count. Options, pre-market, upcoming, suspended,
 delisted and explicit non-crypto products do not count. Dated contracts also

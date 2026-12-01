@@ -9,8 +9,13 @@ async function main() {
   const data = require('./test_market_fixture.cjs')();
   const now = Date.now();
   const futuresExchanges = ['binance', 'bybit', 'okx', 'coinbase', 'bitget', 'gateio'];
+  const futuresLinks = { binance: 'https://www.binance.com/en/futures/BTCUSDT', bybit: 'https://www.bybit.com/trade/usdt/BTCUSDT',
+    okx: 'https://www.okx.com/trade-swap/btc-usdt-swap', coinbase: 'https://www.deribit.com/main#/futures?tab=BTC_USDC-PERPETUAL',
+    bitget: 'https://www.bitget.com/futures/usdt/BTCUSDT', gateio: 'https://www.gate.com/futures/USDT/BTC_USDT' };
   data.futuresListings = Object.fromEntries(futuresExchanges.map(exchange => [exchange,
-    { version: 1, observedAt: now / 1000, assets: { BTC: ['Bitcoin'], AI: ['Sleepless AI'], PEPE: ['Pepe'] } }]));
+    { version: 2, quoteAsset: exchange === 'coinbase' ? 'USDC' : 'USDT', observedAt: now / 1000,
+      links: { BTC: futuresLinks[exchange], PEPE: exchange === 'binance' ? 'https://www.binance.com/en/futures/1000PEPEUSDT' : undefined },
+      assets: { BTC: ['Bitcoin'], AI: ['Sleepless AI'], PEPE: ['Pepe'] } }]));
   const expiresAt = now + 3600000;
   const token = `v3.${Math.floor(expiresAt / 1000)}.spot-test.admin.owner.0.test-signature`;
   const base = { pair: 'BTC/USDT', nativeCurrency: 'USDT', priceUpdatedAt: Math.floor(now / 1000) };
@@ -88,6 +93,20 @@ async function main() {
     assert.deepEqual(await page.locator('#marketTable thead th').allTextContents().then(values => values.slice(-4)), ['상장일', '선물상장', '유통 정보', '시총 출처']);
     const spotRow = page.locator('#tableBody tr').filter({ has: page.locator('[data-coin-info-symbol="BTC"]') }).first();
     assert.deepEqual(await spotRow.locator('[data-futures-listing]').evaluateAll(nodes => nodes.map(node => node.dataset.futuresListing)), futuresExchanges);
+    for (const exchange of futuresExchanges) {
+      const logo = spotRow.locator(`[data-futures-listing="${exchange}"]`);
+      assert.equal(await logo.getAttribute('href'), futuresLinks[exchange]);
+      assert.equal(await logo.getAttribute('target'), '_blank');
+      assert.equal(await logo.getAttribute('rel'), 'noopener noreferrer');
+      assert.match(await logo.getAttribute('title'), new RegExp(exchange === 'coinbase' ? 'USDC Futures' : 'USDT Futures'));
+    }
+    const popupEvent = context.waitForEvent('page');
+    await spotRow.locator('[data-futures-listing="binance"]').click();
+    const popup = await popupEvent;
+    await popup.waitForURL(futuresLinks.binance);
+    await popup.waitForLoadState('domcontentloaded');
+    assert.equal(await popup.evaluate(() => window.opener === null), true);
+    await popup.close();
     assert.equal(await spotRow.locator('[data-label="선물상장"]').textContent(), '', 'only logos, no visible exchange names');
     await page.waitForFunction(() => [...document.querySelectorAll('#tableBody tr:first-child .spot-futures-logo img')].every(img => img.complete && img.naturalWidth > 0));
     const guards = await page.evaluate(() => {
@@ -99,8 +118,14 @@ async function main() {
       const expired = renderSpotFuturesListings(row);
       data.futuresListings = { binance: { ...old.binance, assetIds: { BTC: ['unrelated-bitcoin'] } } };
       const wrongId = renderSpotFuturesListings({ ...row, marketIdentityVerified: true, coingeckoId: 'bitcoin' });
+      data.futuresListings = { binance: { ...old.binance, version: 1 } };
+      const mixedCache = renderSpotFuturesListings(row);
+      data.futuresListings = { binance: { ...old.binance, quoteAsset: 'USDC' } };
+      const wrongQuote = renderSpotFuturesListings(row);
+      data.futuresListings = { binance: { ...old.binance, links: { BTC: 'https://evil.example/BTCUSDT' } } };
+      const unsafeLink = renderSpotFuturesListings(row);
       data.futuresListings = old;
-      return { before, expired, wrongId, conflict: renderSpotFuturesListings({ ...row, assetIdentityConflict: true }),
+      return { before, expired, wrongId, mixedCache, wrongQuote, unsafeLink, conflict: renderSpotFuturesListings({ ...row, assetIdentityConflict: true }),
         gensyn: renderSpotFuturesListings({ symbol: 'AI', englishName: 'Gensyn', exchange: 'upbit' }),
         pepe: renderSpotFuturesListings({ symbol: 'PEPE', englishName: 'Pepe', exchange: 'binance' }) };
     });
@@ -108,8 +133,10 @@ async function main() {
     assert.doesNotMatch(guards.expired, /data-futures-listing="(?:binance|bybit)"/);
     assert.doesNotMatch(guards.conflict, /data-futures-listing=/);
     assert.doesNotMatch(guards.wrongId, /data-futures-listing=/);
+    for (const key of ['mixedCache', 'wrongQuote', 'unsafeLink']) assert.doesNotMatch(guards[key], /data-futures-listing=/);
     assert.doesNotMatch(guards.gensyn, /data-futures-listing=/, 'Gensyn cannot inherit Sleepless AI listings');
     assert.match(guards.pepe, /data-futures-listing="binance"/);
+    assert.match(guards.pepe, /href="https:\/\/www.binance.com\/en\/futures\/1000PEPEUSDT"/);
     if (process.env.SPOT_SCREENSHOT_PREFIX) await spotRow.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-1440.png' });
     assert.equal(requests.length, 0, 'no extra spot REST fetch before selection');
     await page.locator('.tab[data-board="bybit"]').click();

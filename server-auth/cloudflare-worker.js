@@ -2914,7 +2914,7 @@ function marketDataWithoutRefreshHistory(payload) {
   if (payload.futuresListings) safe.futuresListings = Object.fromEntries(
     ["binance", "bybit", "okx", "coinbase", "bitget", "gateio"].filter(exchange => payload.futuresListings[exchange]).map(exchange => {
       const entry = payload.futuresListings[exchange];
-      return [exchange, { version: entry.version, observedAt: entry.observedAt, assets: entry.assets, assetIds: entry.assetIds,
+      return [exchange, { version: entry.version, quoteAsset: entry.quoteAsset, links: entry.links, observedAt: entry.observedAt, assets: entry.assets, assetIds: entry.assetIds,
         ...(entry.error ? { error: true } : {}) }];
     }));
   safe.spotMarketStatus = Object.fromEntries(["bybit", "bitget"].map(board => {

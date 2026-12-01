@@ -11,7 +11,38 @@ from urllib.parse import urlsplit
 EXCHANGES = ("binance", "bybit", "okx", "coinbase", "bitget", "gateio")
 MAX_AGE = 6 * 3600
 SYMBOL = re.compile(r"[A-Z0-9]{1,40}")
+CATALOG_VERSION = 2
 COINBASE_URL = "https://drb.coinbase.com/api/v2/public/get_instruments?currency=any&kind=future&expired=false"
+
+
+def listing_quote(exchange):
+    return "USDC" if exchange == "coinbase" else "USDT"
+
+
+def contract_link(exchange, contract, perpetual=True):
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9_.-]{0,100}", contract):
+        return ""
+    if exchange == "binance":
+        return f"https://www.binance.com/en/futures/{contract}"
+    if exchange == "bybit":
+        return f"https://www.bybit.com/trade/{'usdt' if perpetual else 'futures/usdt'}/{contract}"
+    if exchange == "okx":
+        return f"https://www.okx.com/trade-{'swap' if perpetual else 'futures'}/{contract.lower()}"
+    if exchange == "coinbase":
+        return f"https://www.deribit.com/main#/futures?tab={contract}"
+    if exchange == "bitget":
+        return f"https://www.bitget.com/futures/usdt/{contract}"
+    if exchange == "gateio":
+        return f"https://www.gate.com/futures/USDT/{contract}"
+    return ""
+
+
+def remember_market(markets, base, exchange, contract, perpetual=True):
+    url = contract_link(exchange, contract, perpetual)
+    if markets is not None and url:
+        candidate = (0 if perpetual else 1, url)
+        if base not in markets or candidate < markets[base]:
+            markets[base] = candidate
 
 
 def canonical(symbol, name=""):
@@ -35,7 +66,7 @@ def underlying(raw, known):
     return raw
 
 
-def active_contracts(exchange, payload, now):
+def active_contracts(exchange, payload, now, markets=None):
     if exchange == "binance":
         rows = payload.get("symbols") if isinstance(payload, dict) else None
     elif exchange == "bybit":
@@ -56,49 +87,67 @@ def active_contracts(exchange, payload, now):
             valid = row.get("status", row.get("contractStatus")) == "TRADING" and row.get("contractType") in {
                 "PERPETUAL", "CURRENT_QUARTER", "NEXT_QUARTER"}
             valid = valid and row.get("underlyingType", "COIN") == "COIN"
+            valid = valid and row.get("quoteAsset") == "USDT" and row.get("marginAsset") == "USDT"
             base, launch = row.get("baseAsset", ""), row.get("onboardDate")
+            contract, perpetual = str(row.get("symbol") or ""), row.get("contractType") == "PERPETUAL"
+            valid = valid and contract.startswith(base + "USDT")
         elif exchange == "bybit":
             valid = row.get("status") == "Trading" and row.get("contractType") in {
-                "LinearPerpetual", "InversePerpetual", "LinearFutures", "InverseFutures"}
+                "LinearPerpetual", "LinearFutures"}
             valid = valid and not row.get("isPreListing") and str(row.get("symbolType") or "").lower() in {"", "innovation"}
+            valid = valid and row.get("quoteCoin") == "USDT" and row.get("settleCoin") == "USDT"
             base, launch = row.get("baseCoin", ""), row.get("launchTime")
+            contract, perpetual = str(row.get("symbol") or ""), row.get("contractType") == "LinearPerpetual"
+            valid = valid and contract.startswith(base + "USDT")
         elif exchange == "okx":
             valid = row.get("state") == "live" and row.get("instType") in {"SWAP", "FUTURES"}
             valid = valid and str(row.get("instCategory") or "1") == "1"
             base, launch = str(row.get("instFamily") or row.get("uly") or "").split("-")[0], row.get("listTime")
+            contract, perpetual = str(row.get("instId") or ""), row.get("instType") == "SWAP"
+            valid = valid and row.get("settleCcy") == "USDT" and row.get("ctType") == "linear"
+            valid = valid and contract.startswith(base + "-USDT-")
         elif exchange == "bitget":
             valid = row.get("symbolStatus") == "normal" and row.get("symbolType") in {"perpetual", "delivery"}
             valid = valid and row.get("isRwa") != "YES"
+            valid = valid and row.get("quoteCoin") == "USDT" and "USDT" in (row.get("supportMarginCoins") or [])
             base, launch = row.get("baseCoin", ""), row.get("launchTime")
+            contract, perpetual = str(row.get("symbol") or ""), row.get("symbolType") == "perpetual"
+            valid = valid and contract.startswith(base + "USDT")
         elif exchange == "coinbase":
             valid = row.get("kind") == "future" and row.get("is_active") is True and row.get("state") == "open"
             valid = valid and row.get("underlying_type") == "crypto"
+            valid = valid and row.get("quote_currency") == "USDC" and row.get("settlement_currency") == "USDC" and row.get("instrument_type") == "linear"
             base, launch = row.get("base_currency", ""), row.get("creation_timestamp")
+            contract, perpetual = str(row.get("instrument_name") or ""), row.get("settlement_period") == "perpetual"
+            valid = valid and contract.startswith(base + "_USDC-")
         else:
             valid = row.get("in_delisting") is False and row.get("status") == "trading"
             valid = valid and str(row.get("contract_type") or "").lower() in {"", "crypto"}
             base, launch = str(row.get("name") or "").split("_")[0], row.get("launch_time")
+            contract, perpetual = str(row.get("name") or ""), True
+            valid = valid and contract == base + "_USDT"
         if launch not in (None, ""):
             try:
                 valid = valid and float(launch) <= now * (1 if exchange == "gateio" else 1000)
             except (TypeError, ValueError):
                 valid = False
-        if valid and SYMBOL.fullmatch(base):
+        if valid and SYMBOL.fullmatch(base) and contract_link(exchange, contract, perpetual):
             result.add(base)
+            remember_market(markets, base, exchange, contract, perpetual)
     return result
 
 
-def fetch_contracts(fetch, exchange, now):
+def fetch_contracts(fetch, exchange, now, markets=None):
     if exchange == "bybit":
         bases = set()
-        for category in ("linear", "inverse"):
+        for category in ("linear",):
             cursor, seen = "", set()
             for _ in range(12):
                 params = {"category": category, "status": "Trading", "limit": 1000}
                 if cursor:
                     params["cursor"] = cursor
                 payload = fetch("https://api.bybit.com/v5/market/instruments-info?" + urlencode(params))
-                bases.update(active_contracts(exchange, payload, now))
+                bases.update(active_contracts(exchange, payload, now, markets))
                 cursor = str((payload.get("result") or {}).get("nextPageCursor") or "")
                 if not cursor:
                     break
@@ -109,15 +158,15 @@ def fetch_contracts(fetch, exchange, now):
                 raise ValueError("futures_pagination_incomplete")
         return bases
     urls = {
-        "binance": ["https://fapi.binance.com/fapi/v1/exchangeInfo", "https://dapi.binance.com/dapi/v1/exchangeInfo"],
+        "binance": ["https://fapi.binance.com/fapi/v1/exchangeInfo"],
         "okx": [f"https://www.okx.com/api/v5/public/instruments?instType={kind}" for kind in ("SWAP", "FUTURES")],
         "coinbase": [COINBASE_URL],
-        "bitget": [f"https://api.bitget.com/api/v2/mix/market/contracts?productType={kind}-FUTURES" for kind in ("USDT", "USDC", "COIN")],
-        "gateio": [f"https://api.gateio.ws/api/v4/futures/{settle}/contracts" for settle in ("usdt", "btc")],
+        "bitget": ["https://api.bitget.com/api/v2/mix/market/contracts?productType=USDT-FUTURES"],
+        "gateio": ["https://api.gateio.ws/api/v4/futures/usdt/contracts"],
     }
     bases = set()
     for url in urls[exchange]:
-        bases.update(active_contracts(exchange, fetch(url), now))
+        bases.update(active_contracts(exchange, fetch(url), now, markets))
     return bases
 
 
@@ -139,21 +188,26 @@ def collect_listings(fetch, boards, previous, now):
 
     def collect(exchange):
         old = previous.get(exchange) or {}
-        if (old.get("version") == 1 and isinstance(old.get("assetIds"), dict) and (exchange != "okx" or old.get("cryptoOnly") is True)
+        if old.get("version") != CATALOG_VERSION or old.get("quoteAsset") != listing_quote(exchange):
+            old = {}
+        if (isinstance(old.get("assetIds"), dict) and isinstance(old.get("links"), dict) and (exchange != "okx" or old.get("cryptoOnly") is True)
                 and 0 <= now - int(old.get("checkedAt") or 0) < 600 and not old.get("error")):
             return exchange, old
         try:
             source, observed_at, fallback_ids, fallback_names = "official", now, {}, {}
+            markets = {}
             try:
-                bases = fetch_contracts(fetch, exchange, now)
+                bases = fetch_contracts(fetch, exchange, now, markets)
             except Exception:
                 if exchange not in {"binance", "bybit"}:
                     raise
+                markets.clear()
                 try:
-                    bases, fallback_names, observed_at = cmc_contracts(fetch, exchange, now)
+                    bases, fallback_names, observed_at = cmc_contracts(fetch, exchange, now, markets)
                     source = "coinmarketcap_recent_derivatives"
                 except Exception:
-                    bases, fallback_ids, observed_at = fallback_contracts(fetch, exchange, now)
+                    markets.clear()
+                    bases, fallback_ids, observed_at = fallback_contracts(fetch, exchange, now, markets)
                     source = "coingecko_recent_derivatives"
             if not bases:
                 raise ValueError("empty_active_futures")
@@ -172,7 +226,7 @@ def collect_listings(fetch, boards, previous, now):
                     name = by_id.get(item.get("base_currency_uuid"))
                     if name:
                         official_names.setdefault(item.get("base_currency"), set()).add(name)
-            assets, asset_ids = {}, {}
+            assets, asset_ids, asset_markets = {}, {}, {}
             for raw in sorted(bases):
                 symbol = underlying(raw, known)
                 candidates = fallback_names.get(raw) or (official_names.get(raw) if exchange == "coinbase" else
@@ -196,21 +250,26 @@ def collect_listings(fetch, boards, previous, now):
                     continue
                 for name in sorted(candidates):
                     key = canonical(symbol, name)
+                    if raw not in markets:
+                        continue
                     assets.setdefault(key, []).append(name)
+                    if key not in asset_markets or markets[raw] < asset_markets[key]:
+                        asset_markets[key] = markets[raw]
                     if ids:
                         asset_ids[key] = sorted(ids)
-            return exchange, {"version": 1, "bases": sorted(bases), "assets": assets, "assetIds": asset_ids,
+            return exchange, {"version": CATALOG_VERSION, "quoteAsset": listing_quote(exchange), "links": {key: item[1] for key, item in asset_markets.items()},
+                              "bases": sorted(bases), "assets": assets, "assetIds": asset_ids,
                               "observedAt": observed_at, "checkedAt": now, "source": source, "cryptoOnly": True}
         except Exception as error:
-            usable = old.get("version") == 1 and 0 <= now - int(old.get("observedAt") or 0) <= MAX_AGE
+            usable = old.get("version") == CATALOG_VERSION and 0 <= now - int(old.get("observedAt") or 0) <= MAX_AGE
             return exchange, {**(old if usable else {"assets": {}, "bases": [], "observedAt": 0}),
-                              "version": 1, "checkedAt": now, "error": f"{type(error).__name__}:{str(error)[:100]}"}
+                              "version": CATALOG_VERSION, "quoteAsset": listing_quote(exchange), "checkedAt": now, "error": f"{type(error).__name__}:{str(error)[:100]}"}
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         return dict(pool.map(collect, EXCHANGES))
 
 
-def cmc_contracts(fetch, exchange, now):
+def cmc_contracts(fetch, exchange, now, markets=None):
     exchange_id = {"binance": 270, "bybit": 521}[exchange]
     bases, names, times = set(), {}, []
     for start in range(1, 8001, 1000):
@@ -221,7 +280,7 @@ def cmc_contracts(fetch, exchange, now):
             raise ValueError("invalid_cmc_derivatives")
         for row in rows:
             base, name = str(row.get("baseSymbol") or ""), str(row.get("baseCurrencyName") or "")
-            if (row.get("exchangeId") != exchange_id or row.get("category") != "perpetual"
+            if (row.get("exchangeId") != exchange_id or row.get("category") != "perpetual" or row.get("quoteSymbol") != "USDT"
                     or not SYMBOL.fullmatch(base) or not name or len(name) > 120 or not row.get("baseCurrencyId")):
                 continue
             try:
@@ -235,7 +294,11 @@ def cmc_contracts(fetch, exchange, now):
                     continue
             except (ValueError, TypeError):
                 continue
+            contract = str(row.get("derivativeTickerId") or "")
+            if not re.fullmatch(r"[A-Z0-9]+USDT", contract):
+                continue
             bases.add(base)
+            remember_market(markets, base, exchange, contract)
             names.setdefault(base, set()).add(name)
             times.append(int(at))
         if start + len(rows) > int(data.get("numMarketPairs") or 0):
@@ -247,7 +310,7 @@ def cmc_contracts(fetch, exchange, now):
     return bases, names, min(times)
 
 
-def fallback_contracts(fetch, exchange, now):
+def fallback_contracts(fetch, exchange, now, markets=None):
     exchange_id = {"binance": "binance_futures", "bybit": "bybit"}[exchange]
     payload = fetch(f"https://api.coingecko.com/api/v3/derivatives/exchanges/{exchange_id}?include_tickers=all")
     rows = payload.get("tickers") if isinstance(payload, dict) else None
@@ -255,7 +318,7 @@ def fallback_contracts(fetch, exchange, now):
         raise ValueError("invalid_derivatives_fallback")
     bases, ids, times = set(), {}, []
     for row in rows:
-        if not isinstance(row, dict) or row.get("rwa_id"):
+        if not isinstance(row, dict) or row.get("rwa_id") or row.get("target") != "USDT":
             continue
         base, asset_id = str(row.get("base") or ""), str(row.get("coin_id") or "")
         if not SYMBOL.fullmatch(base) or not re.fullmatch(r"[a-z0-9-]{1,120}", asset_id):
@@ -272,7 +335,11 @@ def fallback_contracts(fetch, exchange, now):
                 continue
         except (ValueError, TypeError):
             continue
+        contract = str(row.get("symbol") or "")
+        if not re.fullmatch(r"[A-Z0-9]+USDT(?:[_-][A-Z0-9-]+)?", contract):
+            continue
         bases.add(base)
+        remember_market(markets, base, exchange, contract, kind == "perpetual")
         ids.setdefault(base, set()).add(asset_id)
         times.append(int(at))
     if not bases:

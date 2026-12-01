@@ -4881,6 +4881,7 @@ def make_payload(previous_payload: dict | None = None) -> dict:
         }, ensure_ascii=False))
     futures_listings = collect_futures_listings(fetch_spot, boards, (previous_payload or {}).get("futuresListings"), spot_now)
     print("Futures listing coverage:", json.dumps({exchange: {
+        "version": entry.get("version"), "quoteAsset": entry.get("quoteAsset"), "links": len(entry.get("links") or {}),
         "contracts": len(entry.get("bases") or []), "assets": len(entry.get("assets") or {}),
         "observedAt": entry.get("observedAt"), "error": entry.get("error", ""),
     } for exchange, entry in futures_listings.items()}, separators=(",", ":")))
