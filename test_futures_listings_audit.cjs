@@ -19,3 +19,11 @@ assert.equal(audit(ambiguous).counts.bybit.shown, 1);
 assert.equal(audit(ambiguous).missing.length, 0);
 assert.equal(audit(ambiguous).identityReview.length, 1);
 console.log('Futures full-render coverage regression checks passed');
+const multiplier = { boards: { bitget: [{ symbol: 'CHEEMS', englishName: 'Cheems (cheems.pet)' },
+  { symbol: 'NEIROCTO', englishName: 'Neiro' }] }, futuresListings: {
+  binance: { ...entry, bases: ['1000CHEEMS'], assets: { '1000CHEEMS': ['Cheems (cheems.pet)'] },
+    links: { '1000CHEEMS': 'https://www.binance.com/en/futures/1000CHEEMSUSDT' } },
+  bybit: { ...entry, bases: ['1000NEIROCTO'], assets: { NEIRO: ['Neiro'] }, links: { NEIRO: 'https://www.bybit.com/trade/usdt/1000NEIROCTOUSDT' } } } };
+assert.equal(audit(multiplier).missing.length, 0);
+assert.equal(audit(multiplier).counts.binance.shown, 1);
+assert.equal(audit(multiplier).counts.bybit.shown, 1);

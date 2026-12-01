@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-QR4k6fpa6ircE8w8fCviCCmmrjDS1hEK+NgN8lN257Q='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-OocIFj2dBYD2VevsuPnyA2oQMbrHNg4LQ8T84HdatPc='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -19782,7 +19782,9 @@
           const quote = exchange === "coinbase" ? "USDC" : "USDT";
           if (!entry || entry.version !== 2 || entry.quoteAsset !== quote || !entry.observedAt || entry.observedAt > now + 60 || now - entry.observedAt > 21600) continue;
           let link = "";
-          for (const key of new Set([canonical, String(row.symbol || "").toUpperCase()])) {
+          for (const key of new Set([canonical, String(row.symbol || "").toUpperCase(),
+            ...["1000", "10000", "1000000"].map(prefix => prefix + canonical),
+            ...(canonical === "NEIROCTO" && row.englishName === "Neiro" ? ["NEIRO"] : [])])) {
             const candidateLink = spotFuturesMarketLink(exchange, entry.links?.[key]);
             const names = entry.assets?.[key];
             if (!candidateLink || !Array.isArray(names) || row.assetIdentityConflict) continue;
