@@ -8,6 +8,11 @@ on:
       - ".github/workflows/auto-refresh-data.yml"
       - "build_data.py"
       - "futures_listings.py"
+      - "futures-listing-aliases.json"
+      - "comparison-identity.js"
+      - ".github/scripts/futures-listing-aliases.cjs"
+      - ".github/scripts/audit-futures-listings.cjs"
+      - "test_futures_listings_audit.cjs"
       - "test_futures_listings.py"
       - "upbit_audit.py"
       - "upbit_asset_names.py"
@@ -103,7 +108,10 @@ jobs:
         run: python -m unittest test_upbit_wallet_networks.py test_upbit_audit_market.py test_upbit_asset_names.py test_upbit_audit.py test_coinbase_futures.py test_coin_logos.py test_binance_futures.py test_bybit_futures.py test_market_identity.py test_exchange_notices.py test_refresh_health.py test_apywa_ratings.py test_robinhood_market.py test_spot_market.py test_spot_listing_notices.py
 
       - name: Verify six-exchange futures listings
-        run: python -m unittest test_futures_listings.py
+        run: |
+          node .github/scripts/futures-listing-aliases.cjs
+          node test_futures_listings_audit.cjs
+          python -m unittest test_futures_listings.py
 
       - name: Rebuild data (retry)
         run: |
@@ -118,6 +126,11 @@ jobs:
           done
           echo "Build failed after retries"
           exit 1
+
+      - name: Audit rendered futures coverage across every spot board
+        # A metadata omission must not stop fresh market prices from publishing.
+        continue-on-error: true
+        run: node .github/scripts/audit-futures-listings.cjs board_snapshot.json
 
       - name: Check real component freshness
         id: health

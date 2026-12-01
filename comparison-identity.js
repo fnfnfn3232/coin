@@ -189,7 +189,19 @@
     return assets;
   }
 
-  const api = Object.freeze({ matches, symbol, contracts, uniqueCatalog, contentAsset, contentAliases, contentTarget });
+  const listingNames = {
+    AWE: ["awe", "awenetwork"], GAS: ["gas", "neogas"], HOME: ["home", "defiapp"],
+    ARPA: ["arpa", "arpanetwork"], MAGIC: ["magic", "treasure"],
+    KERNEL: ["kernel", "kerneldao"], TOWNS: ["towns", "townsprotocol"],
+    FLOCK: ["flock", "flockio"], ELSA: ["elsa", "heyelsa"], PROMPT: ["prompt", "wayfinder"],
+    LDO: ["lidodao", "lidodaotoken"], JASMY: ["jasmy", "jasmycoin"],
+  };
+  function listingNameAliases() {
+    return Object.fromEntries([...new Set([...Object.keys(aliases), ...Object.keys(contentNames), ...Object.keys(listingNames)])].sort()
+      .map(key => [key, [...new Set([...(aliases[key] || []), ...(contentNames[key] || []), ...(listingNames[key] || [])])].sort()]));
+  }
+
+  const api = Object.freeze({ matches, symbol, contracts, uniqueCatalog, contentAsset, contentAliases, contentTarget, listingNameAliases });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BlockscopeComparisonIdentity = api;
 })(globalThis);

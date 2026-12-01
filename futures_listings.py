@@ -1,6 +1,8 @@
 """Compact, server-refreshed futures listing evidence for spot market rows."""
 
 import re
+import json
+from pathlib import Path
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
@@ -12,11 +14,20 @@ EXCHANGES = ("binance", "bybit", "okx", "coinbase", "bitget", "gateio")
 MAX_AGE = 6 * 3600
 SYMBOL = re.compile(r"[A-Z0-9]{1,40}")
 CATALOG_VERSION = 2
+MATCHING_VERSION = 2
+NAME_ALIASES = json.loads(Path(__file__).with_name("futures-listing-aliases.json").read_text(encoding="utf-8"))
 COINBASE_URL = "https://drb.coinbase.com/api/v2/public/get_instruments?currency=any&kind=future&expired=false"
 
 
 def listing_quote(exchange):
     return "USDC" if exchange == "coinbase" else "USDT"
+
+
+def listing_names_match(symbol, first, second):
+    if same_name(symbol, first, second):
+        return True
+    group = NAME_ALIASES.get(symbol) or []
+    return name_key(first) in group and name_key(second) in group
 
 
 def contract_link(exchange, contract, perpetual=True):
@@ -179,8 +190,6 @@ def collect_listings(fetch, boards, previous, now):
             symbol, name = row.get("symbol", ""), row.get("englishName", "")
             if not SYMBOL.fullmatch(symbol) or not name or row.get("assetIdentityConflict"):
                 continue
-            if name_key(name) == name_key(symbol) and symbol not in {"XRP", "EOS", "TRON", "NEAR", "PEPE", "BONK", "WIF", "ORDI"}:
-                continue
             names.setdefault(symbol, set()).add(name)
             own[exchange].setdefault(symbol, set()).add(name)
             references.setdefault(symbol, []).append({**row, "referenceExchange": exchange})
@@ -190,7 +199,7 @@ def collect_listings(fetch, boards, previous, now):
         old = previous.get(exchange) or {}
         if old.get("version") != CATALOG_VERSION or old.get("quoteAsset") != listing_quote(exchange):
             old = {}
-        if (isinstance(old.get("assetIds"), dict) and isinstance(old.get("links"), dict) and (exchange != "okx" or old.get("cryptoOnly") is True)
+        if (old.get("matchingVersion") == MATCHING_VERSION and isinstance(old.get("assetIds"), dict) and isinstance(old.get("links"), dict) and (exchange != "okx" or old.get("cryptoOnly") is True)
                 and 0 <= now - int(old.get("checkedAt") or 0) < 600 and not old.get("error")):
             return exchange, old
         try:
@@ -229,9 +238,11 @@ def collect_listings(fetch, boards, previous, now):
             assets, asset_ids, asset_markets = {}, {}, {}
             for raw in sorted(bases):
                 symbol = underlying(raw, known)
-                candidates = fallback_names.get(raw) or (official_names.get(raw) if exchange == "coinbase" else
-                                                         own.get(exchange, {}).get(symbol) or names.get(symbol)) or set()
-                if fallback_names and not any(same_name(symbol, name, row.get("englishName"))
+                # Some active Coinbase underlyings are absent from its spot asset API.
+                # Fall back to cross-board identity only when names and verified IDs agree below.
+                candidates = (fallback_names.get(raw) or official_names.get(raw)
+                              or own.get(exchange, {}).get(symbol) or names.get(symbol) or set())
+                if fallback_names and not any(listing_names_match(symbol, name, row.get("englishName"))
                                               for name in candidates for row in references.get(symbol, [])):
                     continue
                 verified_ids = fallback_ids.get(raw) or set()
@@ -239,10 +250,10 @@ def collect_listings(fetch, boards, previous, now):
                 if verified_rows:
                     candidates = {row["englishName"] for row in verified_rows}
                 # An ambiguous ticker is not evidence that both unrelated projects are listed.
-                if not candidates or not all(same_name(symbol, a, b) for a in candidates for b in candidates):
+                if not candidates or not all(listing_names_match(symbol, a, b) for a in candidates for b in candidates):
                     continue
                 refs = [row for row in references.get(symbol, [])
-                        if any(same_name(symbol, name, row.get("englishName")) for name in candidates)]
+                        if any(listing_names_match(symbol, name, row.get("englishName")) for name in candidates)]
                 direct = [row for row in refs if row["referenceExchange"] == exchange]
                 ids = verified_ids or {row["coingeckoId"] for row in (direct or refs)
                                       if row.get("marketIdentityVerified") is True and row.get("coingeckoId")}
@@ -252,12 +263,13 @@ def collect_listings(fetch, boards, previous, now):
                     key = canonical(symbol, name)
                     if raw not in markets:
                         continue
-                    assets.setdefault(key, []).append(name)
+                    accepted = {name, *(row["englishName"] for row in refs if listing_names_match(symbol, name, row["englishName"]))}
+                    assets[key] = sorted(set(assets.get(key, [])) | accepted)
                     if key not in asset_markets or markets[raw] < asset_markets[key]:
                         asset_markets[key] = markets[raw]
                     if ids:
                         asset_ids[key] = sorted(ids)
-            return exchange, {"version": CATALOG_VERSION, "quoteAsset": listing_quote(exchange), "links": {key: item[1] for key, item in asset_markets.items()},
+            return exchange, {"version": CATALOG_VERSION, "matchingVersion": MATCHING_VERSION, "quoteAsset": listing_quote(exchange), "links": {key: item[1] for key, item in asset_markets.items()},
                               "bases": sorted(bases), "assets": assets, "assetIds": asset_ids,
                               "observedAt": observed_at, "checkedAt": now, "source": source, "cryptoOnly": True}
         except Exception as error:

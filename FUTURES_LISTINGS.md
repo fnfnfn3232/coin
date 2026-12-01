@@ -47,3 +47,32 @@ against its official crypto asset metadata. Known multiplier symbols are mapped
 only when that underlying exists. Brand/ticker aliases preserve native spot IDs.
 Conflicting verified CoinGecko IDs are not merged, even when names are identical.
 Raw contract lists and upstream error details stay out of browser responses.
+
+Matching policy version 2 accepts real project names equal to their ticker (Sui,
+Aave, BNB), rather than treating them as missing identity. Verified branding
+variants are shared from `comparison-identity.js` through the generated
+`futures-listing-aliases.json`; run
+`node .github/scripts/futures-listing-aliases.cjs --write` after editing aliases.
+All equivalent reference names are retained for rendering on different boards.
+When Coinbase's separate spot metadata omits an active futures underlying, an
+unambiguous cross-board identity can supply its name. Conflicting names or
+verified IDs still prevent a match. Native contract keys remain usable when a
+spot row has a different comparison ticker, subject to the same identity checks.
+
+Listing-only naming evidence includes:
+- https://www.binance.com/en/research/projects/arpa
+- https://www.binance.com/en/research/analysis/home
+- https://www.binance.com/en/how-to-buy/magic-token
+- https://docs.neo.org/docs/faq/basic.html
+- https://www.coinbase.com/legal/digital-asset-disclosures
+- https://www.coinbase.com/en-ca/converter/ldo/jasmy
+- https://www.bitget.com/support/articles/12560603828482
+- https://www.heyelsa.ai/
+- https://wayfinder.ai/prompt
+
+Every rebuild audits all spot rows against the raw active contract catalogs and
+the actual browser rendering functions before publishing. It reports unresolved
+ticker collisions separately and fails on a missing badge for an unambiguous
+underlying. Tests deliberately reproduce omissions, unsafe URLs, comparison
+aliases, and unrelated projects sharing a ticker. The audit runs only on the
+build server; it adds no browser requests or per-coin API calls.

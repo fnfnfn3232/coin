@@ -240,6 +240,53 @@ class FuturesListingTests(unittest.TestCase):
                 active_contracts("binance", catalog("binance", contractType=kind, symbol=symbol), NOW, markets)
             self.assertEqual(markets["BTC"][1], "https://www.binance.com/en/futures/BTCUSDT")
 
+    def test_project_names_equal_to_tickers_are_not_filtered(self):
+        for symbol, name in [("SUI", "Sui"), ("AAVE", "Aave"), ("BNB", "BNB"), ("AWE", "Awe")]:
+            def official(url):
+                if url.endswith("/v2/currencies/crypto"):
+                    return {"data": [{"asset_id": "btc-uuid", "name": name, "type": "crypto"}]}
+                host = urlsplit(url).hostname
+                exchange = "binance" if "binance" in host else "gateio" if "gateio" in host else next(e for e in EXCHANGES if e in host)
+                return catalog(exchange, symbol)
+            with self.subTest(symbol=symbol):
+                boards = {"upbit": [{"symbol": symbol, "englishName": name}]}
+                result = collect_listings(official, boards, None, NOW)
+                self.assertTrue(all(symbol in entry["assets"] for entry in result.values()))
+
+    def test_verified_name_variants_are_kept_for_every_board(self):
+        for symbol, first, second in [("CRO", "Cronos", "Crypto.com Coin"), ("HOME", "HOME", "Defi App"),
+                                      ("LDO", "Lido DAO", "Lido DAO Token"), ("JASMY", "JasmyCoin", "Jasmy")]:
+            def official(url):
+                if url.endswith("/v2/currencies/crypto"):
+                    return {"data": [{"asset_id": "btc-uuid", "name": second, "type": "crypto"}]}
+                host = urlsplit(url).hostname
+                exchange = "binance" if "binance" in host else "gateio" if "gateio" in host else next(e for e in EXCHANGES if e in host)
+                return catalog(exchange, symbol)
+            with self.subTest(symbol=symbol):
+                result = collect_listings(official, {"upbit": [{"symbol": symbol, "englishName": first}],
+                                                   "bithumb": [{"symbol": symbol, "englishName": second}]}, None, NOW)
+                self.assertTrue(all(set(entry["assets"][symbol]) == {first, second} for entry in result.values()))
+
+    def test_missing_coinbase_spot_metadata_requires_unambiguous_identity(self):
+        def missing(url):
+            if url.endswith("/v2/currencies/crypto"):
+                return {"data": []}
+            return fetch(url)
+        result = collect_listings(missing, {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin"}]}, None, NOW)
+        self.assertEqual(result["coinbase"]["assets"], {"BTC": ["Bitcoin"]})
+        result = collect_listings(missing, {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin"}],
+                                            "bithumb": [{"symbol": "BTC", "englishName": "Different project"}]}, None, NOW)
+        self.assertEqual(result["coinbase"]["assets"], {})
+
+    def test_matching_policy_upgrade_rebuilds_incomplete_fresh_catalogs(self):
+        boards = {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin"}]}
+        previous = collect_listings(fetch, boards, None, NOW)
+        for entry in previous.values():
+            entry.pop("matchingVersion")
+            entry["assets"] = {}
+        result = collect_listings(fetch, boards, previous, NOW + 30)
+        self.assertTrue(all(entry["assets"] == {"BTC": ["Bitcoin"]} for entry in result.values()))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,455 @@
+{
+  "0G": [
+    "0g",
+    "zerogravity"
+  ],
+  "1INCH": [
+    "1inch",
+    "1inchnetwork"
+  ],
+  "ADA": [
+    "ada",
+    "cardano"
+  ],
+  "AERO": [
+    "aerodrome",
+    "aerodromefinance"
+  ],
+  "AKT": [
+    "akash",
+    "akashnetwork"
+  ],
+  "ALLO": [
+    "allora",
+    "alloranetwork"
+  ],
+  "ANKR": [
+    "ankr",
+    "ankrnetwork"
+  ],
+  "ARPA": [
+    "arpa",
+    "arpanetwork"
+  ],
+  "ATM": [
+    "atleticodemadridfantoken"
+  ],
+  "AUCTION": [
+    "auction",
+    "bounce",
+    "bounceauction",
+    "bouncegovernancetoken",
+    "bouncetoken"
+  ],
+  "AVA": [
+    "ava",
+    "travala"
+  ],
+  "AVNT": [
+    "avantis",
+    "veranta"
+  ],
+  "AWE": [
+    "awe",
+    "awenetwork"
+  ],
+  "B3": [
+    "b3",
+    "b3base"
+  ],
+  "BAND": [
+    "band",
+    "bandprotocol"
+  ],
+  "BILL": [
+    "billions",
+    "billionsnetwork"
+  ],
+  "BR": [
+    "bedrock",
+    "bedrocktoken"
+  ],
+  "BSB": [
+    "blockstreet",
+    "blockstreettoken"
+  ],
+  "C": [
+    "chainbase",
+    "chainbasetoken"
+  ],
+  "CBK": [
+    "cobak",
+    "cobaktoken"
+  ],
+  "CC": [
+    "canton",
+    "cantonnetwork"
+  ],
+  "CFX": [
+    "conflux",
+    "confluxnetwork"
+  ],
+  "CKB": [
+    "ckb",
+    "nervos",
+    "nervosnetwork"
+  ],
+  "CORE": [
+    "core",
+    "coredao"
+  ],
+  "CRO": [
+    "cronos",
+    "cryptocomcoin"
+  ],
+  "CRV": [
+    "curve",
+    "curvedaotoken"
+  ],
+  "CYBER": [
+    "cyber",
+    "cyberconnect"
+  ],
+  "DEBIT": [
+    "teller",
+    "tellerfinance"
+  ],
+  "DEEP": [
+    "deepbook",
+    "deepbookprotocol"
+  ],
+  "EIGEN": [
+    "eigencloud",
+    "eigenlayer"
+  ],
+  "ELSA": [
+    "elsa",
+    "heyelsa"
+  ],
+  "ETC": [
+    "etherclassic",
+    "ethereumclassic"
+  ],
+  "ETH": [
+    "ether",
+    "ethereum"
+  ],
+  "FET": [
+    "artificialsuperintelligence",
+    "artificialsuperintelligencealliance",
+    "fetchai"
+  ],
+  "FLOCK": [
+    "flock",
+    "flockio"
+  ],
+  "FLOKI": [
+    "floki",
+    "flokiinu"
+  ],
+  "FOLD": [
+    "interfold",
+    "theinterfold"
+  ],
+  "FRAX": [
+    "frax",
+    "fraxfinance",
+    "fraxprevfxs"
+  ],
+  "GAS": [
+    "gas",
+    "neogas"
+  ],
+  "GLM": [
+    "golem",
+    "golemnetwork"
+  ],
+  "GMT": [
+    "greenmetaversetoken",
+    "stepn"
+  ],
+  "GPS": [
+    "goplus",
+    "goplussecurity"
+  ],
+  "GRAM": [
+    "gram",
+    "gramprevtoncoin",
+    "toncoin"
+  ],
+  "HAEDAL": [
+    "haedal",
+    "haedalprotocol"
+  ],
+  "HBAR": [
+    "hedera",
+    "hederahashgraph"
+  ],
+  "HOME": [
+    "defiapp",
+    "home"
+  ],
+  "HUNT": [
+    "hunt",
+    "hunttown"
+  ],
+  "ICNT": [
+    "impossiblecloudnetwork",
+    "impossiblecloudnetworktoken"
+  ],
+  "IMX": [
+    "immutable",
+    "immutablex"
+  ],
+  "INJ": [
+    "injective",
+    "injectiveprotocol"
+  ],
+  "IQ": [
+    "iq",
+    "iqwiki"
+  ],
+  "JASMY": [
+    "jasmy",
+    "jasmycoin"
+  ],
+  "KERNEL": [
+    "kernel",
+    "kerneldao"
+  ],
+  "KITE": [
+    "kite",
+    "kiteai"
+  ],
+  "KMNO": [
+    "kamino",
+    "kaminofinance"
+  ],
+  "KNC": [
+    "kybernetwork",
+    "kybernetworkcrystalv2"
+  ],
+  "LDO": [
+    "lidodao",
+    "lidodaotoken"
+  ],
+  "LISTA": [
+    "lista",
+    "listadao"
+  ],
+  "MAGIC": [
+    "magic",
+    "treasure"
+  ],
+  "MANTA": [
+    "manta",
+    "mantanetwork"
+  ],
+  "MEGA": [
+    "mega",
+    "megaeth"
+  ],
+  "MIRA": [
+    "mira",
+    "miranetwork"
+  ],
+  "MLK": [
+    "milk",
+    "milkalliance"
+  ],
+  "MOCA": [
+    "mocacoin",
+    "mocanetwork"
+  ],
+  "MORPHO": [
+    "morpho",
+    "morpholabs",
+    "morphotoken"
+  ],
+  "MTL": [
+    "metal",
+    "metaldao"
+  ],
+  "NEWT": [
+    "newton",
+    "newtonprotocol"
+  ],
+  "NFT": [
+    "ainft",
+    "apenft"
+  ],
+  "OGN": [
+    "originprotocol",
+    "origintoken"
+  ],
+  "ONDO": [
+    "ondo",
+    "ondofinance"
+  ],
+  "ONG": [
+    "ong",
+    "ontologygas"
+  ],
+  "ORDER": [
+    "orderly",
+    "orderlynetwork"
+  ],
+  "ORDI": [
+    "ordi",
+    "ordinals"
+  ],
+  "PCI": [
+    "paycoin",
+    "payprotocolpaycoin"
+  ],
+  "PROM": [
+    "prom",
+    "prometeus"
+  ],
+  "PROMPT": [
+    "prompt",
+    "wayfinder"
+  ],
+  "PUFFER": [
+    "puffer",
+    "pufferfinance"
+  ],
+  "RAD": [
+    "radicle",
+    "radworks"
+  ],
+  "RE": [
+    "re",
+    "reprotocol"
+  ],
+  "RECALL": [
+    "recall",
+    "recallnetwork"
+  ],
+  "RENDER": [
+    "render",
+    "rendernetwork",
+    "rendertoken"
+  ],
+  "REQ": [
+    "request",
+    "requestnetwork"
+  ],
+  "ROBO": [
+    "fabricprotocol",
+    "robotoken"
+  ],
+  "RON": [
+    "ronin",
+    "roninnetwork"
+  ],
+  "SIX": [
+    "six",
+    "sixnetwork"
+  ],
+  "SKL": [
+    "skale",
+    "skalenetwork"
+  ],
+  "SKY": [
+    "sky",
+    "skyprotocol"
+  ],
+  "SNT": [
+    "status",
+    "statusnetwork",
+    "statusnetworktoken"
+  ],
+  "SNX": [
+    "synthetix",
+    "synthetixnetworktoken"
+  ],
+  "SSV": [
+    "ssvnetwork",
+    "ssvtoken"
+  ],
+  "STRAX": [
+    "stratis",
+    "xertra"
+  ],
+  "STRK": [
+    "starknet",
+    "starknettoken"
+  ],
+  "SUSHI": [
+    "sushi",
+    "sushiswap"
+  ],
+  "TFUEL": [
+    "tfuel",
+    "thetafuel"
+  ],
+  "TON": [
+    "gram",
+    "gramprevtoncoin",
+    "toncoin"
+  ],
+  "TOWNS": [
+    "towns",
+    "townsprotocol"
+  ],
+  "TRB": [
+    "tellor",
+    "tellortributes"
+  ],
+  "US": [
+    "talus",
+    "talusnetwork"
+  ],
+  "USDC": [
+    "usdc",
+    "usdcoin"
+  ],
+  "USDE": [
+    "ethenausde",
+    "usdethena"
+  ],
+  "USDG": [
+    "globaldollar",
+    "usdglobaldollar"
+  ],
+  "USDT": [
+    "tether",
+    "tetherusdt"
+  ],
+  "VIRTUAL": [
+    "virtualprotocol",
+    "virtualsprotocol"
+  ],
+  "VTHO": [
+    "vethor",
+    "vethortoken"
+  ],
+  "WAXL": [
+    "axelar",
+    "wrappedaxelar"
+  ],
+  "WAXP": [
+    "wax",
+    "waxp"
+  ],
+  "WCT": [
+    "walletconnect",
+    "walletconnecttoken"
+  ],
+  "WLFI": [
+    "worldlibertyfinancial",
+    "월드파이",
+    "월리파"
+  ],
+  "XLM": [
+    "lumen",
+    "stellar",
+    "stellarlumens"
+  ],
+  "ZRX": [
+    "0x",
+    "0xproject",
+    "0xprotocol"
+  ]
+}
