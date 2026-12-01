@@ -64,6 +64,7 @@ def active_contracts(exchange, payload, now):
             base, launch = row.get("baseCoin", ""), row.get("launchTime")
         elif exchange == "okx":
             valid = row.get("state") == "live" and row.get("instType") in {"SWAP", "FUTURES"}
+            valid = valid and str(row.get("instCategory") or "1") == "1"
             base, launch = str(row.get("instFamily") or row.get("uly") or "").split("-")[0], row.get("listTime")
         elif exchange == "bitget":
             valid = row.get("symbolStatus") == "normal" and row.get("symbolType") in {"perpetual", "delivery"}
@@ -138,7 +139,7 @@ def collect_listings(fetch, boards, previous, now):
 
     def collect(exchange):
         old = previous.get(exchange) or {}
-        if (old.get("version") == 1 and isinstance(old.get("assetIds"), dict)
+        if (old.get("version") == 1 and isinstance(old.get("assetIds"), dict) and (exchange != "okx" or old.get("cryptoOnly") is True)
                 and 0 <= now - int(old.get("checkedAt") or 0) < 600 and not old.get("error")):
             return exchange, old
         try:
@@ -198,7 +199,7 @@ def collect_listings(fetch, boards, previous, now):
                     if ids:
                         asset_ids[key] = sorted(ids)
             return exchange, {"version": 1, "bases": sorted(bases), "assets": assets, "assetIds": asset_ids,
-                              "observedAt": observed_at, "checkedAt": now, "source": source}
+                              "observedAt": observed_at, "checkedAt": now, "source": source, "cryptoOnly": True}
         except Exception as error:
             usable = old.get("version") == 1 and 0 <= now - int(old.get("observedAt") or 0) <= MAX_AGE
             return exchange, {**(old if usable else {"assets": {}, "bases": [], "observedAt": 0}),

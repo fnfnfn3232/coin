@@ -47,6 +47,7 @@ class FuturesListingTests(unittest.TestCase):
                 self.assertEqual(active_contracts(exchange, catalog(exchange, **{launch_field[exchange]: at * (1 if exchange == "gateio" else 1000)}), NOW), set())
         for exchange, changes in [("binance", {"underlyingType": "INDEX"}), ("bybit", {"isPreListing": True}),
                                   ("bybit", {"symbolType": "xstocks"}), ("okx", {"instType": "OPTION"}),
+                                  ("okx", {"instCategory": "3"}), ("okx", {"instCategory": "4"}),
                                   ("coinbase", {"underlying_type": "index"}), ("bitget", {"isRwa": "YES"}),
                                   ("gateio", {"contract_type": "stocks"}), ("gateio", {"in_delisting": True})]:
             self.assertEqual(active_contracts(exchange, catalog(exchange, **changes), NOW), set())
