@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 
 from robinhood_market import name_key, same_name
+from urllib.parse import urlsplit
 
 EXCHANGES = ("binance", "bybit", "okx", "coinbase", "bitget", "gateio")
 MAX_AGE = 6 * 3600
@@ -140,7 +141,14 @@ def collect_listings(fetch, boards, previous, now):
                 and 0 <= now - int(old.get("checkedAt") or 0) < 600 and not old.get("error")):
             return exchange, old
         try:
-            bases = fetch_contracts(fetch, exchange, now)
+            source, observed_at, fallback_ids = "official", now, {}
+            try:
+                bases = fetch_contracts(fetch, exchange, now)
+            except Exception:
+                if exchange not in {"binance", "bybit"}:
+                    raise
+                bases, fallback_ids, observed_at = fallback_contracts(fetch, exchange, now)
+                source = "coingecko_recent_derivatives"
             if not bases:
                 raise ValueError("empty_active_futures")
             prior_bases = old.get("bases") or []
@@ -162,14 +170,18 @@ def collect_listings(fetch, boards, previous, now):
                 symbol = underlying(raw, known)
                 candidates = (official_names.get(raw) if exchange == "coinbase" else
                               own.get(exchange, {}).get(symbol) or names.get(symbol)) or set()
+                verified_ids = fallback_ids.get(raw) or set()
+                verified_rows = [row for row in references.get(symbol, []) if row.get("coingeckoId") in verified_ids]
+                if verified_rows:
+                    candidates = {row["englishName"] for row in verified_rows}
                 # An ambiguous ticker is not evidence that both unrelated projects are listed.
                 if not candidates or not all(same_name(symbol, a, b) for a in candidates for b in candidates):
                     continue
                 refs = [row for row in references.get(symbol, [])
                         if any(same_name(symbol, name, row.get("englishName")) for name in candidates)]
                 direct = [row for row in refs if row["referenceExchange"] == exchange]
-                ids = {row["coingeckoId"] for row in (direct or refs)
-                       if row.get("marketIdentityVerified") is True and row.get("coingeckoId")}
+                ids = verified_ids or {row["coingeckoId"] for row in (direct or refs)
+                                      if row.get("marketIdentityVerified") is True and row.get("coingeckoId")}
                 if len(ids) > 1:
                     continue
                 for name in sorted(candidates):
@@ -178,7 +190,7 @@ def collect_listings(fetch, boards, previous, now):
                     if ids:
                         asset_ids[key] = sorted(ids)
             return exchange, {"version": 1, "bases": sorted(bases), "assets": assets, "assetIds": asset_ids,
-                              "observedAt": now, "checkedAt": now}
+                              "observedAt": observed_at, "checkedAt": now, "source": source}
         except Exception as error:
             usable = old.get("version") == 1 and 0 <= now - int(old.get("observedAt") or 0) <= MAX_AGE
             return exchange, {**(old if usable else {"assets": {}, "bases": [], "observedAt": 0}),
@@ -186,3 +198,36 @@ def collect_listings(fetch, boards, previous, now):
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         return dict(pool.map(collect, EXCHANGES))
+
+
+def fallback_contracts(fetch, exchange, now):
+    exchange_id = {"binance": "binance_futures", "bybit": "bybit"}[exchange]
+    payload = fetch(f"https://api.coingecko.com/api/v3/derivatives/exchanges/{exchange_id}?include_tickers=all")
+    rows = payload.get("tickers") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("invalid_derivatives_fallback")
+    bases, ids, times = set(), {}, []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("rwa_id"):
+            continue
+        base, asset_id = str(row.get("base") or ""), str(row.get("coin_id") or "")
+        if not SYMBOL.fullmatch(base) or not re.fullmatch(r"[a-z0-9-]{1,120}", asset_id):
+            continue
+        try:
+            at = float(row.get("last_traded") or row.get("last_traded_at") or 0)
+            expiry = float(row.get("expired_at") or 0)
+            kind = row.get("contract_type")
+            if not (0 < at <= now + 60 and now - at <= 900
+                    and ((kind == "perpetual" and not expiry) or (kind == "futures" and expiry > now))):
+                continue
+            host = urlsplit(str(row.get("trade_url") or "")).hostname or ""
+            if host not in ({"www.binance.com", "binance.com"} if exchange == "binance" else {"www.bybit.com", "bybit.com"}):
+                continue
+        except (ValueError, TypeError):
+            continue
+        bases.add(base)
+        ids.setdefault(base, set()).add(asset_id)
+        times.append(int(at))
+    if not bases:
+        raise ValueError("no_recent_derivatives_fallback")
+    return bases, ids, min(times)

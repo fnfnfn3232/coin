@@ -2,7 +2,7 @@ import copy
 import unittest
 from urllib.parse import parse_qs, urlsplit
 
-from futures_listings import EXCHANGES, MAX_AGE, active_contracts, collect_listings, fetch_contracts, underlying
+from futures_listings import EXCHANGES, MAX_AGE, active_contracts, collect_listings, fetch_contracts, fallback_contracts, underlying
 
 
 NOW = 1_800_000_000
@@ -137,6 +137,25 @@ class FuturesListingTests(unittest.TestCase):
         result = collect_listings(fetch, boards, None, NOW)
         self.assertEqual(result["binance"]["assetIds"], {"BTC": ["unrelated-bitcoin"]})
         self.assertEqual(result["bybit"]["assets"], {})
+
+    def test_blocked_official_sources_use_only_recent_unexpired_crypto_fallback(self):
+        row = {"base": "BTC", "coin_id": "bitcoin", "contract_type": "perpetual", "last_traded": NOW - 30,
+               "expired_at": None, "trade_url": "https://www.bybit.com/trade/usdt/BTCUSDT"}
+        invalid = [{**row, **changes, "base": "BAD"} for changes in [
+            {"last_traded": NOW - 901}, {"last_traded": NOW + 61}, {"expired_at": NOW - 1},
+            {"contract_type": "option"}, {"rwa_id": "stock"}, {"trade_url": "https://other.example/"}]]
+        def blocked(url):
+            if "coingecko" in url:
+                return {"tickers": [row, *invalid]}
+            raise ValueError("403")
+        bases, ids, at = fallback_contracts(blocked, "bybit", NOW)
+        self.assertEqual((bases, ids, at), ({"BTC"}, {"BTC": {"bitcoin"}}, NOW - 30))
+        result = collect_listings(blocked, {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin"}]}, None, NOW)
+        self.assertEqual(result["bybit"]["assets"], {"BTC": ["Bitcoin"]})
+        self.assertEqual(result["bybit"]["source"], "coingecko_recent_derivatives")
+        self.assertEqual(result["bybit"]["observedAt"], NOW - 30)
+        with self.assertRaises(ValueError):
+            fallback_contracts(lambda url: {"tickers": invalid}, "bybit", NOW)
 
 
 if __name__ == "__main__":

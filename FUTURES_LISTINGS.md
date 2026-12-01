@@ -19,6 +19,11 @@ delisted and explicit non-crypto products do not count. Dated contracts also
 count on the sources that return them; one exchange still produces one mark.
 Gate's badge currently covers its perpetual contract catalogs.
 
+If Binance or Bybit rejects the build server's region, CoinGecko's corresponding
+derivatives exchange catalog is a fallback. Only crypto tickers with a matching
+exchange trade URL, verified coin ID, no expired contract and a trade observation
+within 15 minutes are used. The original observation clock is retained.
+
 Catalogs refresh at most once per ten minutes. An upstream failure retains the
 last verified catalog for at most six hours without advancing its observation
 clock. Hover text identifies a retained listing. Expired or unidentified listings
