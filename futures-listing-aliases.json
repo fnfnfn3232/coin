@@ -3,17 +3,38 @@
     "0g",
     "zerogravity"
   ],
+  "1000CAT": [
+    "1000simonscat",
+    "simonscat"
+  ],
+  "1000CHEEMS": [
+    "1000cheemspet",
+    "cheemscheemspet"
+  ],
+  "1000SATS": [
+    "1000satsordinals",
+    "satsordinals"
+  ],
   "1INCH": [
     "1inch",
     "1inchnetwork"
+  ],
+  "1MBABYDOGE": [
+    "1mxbabydoge",
+    "babydogecoin"
   ],
   "ADA": [
     "ada",
     "cardano"
   ],
   "AERO": [
+    "aero",
     "aerodrome",
     "aerodromefinance"
+  ],
+  "AIXBT": [
+    "aixbt",
+    "aixbtbyvirtuals"
   ],
   "AKT": [
     "akash",
@@ -43,6 +64,7 @@
   ],
   "AVA": [
     "ava",
+    "avatravala",
     "travala"
   ],
   "AVNT": [
@@ -61,6 +83,10 @@
     "band",
     "bandprotocol"
   ],
+  "BEAMX": [
+    "beam",
+    "beamformerlymeritcircle"
+  ],
   "BILL": [
     "billions",
     "billionsnetwork"
@@ -69,13 +95,25 @@
     "bedrock",
     "bedrocktoken"
   ],
+  "BRETT": [
+    "brett",
+    "brettbased"
+  ],
   "BSB": [
     "blockstreet",
     "blockstreettoken"
   ],
+  "BTT": [
+    "bittorrent",
+    "bittorrentnew"
+  ],
   "C": [
     "chainbase",
     "chainbasetoken"
+  ],
+  "CAKE": [
+    "pancake",
+    "pancakeswap"
   ],
   "CBK": [
     "cobak",
@@ -117,6 +155,10 @@
   "DEEP": [
     "deepbook",
     "deepbookprotocol"
+  ],
+  "DRIFT": [
+    "drift",
+    "driftprotocol"
   ],
   "EIGEN": [
     "eigencloud",
@@ -165,6 +207,7 @@
     "golemnetwork"
   ],
   "GMT": [
+    "gmt",
     "greenmetaversetoken",
     "stepn"
   ],
@@ -249,6 +292,10 @@
     "mega",
     "megaeth"
   ],
+  "METIS": [
+    "metis",
+    "metisdao"
+  ],
   "MIRA": [
     "mira",
     "miranetwork"
@@ -261,6 +308,10 @@
     "mocacoin",
     "mocanetwork"
   ],
+  "MOODENG": [
+    "moodeng",
+    "moodengmoodengsolcom"
+  ],
   "MORPHO": [
     "morpho",
     "morpholabs",
@@ -269,6 +320,10 @@
   "MTL": [
     "metal",
     "metaldao"
+  ],
+  "NEIRO": [
+    "firstneiroonethereum",
+    "neiro"
   ],
   "NEWT": [
     "newton",
@@ -302,6 +357,15 @@
     "paycoin",
     "payprotocolpaycoin"
   ],
+  "POL": [
+    "polygon",
+    "polygonecosystemtoken",
+    "polygonprevmatic"
+  ],
+  "POPCAT": [
+    "popcat",
+    "popcatsol"
+  ],
   "PROM": [
     "prom",
     "prometeus"
@@ -313,6 +377,10 @@
   "PUFFER": [
     "puffer",
     "pufferfinance"
+  ],
+  "PUNDIX": [
+    "pundix",
+    "pundixnew"
   ],
   "RAD": [
     "radicle",
@@ -342,6 +410,10 @@
   "RON": [
     "ronin",
     "roninnetwork"
+  ],
+  "ROSE": [
+    "oasis",
+    "oasisnetwork"
   ],
   "SIX": [
     "six",
@@ -376,6 +448,10 @@
     "starknet",
     "starknettoken"
   ],
+  "SUN": [
+    "sun",
+    "sunnew"
+  ],
   "SUSHI": [
     "sushi",
     "sushiswap"
@@ -383,6 +459,11 @@
   "TFUEL": [
     "tfuel",
     "thetafuel"
+  ],
+  "THETA": [
+    "theta",
+    "thetanetwork",
+    "thetatoken"
   ],
   "TON": [
     "gram",
@@ -446,6 +527,10 @@
     "lumen",
     "stellar",
     "stellarlumens"
+  ],
+  "YFI": [
+    "yearn",
+    "yearnfinance"
   ],
   "ZRX": [
     "0x",

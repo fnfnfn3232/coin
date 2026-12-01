@@ -287,6 +287,29 @@ class FuturesListingTests(unittest.TestCase):
         result = collect_listings(fetch, boards, previous, NOW + 30)
         self.assertTrue(all(entry["assets"] == {"BTC": ["Bitcoin"]} for entry in result.values()))
 
+    def test_cmc_mixed_case_and_provider_branding(self):
+        at = datetime.fromtimestamp(NOW - 10, timezone.utc).isoformat()
+        row = {"exchangeId": 521, "category": "perpetual", "baseSymbol": "XAUt", "baseCurrencyName": "Tether Gold",
+               "baseCurrencyId": 5176, "quoteSymbol": "USDT", "derivativeTickerId": "XAUTUSDT", "lastUpdated": at, "marketUrl": "https://www.bybit.com/trade/usdt/XAUTUSDT"}
+        bases, names, _ = cmc_contracts(lambda url: {"data": {"numMarketPairs": 1, "marketPairs": [row]}}, "bybit", NOW)
+        self.assertEqual(bases, {"XAUT"})
+        self.assertEqual(names["XAUT"], {"Tether Gold"})
+        self.assertEqual(underlying("1000NEIROCTO", {"NEIRO"}), "NEIRO")
+        self.assertEqual(underlying("1000NEIROCTO", set()), "1000NEIROCTO")
+
+    def test_unmatched_provider_cannot_be_mistaken_for_same_ticker(self):
+        at = datetime.fromtimestamp(NOW - 10, timezone.utc).isoformat()
+        def fallback(url):
+            if "coinmarketcap" in url:
+                return {"data": {"numMarketPairs": 1, "marketPairs": [{"exchangeId": 521, "category": "perpetual",
+                    "baseSymbol": "EDGE", "baseCurrencyName": "edgeX", "baseCurrencyId": 39720, "quoteSymbol": "USDT",
+                    "derivativeTickerId": "EDGEUSDT", "lastUpdated": at, "marketUrl": "https://www.bybit.com/trade/usdt/EDGEUSDT"}]}}
+            if "api.bybit.com" in url: raise ValueError("region")
+            return fetch(url)
+        result = collect_listings(fallback, {"upbit": [{"symbol": "EDGE", "englishName": "Definitive"}]}, None, NOW)
+        self.assertNotIn("EDGE", result["bybit"]["assets"])
+        self.assertEqual(result["bybit"]["unresolved"], {"EDGE": ["edgeX"]})
+
 
 if __name__ == "__main__":
     unittest.main()

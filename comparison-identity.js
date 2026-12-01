@@ -106,7 +106,8 @@
     if (["upbit", "bithumb"].includes(board) && value === "META2" && nameKey(row?.englishName) === "metadao") return "META";
     // Binance's BEAMX is the gaming BEAM token, not the privacy coin BEAM.
     // https://www.binance.com/en/support/announcement/detail/c8705b752c7c47fc814a373a0f1856ee
-    return value === "BEAMX" && ["binance", "gateio"].includes(board) && nameKey(row.englishName) === "beam" ? "BEAM" : value;
+    return value === "BEAMX" && ["binance", "gateio"].includes(board)
+      && ["beam", "beamformerlymeritcircle"].includes(nameKey(row.englishName)) ? "BEAM" : value;
   }
 
   function contracts(row, info, board) {
@@ -195,6 +196,20 @@
     KERNEL: ["kernel", "kerneldao"], TOWNS: ["towns", "townsprotocol"],
     FLOCK: ["flock", "flockio"], ELSA: ["elsa", "heyelsa"], PROMPT: ["prompt", "wayfinder"],
     LDO: ["lidodao", "lidodaotoken"], JASMY: ["jasmy", "jasmycoin"],
+    POL: ["polygon", "polygonprevmatic", "polygonecosystemtoken"], CAKE: ["pancake", "pancakeswap"],
+    AERO: ["aero", "aerodrome", "aerodromefinance"], SUN: ["sun", "sunnew"],
+    THETA: ["theta", "thetatoken", "thetanetwork"], YFI: ["yearn", "yearnfinance"],
+    ROSE: ["oasis", "oasisnetwork"], GMT: ["gmt", "stepn", "greenmetaversetoken"],
+    PUNDIX: ["pundix", "pundixnew"], AVA: ["ava", "travala", "avatravala"],
+    METIS: ["metis", "metisdao"], AIXBT: ["aixbt", "aixbtbyvirtuals"],
+    BRETT: ["brett", "brettbased"], POPCAT: ["popcat", "popcatsol"],
+    MOODENG: ["moodeng", "moodengmoodengsolcom"], DRIFT: ["drift", "driftprotocol"],
+    "1000CHEEMS": ["1000cheemspet", "cheemscheemspet"],
+    "1MBABYDOGE": ["1mxbabydoge", "babydogecoin"],
+    "1000SATS": ["1000satsordinals", "satsordinals"],
+    "1000CAT": ["1000simonscat", "simonscat"],
+    BEAMX: ["beam", "beamformerlymeritcircle"], NEIRO: ["neiro", "firstneiroonethereum"],
+    BTT: ["bittorrent", "bittorrentnew"],
   };
   function listingNameAliases() {
     return Object.fromEntries([...new Set([...Object.keys(aliases), ...Object.keys(contentNames), ...Object.keys(listingNames)])].sort()

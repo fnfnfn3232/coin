@@ -59,6 +59,11 @@ unambiguous cross-board identity can supply its name. Conflicting names or
 verified IDs still prevent a match. Native contract keys remain usable when a
 spot row has a different comparison ticker, subject to the same identity checks.
 
+Policy version 3 also covers the production CMC path: mixed-case symbols, provider
+branding and NEIRO's native multiplier contract. Names such as edgeX/Definitive,
+Velo/Velodrome and legacy ethDYDX are not assumed interchangeable. Unresolved
+names stay server-side and appear in audit review, never as a claim of listing.
+
 Listing-only naming evidence includes:
 - https://www.binance.com/en/research/projects/arpa
 - https://www.binance.com/en/research/analysis/home

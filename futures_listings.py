@@ -14,7 +14,7 @@ EXCHANGES = ("binance", "bybit", "okx", "coinbase", "bitget", "gateio")
 MAX_AGE = 6 * 3600
 SYMBOL = re.compile(r"[A-Z0-9]{1,40}")
 CATALOG_VERSION = 2
-MATCHING_VERSION = 2
+MATCHING_VERSION = 3
 NAME_ALIASES = json.loads(Path(__file__).with_name("futures-listing-aliases.json").read_text(encoding="utf-8"))
 COINBASE_URL = "https://drb.coinbase.com/api/v2/public/get_instruments?currency=any&kind=future&expired=false"
 
@@ -69,6 +69,8 @@ def canonical(symbol, name=""):
 
 
 def underlying(raw, known):
+    if raw == "1000NEIROCTO" and "NEIRO" in known:
+        return "NEIRO"
     if raw in known:
         return raw
     for prefix in ("1000000", "10000", "1000"):
@@ -235,15 +237,18 @@ def collect_listings(fetch, boards, previous, now):
                     name = by_id.get(item.get("base_currency_uuid"))
                     if name:
                         official_names.setdefault(item.get("base_currency"), set()).add(name)
-            assets, asset_ids, asset_markets = {}, {}, {}
+            assets, asset_ids, asset_markets, unresolved = {}, {}, {}, {}
             for raw in sorted(bases):
                 symbol = underlying(raw, known)
                 # Some active Coinbase underlyings are absent from its spot asset API.
                 # Fall back to cross-board identity only when names and verified IDs agree below.
+                if raw == "BEAM" and fallback_names.get(raw) and "BEAMX" in known:
+                    symbol = "BEAMX"
                 candidates = (fallback_names.get(raw) or official_names.get(raw)
                               or own.get(exchange, {}).get(symbol) or names.get(symbol) or set())
                 if fallback_names and not any(listing_names_match(symbol, name, row.get("englishName"))
                                               for name in candidates for row in references.get(symbol, [])):
+                    unresolved[raw] = sorted(candidates)
                     continue
                 verified_ids = fallback_ids.get(raw) or set()
                 verified_rows = [row for row in references.get(symbol, []) if row.get("coingeckoId") in verified_ids]
@@ -270,7 +275,7 @@ def collect_listings(fetch, boards, previous, now):
                     if ids:
                         asset_ids[key] = sorted(ids)
             return exchange, {"version": CATALOG_VERSION, "matchingVersion": MATCHING_VERSION, "quoteAsset": listing_quote(exchange), "links": {key: item[1] for key, item in asset_markets.items()},
-                              "bases": sorted(bases), "assets": assets, "assetIds": asset_ids,
+                              "bases": sorted(bases), "assets": assets, "assetIds": asset_ids, "unresolved": unresolved,
                               "observedAt": observed_at, "checkedAt": now, "source": source, "cryptoOnly": True}
         except Exception as error:
             usable = old.get("version") == CATALOG_VERSION and 0 <= now - int(old.get("observedAt") or 0) <= MAX_AGE
@@ -291,7 +296,7 @@ def cmc_contracts(fetch, exchange, now, markets=None):
         if not isinstance(rows, list) or not rows:
             raise ValueError("invalid_cmc_derivatives")
         for row in rows:
-            base, name = str(row.get("baseSymbol") or ""), str(row.get("baseCurrencyName") or "")
+            base, name = str(row.get("baseSymbol") or "").upper(), str(row.get("baseCurrencyName") or "")
             if (row.get("exchangeId") != exchange_id or row.get("category") != "perpetual" or row.get("quoteSymbol") != "USDT"
                     or not SYMBOL.fullmatch(base) or not name or len(name) > 120 or not row.get("baseCurrencyId")):
                 continue

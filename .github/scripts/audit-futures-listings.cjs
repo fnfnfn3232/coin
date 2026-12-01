@@ -41,8 +41,13 @@ function audit(payload) {
       combinationsChecked++;
       if (!counts[exchange]) counts[exchange] = { expected: 0, shown: 0 };
       if (shown.includes(exchange)) counts[exchange].shown++;
-      const raw = (entry.bases || []).find(base => base === symbol || ['1000000', '10000', '1000'].some(prefix => base === prefix + symbol));
+      const raw = (entry.bases || []).find(base => base === symbol || ['1000000', '10000', '1000'].some(prefix => base === prefix + symbol)
+        || (symbol === 'NEIRO' && base === '1000NEIROCTO'));
       if (!raw || entry.error || !entry.observedAt) continue;
+      if (entry.unresolved?.[raw]) {
+        identityReview.push({ board, symbol, exchange, sourceNames: entry.unresolved[raw] });
+        continue;
+      }
       if (!unambiguous || ownIds.size > 1) {
         if (!shown.includes(exchange)) identityReview.push({ board, symbol, exchange });
         continue;
