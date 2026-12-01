@@ -90,22 +90,6 @@ jobs:
             echo "Previous protected snapshot unavailable; continuing without it"
           fi
 
-      - name: Load shared official futures catalogs
-        run: |
-          set -euo pipefail
-          for attempt in $(seq 1 24); do
-            token_response="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=coin-board-auth-market-data")"
-            id_token="$(python -c 'import json,sys; print(json.load(sys.stdin)["value"])' <<<"${token_response}")"
-            if curl -fsS --max-time 45 -H "Authorization: Bearer ${id_token}" -H "X-Market-Data-Sync: 1" \
-              'https://coin-board-auth.dlatl20000.workers.dev/api/market-data?probeComparison=futures_listings' -o futures_listing_sources.json; then
-              if python -c 'import json; p=json.load(open("futures_listing_sources.json")); assert p.get("listingSourceVersion")==1; s=p["sources"]; assert all(s.get(e,{}).get("bases") for e in ("binance","bybit")); print("Shared official futures catalogs:", {e:len(v["bases"]) for e,v in s.items()})'; then
-                exit 0
-              fi
-            fi
-            sleep 10
-          done
-          echo '::warning::Shared futures catalogs unavailable; collector will try direct official and recent derivative sources.'
-
       - name: Prepare PDF reader only for missing audit archives
         run: |
           if python -c 'import json,sys; from pathlib import Path; from upbit_audit import archive_complete; p=Path("board_snapshot.json"); sys.exit(0 if p.exists() and archive_complete(json.loads(p.read_text(encoding="utf-8"))) else 1)'; then

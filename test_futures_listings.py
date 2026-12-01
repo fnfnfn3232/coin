@@ -157,19 +157,6 @@ class FuturesListingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fallback_contracts(lambda url: {"tickers": invalid}, "bybit", NOW)
 
-    def test_shared_official_catalog_survives_build_region_and_provider_limits(self):
-        def blocked(url):
-            raise ValueError("region or rate limited")
-        shared = {exchange: {"bases": ["BTC"], "observedAt": NOW - 300} for exchange in ("binance", "bybit")}
-        result = collect_listings(blocked, {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin"}]}, None, NOW, shared)
-        for exchange in shared:
-            self.assertEqual(result[exchange]["assets"], {"BTC": ["Bitcoin"]})
-            self.assertEqual(result[exchange]["source"], "official_shared_catalog")
-            self.assertEqual(result[exchange]["observedAt"], NOW - 300)
-        for at in (NOW + 1, NOW - 1801):
-            result = collect_listings(blocked, {}, None, NOW, {"bybit": {"bases": ["BTC"], "observedAt": at}})
-            self.assertEqual(result["bybit"]["assets"], {})
-
 
 if __name__ == "__main__":
     unittest.main()
