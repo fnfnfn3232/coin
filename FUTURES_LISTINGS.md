@@ -19,10 +19,11 @@ delisted and explicit non-crypto products do not count. Dated contracts also
 count on the sources that return them; one exchange still produces one mark.
 Gate's badge currently covers its perpetual contract catalogs.
 
-If Binance or Bybit rejects the build server's region, CoinGecko's corresponding
-derivatives exchange catalog is a fallback. Only crypto tickers with a matching
-exchange trade URL, verified coin ID, no expired contract and a trade observation
-within 15 minutes are used. The original observation clock is retained.
+If Binance or Bybit rejects the build server's region, CoinMarketCap's corresponding
+perpetual markets are a fallback, including every result page and official project
+names. Rows must identify the requested exchange and its trading URL, and have a
+market observation within 15 minutes. CoinGecko derivatives remain a second
+fallback with coin IDs and unexpired contracts. Observation clocks are retained.
 
 Catalogs refresh at most once per ten minutes. An upstream failure retains the
 last verified catalog for at most six hours without advancing its observation

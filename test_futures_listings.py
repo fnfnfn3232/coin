@@ -1,8 +1,9 @@
 import copy
 import unittest
+from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 
-from futures_listings import EXCHANGES, MAX_AGE, active_contracts, collect_listings, fetch_contracts, fallback_contracts, underlying
+from futures_listings import EXCHANGES, MAX_AGE, active_contracts, collect_listings, fetch_contracts, fallback_contracts, cmc_contracts, underlying
 
 
 NOW = 1_800_000_000
@@ -137,6 +138,26 @@ class FuturesListingTests(unittest.TestCase):
         result = collect_listings(fetch, boards, None, NOW)
         self.assertEqual(result["binance"]["assetIds"], {"BTC": ["unrelated-bitcoin"]})
         self.assertEqual(result["bybit"]["assets"], {})
+
+    def test_cmc_fallback_uses_all_pages_and_matching_recent_exchange_markets(self):
+        at = datetime.fromtimestamp(NOW - 60, timezone.utc).isoformat()
+        row = {"exchangeId": 521, "category": "perpetual", "baseSymbol": "BTC", "baseCurrencyName": "Bitcoin",
+               "baseCurrencyId": 1, "lastUpdated": at, "marketUrl": "https://www.bybit.com/trade/usdt/BTCUSDT"}
+        calls = []
+        def pages(url):
+            calls.append(url)
+            if "start=1001" in url:
+                return {"data": {"numMarketPairs": 1001, "marketPairs": [{**row, "baseSymbol": "ETH", "baseCurrencyName": "Ethereum"}]}}
+            return {"data": {"numMarketPairs": 1001, "marketPairs": [row] * 999 + [{**row, "baseSymbol": "BAD", "exchangeId": 270}]}}
+        bases, names, clock = cmc_contracts(pages, "bybit", NOW)
+        self.assertEqual(bases, {"BTC", "ETH"})
+        self.assertEqual(names["BTC"], {"Bitcoin"})
+        self.assertEqual(clock, NOW - 60)
+        self.assertEqual(len(calls), 2)
+        for invalid in [{**row, "category": "spot"}, {**row, "lastUpdated": "2020-01-01T00:00:00Z"},
+                        {**row, "marketUrl": "https://other.example/"}]:
+            with self.assertRaises(ValueError):
+                cmc_contracts(lambda url: {"data": {"numMarketPairs": 1, "marketPairs": [invalid]}}, "bybit", NOW)
 
     def test_blocked_official_sources_use_only_recent_unexpired_crypto_fallback(self):
         row = {"base": "BTC", "coin_id": "bitcoin", "contract_type": "perpetual", "last_traded": NOW - 30,

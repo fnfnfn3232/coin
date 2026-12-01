@@ -1,6 +1,7 @@
 """Compact, server-refreshed futures listing evidence for spot market rows."""
 
 import re
+from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 
@@ -141,14 +142,18 @@ def collect_listings(fetch, boards, previous, now):
                 and 0 <= now - int(old.get("checkedAt") or 0) < 600 and not old.get("error")):
             return exchange, old
         try:
-            source, observed_at, fallback_ids = "official", now, {}
+            source, observed_at, fallback_ids, fallback_names = "official", now, {}, {}
             try:
                 bases = fetch_contracts(fetch, exchange, now)
             except Exception:
                 if exchange not in {"binance", "bybit"}:
                     raise
-                bases, fallback_ids, observed_at = fallback_contracts(fetch, exchange, now)
-                source = "coingecko_recent_derivatives"
+                try:
+                    bases, fallback_names, observed_at = cmc_contracts(fetch, exchange, now)
+                    source = "coinmarketcap_recent_derivatives"
+                except Exception:
+                    bases, fallback_ids, observed_at = fallback_contracts(fetch, exchange, now)
+                    source = "coingecko_recent_derivatives"
             if not bases:
                 raise ValueError("empty_active_futures")
             prior_bases = old.get("bases") or []
@@ -168,8 +173,11 @@ def collect_listings(fetch, boards, previous, now):
             assets, asset_ids = {}, {}
             for raw in sorted(bases):
                 symbol = underlying(raw, known)
-                candidates = (official_names.get(raw) if exchange == "coinbase" else
-                              own.get(exchange, {}).get(symbol) or names.get(symbol)) or set()
+                candidates = fallback_names.get(raw) or (official_names.get(raw) if exchange == "coinbase" else
+                                                         own.get(exchange, {}).get(symbol) or names.get(symbol)) or set()
+                if fallback_names and not any(same_name(symbol, name, row.get("englishName"))
+                                              for name in candidates for row in references.get(symbol, [])):
+                    continue
                 verified_ids = fallback_ids.get(raw) or set()
                 verified_rows = [row for row in references.get(symbol, []) if row.get("coingeckoId") in verified_ids]
                 if verified_rows:
@@ -198,6 +206,43 @@ def collect_listings(fetch, boards, previous, now):
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         return dict(pool.map(collect, EXCHANGES))
+
+
+def cmc_contracts(fetch, exchange, now):
+    exchange_id = {"binance": 270, "bybit": 521}[exchange]
+    bases, names, times = set(), {}, []
+    for start in range(1, 8001, 1000):
+        payload = fetch(f"https://api.coinmarketcap.com/data-api/v3/exchange/market-pairs/latest?id={exchange_id}&start={start}&limit=1000&category=perpetual")
+        data = payload.get("data") if isinstance(payload, dict) else None
+        rows = data.get("marketPairs") if isinstance(data, dict) else None
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("invalid_cmc_derivatives")
+        for row in rows:
+            base, name = str(row.get("baseSymbol") or ""), str(row.get("baseCurrencyName") or "")
+            if (row.get("exchangeId") != exchange_id or row.get("category") != "perpetual"
+                    or not SYMBOL.fullmatch(base) or not name or len(name) > 120 or not row.get("baseCurrencyId")):
+                continue
+            try:
+                clock = datetime.fromisoformat(str(row.get("lastUpdated") or "").replace("Z", "+00:00"))
+                if clock.tzinfo is None:
+                    continue
+                at = clock.timestamp()
+                host = urlsplit(str(row.get("marketUrl") or "")).hostname or ""
+                if not (0 < at <= now + 60 and now - at <= 900) or host not in {
+                    f"www.{exchange}.com", f"{exchange}.com"}:
+                    continue
+            except (ValueError, TypeError):
+                continue
+            bases.add(base)
+            names.setdefault(base, set()).add(name)
+            times.append(int(at))
+        if start + len(rows) > int(data.get("numMarketPairs") or 0):
+            break
+    else:
+        raise ValueError("cmc_futures_pagination_incomplete")
+    if not bases:
+        raise ValueError("no_recent_cmc_derivatives")
+    return bases, names, min(times)
 
 
 def fallback_contracts(fetch, exchange, now):
