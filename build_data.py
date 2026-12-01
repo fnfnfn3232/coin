@@ -18,6 +18,7 @@ from apywa_ratings import collect_ratings, apply_ratings
 from robinhood_market import build_robinhood_board
 from spot_market import SOURCES as SPOT_BOARD_SOURCES, build_spot_board, collect_names, collect_paprika_caps, fill_board_supplies
 from spot_listing_notices import collect_listing_notices
+from futures_listings import collect_listings as collect_futures_listings
 from upbit_audit import collect_reports as collect_upbit_audit_reports
 from upbit_asset_names import normalize_asset_names, merge_asset_names, suspicious_catalog_drop
 from upbit_wallet_networks import collect_wallet_networks
@@ -4878,6 +4879,14 @@ def make_payload(previous_payload: dict | None = None) -> dict:
             "paprikaCapError": paprika_caps.get("error"),
             "identityError": catalog.get("error"), **status,
         }, ensure_ascii=False))
+    futures_listings = collect_futures_listings(fetch_spot, boards, (previous_payload or {}).get("futuresListings"), spot_now)
+    print("Futures listing coverage:", json.dumps({exchange: {
+        "contracts": len(entry.get("bases") or []), "assets": len(entry.get("assets") or {}),
+        "observedAt": entry.get("observedAt"), "error": entry.get("error", ""),
+    } for exchange, entry in futures_listings.items()}, separators=(",", ":")))
+    for exchange, entry in futures_listings.items():
+        if entry.get("error"):
+            refresh_issues[f"{exchange}_futures_listings"] = entry["error"]
     listing_state, spot_listings, spot_trading_ends, spot_special_treatment = collect_listing_notices(
         fetch_spot, fetch_notice_channel_html, prior_spot_catalogs.get("_listing_notices") or {}, spot_now,
     )
@@ -4952,6 +4961,7 @@ def make_payload(previous_payload: dict | None = None) -> dict:
         "spotTradingEnds": spot_trading_ends,
         "spotSpecialTreatment": spot_special_treatment,
         "futures": futures,
+        "futuresListings": futures_listings,
         "coinInfo": coin_info,
         "defillamaRankings": defillama_rankings,
         "news": news_payload,

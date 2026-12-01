@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/auto-refresh-data.yml"
       - "build_data.py"
+      - "futures_listings.py"
+      - "test_futures_listings.py"
       - "upbit_audit.py"
       - "upbit_asset_names.py"
       - "upbit_wallet_networks.py"
@@ -97,7 +99,11 @@ jobs:
           fi
 
       - name: Verify coin logos and USDT futures
+        # The listing badges use catalog-only data, independently of futures prices.
         run: python -m unittest test_upbit_wallet_networks.py test_upbit_audit_market.py test_upbit_asset_names.py test_upbit_audit.py test_coinbase_futures.py test_coin_logos.py test_binance_futures.py test_bybit_futures.py test_market_identity.py test_exchange_notices.py test_refresh_health.py test_apywa_ratings.py test_robinhood_market.py test_spot_market.py test_spot_listing_notices.py
+
+      - name: Verify six-exchange futures listings
+        run: python -m unittest test_futures_listings.py
 
       - name: Rebuild data (retry)
         run: |

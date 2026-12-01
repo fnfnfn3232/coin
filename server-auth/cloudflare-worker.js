@@ -2929,7 +2929,7 @@ function marketDataForScope(payload, scope, sectionOnly = false) {
       ...Object.fromEntries(sectionKeys.filter(key => Object.hasOwn(safe, key)).map(key => [key, safe[key]])) };
   }
   const keys = ["generatedAt", "autoRefreshMinutes", "fxUsdKrw", "fxSource", "boards", "stats", "futuresStats",
-    "apywaRatings", "robinhoodRefresh", "spotMarketReferences", "spotMarketStatus", "spotListings", "spotTradingEnds",
+    "apywaRatings", "robinhoodRefresh", "spotMarketReferences", "spotMarketStatus", "spotListings", "spotTradingEnds", "futuresListings",
     "spotSpecialTreatment", "scheduledDelistings", "noticeRefresh", "changes", "notes", "refreshIssues", "refreshHealth", "news", "protected"];
   const scoped = Object.fromEntries(keys.filter(key => Object.hasOwn(safe, key)).map(key => [key, safe[key]]));
   scoped.coinInfo = Object.fromEntries(Object.entries(safe.coinInfo || {}).map(([symbol, info]) => [symbol, {

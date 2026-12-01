@@ -8,6 +8,9 @@ async function main() {
   const site = origin + '/coin/';
   const data = require('./test_market_fixture.cjs')();
   const now = Date.now();
+  const futuresExchanges = ['binance', 'bybit', 'okx', 'coinbase', 'bitget', 'gateio'];
+  data.futuresListings = Object.fromEntries(futuresExchanges.map(exchange => [exchange,
+    { version: 1, observedAt: now / 1000, assets: { BTC: ['Bitcoin'], AI: ['Sleepless AI'], PEPE: ['Pepe'] } }]));
   const expiresAt = now + 3600000;
   const token = `v3.${Math.floor(expiresAt / 1000)}.spot-test.admin.owner.0.test-signature`;
   const base = { pair: 'BTC/USDT', nativeCurrency: 'USDT', priceUpdatedAt: Math.floor(now / 1000) };
@@ -55,7 +58,7 @@ async function main() {
         const file = path.join(__dirname, url.pathname.slice('/coin/'.length) || 'index.html');
         if (url.pathname.endsWith('/data.js')) return route.fulfill({ body: 'window.BOARD_DATA=null;', contentType: 'text/javascript' });
         return route.fulfill({ body: fs.existsSync(file) && fs.statSync(file).isFile() ? fs.readFileSync(file) : '',
-          contentType: file.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/javascript' });
+          contentType: file.endsWith('.html') ? 'text/html; charset=utf-8' : file.endsWith('.png') ? 'image/png' : file.endsWith('.jpg') ? 'image/jpeg' : 'text/javascript' });
       }
       const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' };
       if (url.hostname === 'coin-board-auth.dlatl20000.workers.dev') {
@@ -82,10 +85,34 @@ async function main() {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(site);
     await page.waitForFunction(() => siteAuthConfirmed && data.spotMarketStatus);
+    assert.deepEqual(await page.locator('#marketTable thead th').allTextContents().then(values => values.slice(-4)), ['상장일', '선물상장', '유통 정보', '시총 출처']);
+    const spotRow = page.locator('#tableBody tr').filter({ has: page.locator('[data-coin-info-symbol="BTC"]') }).first();
+    assert.deepEqual(await spotRow.locator('[data-futures-listing]').evaluateAll(nodes => nodes.map(node => node.dataset.futuresListing)), futuresExchanges);
+    assert.equal(await spotRow.locator('[data-label="선물상장"]').textContent(), '', 'only logos, no visible exchange names');
+    await page.waitForFunction(() => [...document.querySelectorAll('#tableBody tr:first-child .spot-futures-logo img')].every(img => img.complete && img.naturalWidth > 0));
+    const guards = await page.evaluate(() => {
+      const row = { symbol: 'BTC', englishName: 'Bitcoin', exchange: 'binance' };
+      const old = data.futuresListings;
+      const before = renderSpotFuturesListings(row);
+      data.futuresListings = { ...old, binance: { ...old.binance, observedAt: Date.now() / 1000 - 21601 },
+        bybit: { ...old.bybit, observedAt: Date.now() / 1000 + 3600 } };
+      const expired = renderSpotFuturesListings(row);
+      data.futuresListings = old;
+      return { before, expired, conflict: renderSpotFuturesListings({ ...row, assetIdentityConflict: true }),
+        gensyn: renderSpotFuturesListings({ symbol: 'AI', englishName: 'Gensyn', exchange: 'upbit' }),
+        pepe: renderSpotFuturesListings({ symbol: 'PEPE', englishName: 'Pepe', exchange: 'binance' }) };
+    });
+    assert.match(guards.before, /data-futures-listing="binance"/);
+    assert.doesNotMatch(guards.expired, /data-futures-listing="(?:binance|bybit)"/);
+    assert.doesNotMatch(guards.conflict, /data-futures-listing=/);
+    assert.doesNotMatch(guards.gensyn, /data-futures-listing=/, 'Gensyn cannot inherit Sleepless AI listings');
+    assert.match(guards.pepe, /data-futures-listing="binance"/);
+    if (process.env.SPOT_SCREENSHOT_PREFIX) await spotRow.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-1440.png' });
     assert.equal(requests.length, 0, 'no extra spot REST fetch before selection');
     await page.locator('.tab[data-board="bybit"]').click();
     await page.waitForFunction(() => getBoardRows('bybit').length === 4);
     assert.equal(requests.length, 2);
+    assert.deepEqual(await page.locator('[data-live-product="BTCUSDT"] [data-futures-listing]').evaluateAll(nodes => nodes.map(node => node.dataset.futuresListing)), futuresExchanges, 'public spot fallback retains listing badges without per-coin requests');
     assert.deepEqual(await page.evaluate(() => getBoardRows('bybit').map(row => row.symbol)), ['BTC', 'AI', 'KOR', 'REUSED']);
     assert.equal(await page.evaluate(() => getBoardRows('bybit')[0].marketCapUsd), 1e12);
     assert.equal(await page.evaluate(() => getBoardRows('bybit')[0].capSource), 'spot_coinpaprika_asset');
@@ -156,6 +183,14 @@ async function main() {
     await page.locator('#marketListingSort').click();
     assert.equal(await listingHeader.getAttribute('aria-sort'), 'descending');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (process.env.SPOT_SCREENSHOT_PREFIX) await btc.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-390.png' });
+    await page.setViewportSize({ width: 320, height: 800 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await btc.locator('[data-futures-listing]').count(), 6);
+    const logoLayout = await btc.locator('.spot-futures-logo').evaluateAll(nodes => nodes.map(node => ({x:node.getBoundingClientRect().x,y:node.getBoundingClientRect().y})));
+    assert.equal(new Set(logoLayout.map(rect => rect.y)).size, 2, 'mobile logos use two compact rows');
+    assert.equal(new Set(logoLayout.map(rect => rect.x)).size, 3);
+    if (process.env.SPOT_SCREENSHOT_PREFIX) await btc.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-320.png' });
     assert.deepEqual(errors, []);
     console.log('PASS: Bybit official fallback, identity-safe comparison, stale-cap warning, snapshot recovery without reload, Bitget spot stream, and mobile layout');
   } finally { await browser.close(); }
