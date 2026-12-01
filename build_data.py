@@ -4879,10 +4879,15 @@ def make_payload(previous_payload: dict | None = None) -> dict:
             "paprikaCapError": paprika_caps.get("error"),
             "identityError": catalog.get("error"), **status,
         }, ensure_ascii=False))
-    futures_listings = collect_futures_listings(fetch_spot, boards, (previous_payload or {}).get("futuresListings"), spot_now)
+    try:
+        shared_futures_sources = json.loads((ROOT / "futures_listing_sources.json").read_text(encoding="utf-8")).get("sources", {})
+    except (OSError, ValueError, AttributeError):
+        shared_futures_sources = {}
+    futures_listings = collect_futures_listings(fetch_spot, boards, (previous_payload or {}).get("futuresListings"), spot_now, shared_futures_sources)
     print("Futures listing coverage:", json.dumps({exchange: {
         "contracts": len(entry.get("bases") or []), "assets": len(entry.get("assets") or {}),
         "observedAt": entry.get("observedAt"), "error": entry.get("error", ""),
+        "source": entry.get("source", ""),
     } for exchange, entry in futures_listings.items()}, separators=(",", ":")))
     for exchange, entry in futures_listings.items():
         if entry.get("error"):

@@ -4668,8 +4668,63 @@ export class BoardStore {
     return jsonResponse(payload, comparisonFxUsable(payload) ? 200 : 503, this.env);
   }
 
+  async readFuturesListingSources() {
+    if (this.futuresListingSourcesPromise) return this.futuresListingSourcesPromise;
+    this.futuresListingSourcesPromise = (async () => {
+      const sources = {};
+      await Promise.all(["binance", "bybit"].map(async exchange => {
+        const key = `futures-listing-source-v1:${exchange}`, now = Date.now();
+        const old = await this.state.storage.get(key);
+        if (old && now >= old.checkedAt && now - old.checkedAt < (old.error ? 30000 : 600000)) { sources[exchange] = old; return; }
+        let entry;
+        try {
+          const bases = new Set();
+          const add = base => { if (/^[A-Z0-9]{1,40}$/.test(base || "")) bases.add(base); };
+          if (exchange === "binance") {
+            for (const [host, kind] of [["fapi", "fapi"], ["dapi", "dapi"]]) {
+              const payload = await fetchJsonWithTimeout(`https://${host}.binance.com/${kind}/v1/exchangeInfo`, 8000);
+              if (!Array.isArray(payload?.symbols) || !payload.symbols.length) throw new Error("invalid_binance_catalog");
+              for (const row of payload.symbols) if ((row.status || row.contractStatus) === "TRADING"
+                && ["PERPETUAL", "CURRENT_QUARTER", "NEXT_QUARTER"].includes(row.contractType)
+                && (!row.underlyingType || row.underlyingType === "COIN") && Number(row.onboardDate || 0) <= now) add(row.baseAsset);
+            }
+          } else {
+            for (const category of ["linear", "inverse"]) {
+              let cursor = "", finished = false;
+              const seen = new Set();
+              for (let page = 0; page < 12; page++) {
+                const url = new URL("https://api.bybit.com/v5/market/instruments-info");
+                for (const [name, value] of Object.entries({ category, status: "Trading", limit: "1000", ...(cursor ? { cursor } : {}) })) url.searchParams.set(name, value);
+                const payload = await fetchJsonWithTimeout(url.href, 8000);
+                if (payload?.retCode !== 0 || !Array.isArray(payload.result?.list)) throw new Error("invalid_bybit_catalog");
+                for (const row of payload.result.list) if (row.status === "Trading" && !row.isPreListing
+                  && ["LinearPerpetual", "InversePerpetual", "LinearFutures", "InverseFutures"].includes(row.contractType)
+                  && ["", "innovation"].includes(String(row.symbolType || "").toLowerCase()) && Number(row.launchTime || 0) <= now) add(row.baseCoin);
+                cursor = String(payload.result.nextPageCursor || "");
+                if (!cursor) { finished = true; break; }
+                if (seen.has(cursor)) throw new Error("bybit_catalog_cursor_loop");
+                seen.add(cursor);
+              }
+              if (!finished) throw new Error("bybit_catalog_incomplete");
+            }
+          }
+          if (!bases.size || (old?.bases?.length >= 50 && bases.size < old.bases.length * 0.7)) throw new Error("incomplete_futures_catalog");
+          entry = { bases: [...bases].sort(), observedAt: Math.floor(Date.now() / 1000), checkedAt: Date.now() };
+        } catch (_error) {
+          const usable = old?.observedAt > 0 && now / 1000 >= old.observedAt && now / 1000 - old.observedAt <= 1800;
+          entry = { ...(usable ? old : { bases: [], observedAt: 0 }), checkedAt: Date.now(), error: "official_catalog_unavailable" };
+        }
+        await this.state.storage.put(key, entry);
+        sources[exchange] = entry;
+      }));
+      return { listingSourceVersion: 1, sources };
+    })().finally(() => { this.futuresListingSourcesPromise = null; });
+    return this.futuresListingSourcesPromise;
+  }
+
   async probeComparisonSource(exchange) {
     const started = Date.now();
+    if (exchange === "futures_listings") return jsonResponse(await this.readFuturesListingSources(), 200, this.env);
     if (exchange === "resources") {
       const sourceChecks = {};
       try {

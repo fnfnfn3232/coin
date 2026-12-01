@@ -119,7 +119,7 @@ def fetch_contracts(fetch, exchange, now):
     return bases
 
 
-def collect_listings(fetch, boards, previous, now):
+def collect_listings(fetch, boards, previous, now, shared_sources=None):
     previous = previous or {}
     names, own, references = {}, {}, {}
     for exchange, rows in boards.items():
@@ -147,8 +147,15 @@ def collect_listings(fetch, boards, previous, now):
             except Exception:
                 if exchange not in {"binance", "bybit"}:
                     raise
-                bases, fallback_ids, observed_at = fallback_contracts(fetch, exchange, now)
-                source = "coingecko_recent_derivatives"
+                shared = (shared_sources or {}).get(exchange) or {}
+                at = shared.get("observedAt") or 0
+                shared_bases = shared.get("bases")
+                if (isinstance(shared_bases, list) and shared_bases and isinstance(at, (float, int))
+                        and 0 <= now - at <= 1800 and all(isinstance(base, str) and SYMBOL.fullmatch(base) for base in shared_bases)):
+                    bases, observed_at, source = set(shared_bases), at, "official_shared_catalog"
+                else:
+                    bases, fallback_ids, observed_at = fallback_contracts(fetch, exchange, now)
+                    source = "coingecko_recent_derivatives"
             if not bases:
                 raise ValueError("empty_active_futures")
             prior_bases = old.get("bases") or []

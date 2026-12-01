@@ -1705,6 +1705,36 @@ test("a partial official fallback preserves verified identities and retries befo
   } finally { globalThis.fetch = previousFetch; Date.now = previousNow; }
 });
 
+test("official futures catalog sharing is bounded, cached and excludes unlisted and non-crypto contracts", async () => {
+  const f = await fixture(), previousFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async input => {
+    calls++;
+    const url = new URL(String(input));
+    if (url.hostname.includes("binance")) return Response.json({ symbols: [
+      { baseAsset: "BTC", status: "TRADING", contractType: "PERPETUAL", underlyingType: "COIN" },
+      { baseAsset: "OLD", status: "SETTLING", contractType: "PERPETUAL" },
+      { baseAsset: "INDEX", status: "TRADING", contractType: "PERPETUAL", underlyingType: "INDEX" },
+      { baseAsset: "FUTURE", status: "TRADING", contractType: "PERPETUAL", onboardDate: Date.now() + 3600000 },
+    ] });
+    return Response.json({ retCode: 0, result: { list: [
+      { baseCoin: "BTC", status: "Trading", contractType: "LinearPerpetual" },
+      { baseCoin: "STOCK", status: "Trading", contractType: "LinearPerpetual", symbolType: "xstocks" },
+      { baseCoin: "PRE", status: "Trading", contractType: "LinearPerpetual", isPreListing: true },
+    ] } });
+  };
+  try {
+    const [a, b] = await Promise.all([f.store.readFuturesListingSources(), f.store.readFuturesListingSources()]);
+    assert.deepEqual(a, b);
+    assert.deepEqual(a.sources.binance.bases, ["BTC"]);
+    assert.deepEqual(a.sources.bybit.bases, ["BTC"]);
+    assert.equal(calls, 4, 'both callers share one two-exchange catalog refresh');
+    await f.store.readFuturesListingSources();
+    assert.equal(calls, 4, 'rebuilds reuse a ten-minute catalog');
+    assert.equal((await f.request('/api/market-data?probeComparison=futures_listings', 'GET', undefined, '')).status, 401);
+  } finally { globalThis.fetch = previousFetch; }
+});
+
 test("four additional exchanges cache quote data separately from shared asset catalogs", async () => {
   const { request, storage } = await fixture();
   const originalFetch = globalThis.fetch;

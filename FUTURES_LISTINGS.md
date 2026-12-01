@@ -24,6 +24,12 @@ derivatives exchange catalog is a fallback. Only crypto tickers with a matching
 exchange trade URL, verified coin ID, no expired contract and a trade observation
 within 15 minutes are used. The original observation clock is retained.
 
+The OIDC-authenticated build can also load these two official catalogs through
+the existing protected Worker probe. Worker requests are coalesced and cached for
+ten minutes, store only normalized base symbols, and never proxy arbitrary URLs.
+Only observations within 30 minutes are accepted by the build. This avoids both
+build-server region blocks and shared provider throttling, without browser calls.
+
 Catalogs refresh at most once per ten minutes. An upstream failure retains the
 last verified catalog for at most six hours without advancing its observation
 clock. Hover text identifies a retained listing. Expired or unidentified listings
