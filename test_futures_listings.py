@@ -160,6 +160,16 @@ class FuturesListingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cmc_contracts(lambda url: {"data": {"numMarketPairs": 1, "marketPairs": [invalid]}}, "bybit", NOW)
 
+    def test_okx_crypto_policy_migration_does_not_retain_stock_contracts(self):
+        old = {"version": 1, "source": "official", "checkedAt": NOW - 700, "observedAt": NOW - 700,
+               "bases": [f"STOCK{i}" for i in range(100)], "assets": {"STOCK": ["Stock"]}, "assetIds": {}}
+        boards = {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin"}]}
+        result = collect_listings(fetch, boards, {"okx": old}, NOW)
+        self.assertEqual(result["okx"]["assets"], {"BTC": ["Bitcoin"]})
+        self.assertTrue(result["okx"]["cryptoOnly"])
+        result = collect_listings(fetch, boards, {"okx": {**old, "cryptoOnly": True}}, NOW)
+        self.assertIn("incomplete_futures_catalog", result["okx"]["error"], 'same-policy suspicious drops remain protected')
+
     def test_blocked_official_sources_use_only_recent_unexpired_crypto_fallback(self):
         row = {"base": "BTC", "coin_id": "bitcoin", "contract_type": "perpetual", "last_traded": NOW - 30,
                "expired_at": None, "trade_url": "https://www.bybit.com/trade/usdt/BTCUSDT"}

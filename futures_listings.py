@@ -158,7 +158,8 @@ def collect_listings(fetch, boards, previous, now):
             if not bases:
                 raise ValueError("empty_active_futures")
             prior_bases = old.get("bases") or []
-            if len(prior_bases) >= 50 and len(bases) < len(prior_bases) * 0.7:
+            same_catalog = old.get("source") == source and (exchange != "okx" or old.get("cryptoOnly") is True)
+            if same_catalog and len(prior_bases) >= 50 and len(bases) < len(prior_bases) * 0.7:
                 raise ValueError("incomplete_futures_catalog")
             official_names = {}
             if exchange == "coinbase":
