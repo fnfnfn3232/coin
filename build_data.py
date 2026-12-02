@@ -5024,8 +5024,9 @@ def main() -> None:
         maintenance = []
         print("::warning title=Maintenance history unavailable::Previous history will be retained.")
     payload["refreshHealth"] = build_refresh_health(payload, previous_payload, maintenance=maintenance)
-    DATA_JS_PATH.write_text("window.BOARD_DATA = " + json.dumps(payload, ensure_ascii=False) + ";\n", encoding="utf-8")
-    SNAPSHOT_JSON_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    DATA_JS_PATH.write_text("window.BOARD_DATA = " + serialized + ";\n", encoding="utf-8")
+    SNAPSHOT_JSON_PATH.write_text(serialized, encoding="utf-8")
     print(f"Saved {DATA_JS_PATH}")
     print("Refresh health audit:", json.dumps({
         **{key: value for key, value in payload["refreshHealth"].items() if key != "events"},
