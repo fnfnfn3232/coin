@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-1WcWsIUyzQ4hinVln+TLiSikHOe1YrmpgMxj76c4ThI='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-EW4cDsDliLKfXvJqRE9QB14gRVeKK9l2zWmGJpCSKmQ='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -5687,6 +5687,14 @@
           overflow-x: auto;
         }
 
+        #marketTable .supply-main,
+        #marketTable .supply-sub {
+          white-space: normal;
+          overflow: visible;
+          overflow-wrap: anywhere;
+          word-break: keep-all;
+        }
+
         .footer-note {
           margin-top: 10px;
           padding: 12px 2px;
@@ -7082,6 +7090,11 @@
             <div class="stat-value">-</div>
             <span class="stat-history-hint">변경 내역 보기</span>
           </button>
+          <button class="stat" data-stat-board="gateio" type="button" aria-label="게이트아이오 USDT 변경 내역 보기">
+            <div class="stat-label">게이트아이오 USDT</div>
+            <div class="stat-value">-</div>
+            <span class="stat-history-hint">변경 내역 보기</span>
+          </button>
         </div>
         </div>
       </section>
@@ -7114,6 +7127,7 @@
         <button class="tab" data-board="robinhood" id="tabRobinhood"></button>
         <button class="tab" data-board="bybit" type="button">바이비트 USDT</button>
         <button class="tab" data-board="bitget" type="button">비트겟 USDT</button>
+        <button class="tab" data-board="gateio" type="button">게이트아이오 USDT</button>
       </div>
       <div class="compare-grid">
         <div class="field">
@@ -7614,7 +7628,7 @@
     const APP_VIEW_STATE_KEY = "fdv_app_view_state_v1";
     const SCREEN_SETTINGS_KEY = "fdv_screen_settings_v1";
     const MARKET_SOURCE_VISIBLE_KEY = "fdv_market_source_visible_v1";
-    const EXTRA_SPOT_LABELS = { bybit: "바이비트 USDT", bitget: "비트겟 USDT" };
+    const EXTRA_SPOT_LABELS = { bybit: "바이비트 USDT", bitget: "비트겟 USDT", gateio: "게이트아이오 USDT" };
     const EXTRA_SPOT_BOARDS = Object.keys(EXTRA_SPOT_LABELS);
     const MARKET_BOARDS = ["binance", "upbit", "bithumb", "coinbase", "robinhood", ...EXTRA_SPOT_BOARDS];
     const publicSpotBoards = new Map();
@@ -7668,6 +7682,7 @@
         robinhood: true,
         bybit: true,
         bitget: true,
+        gateio: true,
       },
       visibleStatus: {
         auto: true,
@@ -7966,6 +7981,7 @@
         robinhood: document.getElementById("statCardRobinhood"),
         bybit: document.querySelector('[data-stat-board="bybit"]'),
         bitget: document.querySelector('[data-stat-board="bitget"]'),
+        gateio: document.querySelector('[data-stat-board="gateio"]'),
       };
       const autoUpdatePill = document.getElementById("autoUpdatePill");
       const autoUpdateStatus = document.getElementById("autoUpdateStatus");
@@ -15360,6 +15376,7 @@
           robinhood: "로빈후드",
           bybit: "바이비트",
           bitget: "비트겟",
+          gateio: "게이트아이오",
           binance: "바이낸스",
           upbit: "업비트",
           bithumb: "빗썸",
@@ -15566,7 +15583,7 @@
           const { exchange, pair, englishName, name } = fallbackRow;
           const base = encodeURIComponent(fallbackRow.symbol);
           const url = exchange === "bybit" ? `https://www.bybit.com/en/trade/spot/${base}/USDT`
-            : `https://www.bitget.com/spot/${base}USDT`;
+            : exchange === "gateio" ? `https://www.gate.com/trade/${base}_USDT` : `https://www.bitget.com/spot/${base}USDT`;
           const matches = spotNamesMatch(key, englishName, info.englishName);
           return { symbol: key, koreanName: name, englishName, sources: matches ? info.sources || {} : {},
             listings: { ...(matches ? info.listings : {}), [exchange]: { label: boardShortLabel(exchange), pair, url } } };
@@ -16799,6 +16816,9 @@
           robinhood: "로빈후드 시세",
           bybit_spot: "바이비트 현물",
           bitget_spot: "비트겟 현물",
+          gateio_spot: "게이트아이오 현물",
+          gateio_spot_identity: "게이트아이오 현물 자산 확인",
+          gateio_spot_cap: "게이트아이오 현물 시총",
           bybit_spot_identity: "바이비트 현물 자산 확인",
           bitget_spot_identity: "비트겟 현물 자산 확인",
           bybit_spot_cap: "바이비트 현물 시총",
@@ -18058,11 +18078,13 @@
         entry.requestedSnapshot = requestedSnapshot;
         publicSpotBoards.set(board, entry);
         const bybit = board === "bybit";
+        const gate = board === "gateio";
         const endpoints = bybit
           ? ["https://api.bybit.com/v5/market/instruments-info?category=spot", "https://api.bybit.com/v5/market/tickers?category=spot"]
+          : gate ? ["https://api.gateio.ws/api/v4/spot/currency_pairs", "https://api.gateio.ws/api/v4/spot/tickers"]
           : ["https://api.bitget.com/api/v3/market/instruments?category=SPOT", "https://api.bitget.com/api/v2/spot/market/tickers"];
         const items = payload => {
-          const list = bybit ? payload.retCode === 0 && payload.result?.category === "spot"
+          const list = gate && Array.isArray(payload) ? payload : bybit ? payload.retCode === 0 && payload.result?.category === "spot"
             && !payload.result.nextPageCursor && payload.result.list : payload.code === "00000" && payload.data;
           if (!Array.isArray(list) || !list.length) throw new Error("invalid_spot_feed");
           return list;
@@ -18074,13 +18096,22 @@
         })).then(([listings, quotes]) => {
           if (owner !== comparisonCacheOwner() || isSiteLocked() || requestedSnapshot !== Number(data.generatedAt || 0)) return;
           const now = Date.now();
-          const byProduct = new Map(items(quotes).map(row => [row.symbol, row]));
+          const listingRows = gate ? items(listings).filter(item => ["tradable", "buyable", "sellable"].includes(item.trade_status)
+            && (item.type ?? "normal") === "normal" && item.quote === "USDT" && item.id === `${item.base}_USDT`
+            && typeof item.base_name === "string" && item.base_name.trim() && item.base_name.length <= 120
+            && !(Number(item.buy_start) * 1000 > now) && !/[235][LS]$/.test(item.base)
+            && !/xstocks?|tokenized\s+stocks?|stock\s+tokens?/i.test(item.base_name)).map(item => ({
+              symbol: `${item.base}USDT`, baseCoin: item.base, quoteCoin: item.quote, fullName: item.base_name.trim(),
+              status: "online", category: "SPOT", symbolType: "crypto", launchTime: Number(item.buy_start) > 0 ? String(item.buy_start * 1000) : "",
+              stTag: item.st_tag === true ? "1" : "0", delistingTime: item.delisting_time,
+            })) : items(listings);
+          const byProduct = new Map(items(quotes).map(row => gate ? [String(row.currency_pair).replace("_", ""), { lastPr: row.last, ts: now }] : [row.symbol, row]));
           const refs = data.spotMarketReferences?.[board] || {};
           const referencesFresh = now - Number(data.generatedAt || 0) * 1000 < 21600000;
           const fx = toPositiveNumber(data.fxUsdKrw);
           const rows = [];
           const seen = new Set();
-          for (const item of items(listings)) {
+          for (const item of listingRows) {
             if (bybit ? item.status !== "Trading" || !["", "adventure"].includes(item.symbolType ?? "")
               : item.status !== "online" || item.category !== "SPOT" || item.symbolType !== "crypto"
                 || (item.instrumentType ?? "crypto") !== "crypto") continue;
@@ -18115,7 +18146,8 @@
             rows.push({ ...ref, exchange: board, symbol, pair: `${symbol}/USDT`, name: ref.koreanName || name,
               englishName: name, nativeCurrency: "USDT", priceUsd: price,
               spotListingDate: listedAt && listedAt <= now ? new Date(listedAt + 32400000).toISOString().slice(0, 10) : null,
-              spotSpecialTreatmentAt: bybit && String(item.stTag) === "1" ? Math.floor(now / 1000) : null,
+              spotSpecialTreatmentAt: (bybit || gate) && String(item.stTag) === "1" ? Math.floor(now / 1000) : null,
+              spotTradingEndAt: gate && Number(item.delistingTime) > now / 1000 && Number(item.delistingTime) <= now / 1000 + 90 * 86400 ? Number(item.delistingTime) : null,
               priceKrw: price !== null && fx !== null ? price * fx : null, priceUpdatedAt: price === null ? null : Math.floor(at / 1000),
               marketCapUsd: cap, marketCapKrw: cap !== null && fx !== null ? cap * fx : null, sortCapUsd: cap,
               fdvUsd: fdv, fdvKrw: fdv && fx ? fdv * fx : null, circulatingRatio: computeCirculatingRatio(ref.circulatingSupply, ref.totalSupply),
@@ -18920,6 +18952,8 @@
               try { socket.send(JSON.stringify({ op: "ping" })); }
               catch (_error) { socket.close(); }
             }, 20000);
+          } else if (target.exchange === "gateio") {
+            socket.send(JSON.stringify({ time: Math.floor(Date.now() / 1000), channel: "spot.tickers", event: "subscribe", payload: target.products }));
           } else if (target.exchange === "bitget") {
             for (let i = 0; i < target.products.length; i += 20) {
               socket.send(JSON.stringify({ op: "subscribe", args: target.products.slice(i, i + 20).map(instId => ({ instType: "SPOT", channel: "ticker", instId })) }));
@@ -19724,7 +19758,7 @@
       function spotListingDate(row, board) {
         if (!row) return null;
         const entry = row.spotListingDate ? { date: row.spotListingDate,
-          url: "https://www.bitget.com/docs/catalog/market-market-data/market-instruments" } : data.spotListings?.[board]?.[row.pair];
+          url: board === "gateio" ? "https://www.gate.com/docs/developers/apiv4/en/spot/" : "https://www.bitget.com/docs/catalog/market-market-data/market-instruments" } : data.spotListings?.[board]?.[row.pair];
         const date = String(entry?.date || "");
         if (!/^20\d{2}-\d{2}-\d{2}$/.test(date) || Number(entry.at || 0) * 1000 > Date.now()) return null;
         return entry;
@@ -19815,7 +19849,8 @@
       function getAssetRiskFlags(row, exchange) {
         if (!row) return [];
         const existing = Array.isArray(row?.riskFlags) ? row.riskFlags : [];
-        const end = data.spotTradingEnds?.[exchange]?.[row.pair];
+        const end = data.spotTradingEnds?.[exchange]?.[row.pair] || (exchange === "gateio" && row.spotTradingEndAt
+          ? { at: row.spotTradingEndAt, url: "https://api.gateio.ws/api/v4/spot/currency_pairs" } : null);
         if (Number(end?.at) * 1000 > Date.now()) {
           return [{ type: "delisting", label: "상폐예정", url: end.url,
             detail: `현물 거래지원 종료 · ${new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" }).format(end.at * 1000)} (한국시간)` }];

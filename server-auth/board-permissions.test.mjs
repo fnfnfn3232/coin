@@ -2442,8 +2442,26 @@ test("Robinhood survives protected snapshot normalization, records listings, and
   }, f.adminToken);
   assert.equal(save.status, 200);
   const settings = await (await f.request('/api/screen-settings')).json();
-  assert.deepEqual(settings.settings.boardOrder, ['upbit', 'binance', 'bithumb', 'coinbase', 'robinhood', 'bybit', 'bitget']);
+  assert.deepEqual(settings.settings.boardOrder, ['upbit', 'binance', 'bithumb', 'coinbase', 'robinhood', 'bybit', 'bitget', 'gateio']);
   assert.equal((await f.rawRequest('/api/exchange-history?exchange=robinhood', 'GET', undefined, null)).status, 401);
+});
+
+test("Gate spot rows survive protected scopes and initial listings are a baseline, not mass additions", async () => {
+  const f = await fixture();
+  const generatedAt = Math.floor(Date.now() / 1000);
+  const publish = payload => f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify(payload) }));
+  const first = { generatedAt, boards: { gateio: [{ symbol: 'BTC', pair: 'BTC/USDT', nativeCurrency: 'USDT' }] },
+    stats: { gateio: { total: 1, withCap: 1 } }, changes: { gateio: { added: [{ symbol: 'BTC', pair: 'BTC/USDT' }] } } };
+  assert.equal((await publish(first)).status, 200);
+  const response = await (await f.request('/api/market-data?scope=market')).json();
+  assert.equal(response.boards.gateio[0].pair, 'BTC/USDT');
+  const history = await (await f.request('/api/exchange-history?exchange=gateio')).json();
+  assert.equal(history.total, 1);
+  assert.equal(history.events.length, 0);
+  assert.equal((await publish({ ...first, generatedAt: generatedAt + 600, boards: { gateio: [{ symbol: 'ETH', pair: 'ETH/USDT' }] },
+    changes: { gateio: { added: [{ symbol: 'ETH', pair: 'ETH/USDT' }], removed: [{ symbol: 'BTC', pair: 'BTC/USDT' }] } } })).status, 200);
+  const changed = await (await f.request('/api/exchange-history?exchange=gateio')).json();
+  assert.deepEqual(changed.events.map(event => [event.symbol, event.type]), [['ETH', 'listed'], ['BTC', 'delisted']]);
 });
 
 test("refresh history is absent from every ordinary market response, including admin sessions", async () => {
@@ -2469,7 +2487,7 @@ test("refresh history is absent from every ordinary market response, including a
     assert.deepEqual(data.noticeRefresh, { upbit: { error: true } });
     assert.deepEqual(data.refreshIssues, { upbit: "refresh_delayed" });
     assert.deepEqual(data.robinhoodRefresh, { error: true });
-    assert.deepEqual(data.spotMarketStatus, { bybit: { usePublicFeed: true }, bitget: { usePublicFeed: false } });
+    assert.deepEqual(data.spotMarketStatus, { bybit: { usePublicFeed: true }, bitget: { usePublicFeed: false }, gateio: { usePublicFeed: false } });
     assert.equal(data.spotMarketCatalogs, undefined);
     assert.equal(data.boards.bitget[0].pair, "BTC/USDT");
     assert.doesNotMatch(JSON.stringify(data), /admin-only-journal|private-notice-error|private-source|historyStartedAt|providers/);

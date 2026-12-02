@@ -18,6 +18,11 @@ SOURCES = {
         "https://api.bitget.com/api/v2/spot/market/tickers",
         "bitget",
     ),
+    "gateio": (
+        "https://api.gateio.ws/api/v4/spot/currency_pairs",
+        "https://api.gateio.ws/api/v4/spot/tickers",
+        "gateio",
+    ),
 }
 REFERENCE_INTERVAL = 3600
 REFERENCE_MAX_AGE = 6 * REFERENCE_INTERVAL
@@ -46,7 +51,9 @@ REVIEWED_SPOT_ASSETS = {
 
 
 def spot_items(exchange, payload):
-    if exchange == "bybit":
+    if exchange == "gateio":
+        rows = payload
+    elif exchange == "bybit":
         result = payload.get("result") or {}
         rows = result.get("list") if payload.get("retCode") == 0 and result.get("category") == "spot" else None
         if result.get("nextPageCursor"):
@@ -58,9 +65,24 @@ def spot_items(exchange, payload):
     return rows
 
 
-def spot_pairs(exchange, payload):
+def spot_pairs(exchange, payload, now=None):
+    now = int(time.time()) if now is None else now
     pairs = {}
     for item in spot_items(exchange, payload):
+        if exchange == "gateio":
+            base, name = str(item.get("base") or ""), str(item.get("base_name") or "").strip()
+            start = positive(item.get("buy_start"))
+            if (item.get("trade_status") not in {"tradable", "buyable", "sellable"}
+                    or item.get("type", "normal") != "normal" or item.get("quote") != "USDT"
+                    or not BASE.fullmatch(base) or item.get("id") != base + "_USDT"
+                    or not name or len(name) > 120 or (start and start > now)
+                    or re.search(r"xstocks?|tokenized\s+stocks?|stock\s+tokens?", name, re.I)
+                    or re.search(r"[235][LS]$", base)):
+                continue
+            if base in pairs:
+                raise ValueError("duplicate_spot_pair")
+            pairs[base] = (name, str(int(start) * 1000) if start else "")
+            continue
         if exchange == "bybit":
             if item.get("status") != "Trading" or item.get("symbolType") not in ("", "adventure", None):
                 continue
@@ -85,6 +107,12 @@ def spot_quotes(exchange, payload, now):
     rows = spot_items(exchange, payload)
     quotes = {}
     for item in rows:
+        if exchange == "gateio":
+            pair = str(item.get("currency_pair") or "")
+            price = positive(item.get("last"))
+            if re.fullmatch(r"[A-Z0-9]{1,30}_USDT", pair) and price is not None:
+                quotes[pair.replace("_", "")] = (price, now)
+            continue
         pair = item.get("symbol")
         price = positive(item.get("lastPrice" if exchange == "bybit" else "lastPr"))
         at = positive(payload.get("time") if exchange == "bybit" else item.get("ts"))
@@ -261,8 +289,8 @@ def collect_cmc_spot_caps(fetch, exchange, names, existing, previous, now, *, re
             if address and address in known_addresses:
                 by_contract.setdefault(base, {})[asset_id] = item
             elif (not address or not known_addresses) and same_name(base, names[base], item.get("name")):
-                # XRP's verified project name is also its ticker. Don't generalize that to other tickers.
-                if name_key(names[base]) != name_key(base) or (base == "XRP" and asset_id == "52"):
+                # Gate supplies an official base_name; other feeds keep the reviewed XRP exception.
+                if exchange == "gateio" or name_key(names[base]) != name_key(base) or (base == "XRP" and asset_id == "52"):
                     by_name.setdefault(base, {})[asset_id] = item
         for base in targets - reviewed.keys():
             matches = by_contract.get(base) or by_name.get(base) or {}
@@ -309,13 +337,13 @@ def merge_reference(primary, fallback):
     return result
 
 
-def build_references(names, candidates):
+def build_references(names, candidates, *, allow_ticker_names=False):
     assets = {}
     for base, name in names.items():
         if not name:
             continue
         matching = [row for row in candidates.get(base, []) if row.get("marketIdentityVerified") is not False
-                    and name_key(name) != name_key(base)
+                    and (allow_ticker_names or name_key(name) != name_key(base))
                     and same_name(base, name, row.get("englishName")) and positive(row.get("priceUsd"))]
         matching.sort(key=lambda row: REFERENCE_EXCHANGES.index(row["referenceExchange"])
                       if row.get("referenceExchange") in REFERENCE_EXCHANGES else len(REFERENCE_EXCHANGES))
@@ -399,7 +427,7 @@ def build_spot_board(fetch, exchange, previous=None, *, fx, candidates, catalog=
     pairs = None
     try:
         instruments = fetch(SOURCES[exchange][0])
-        pairs = spot_pairs(exchange, instruments)
+        pairs = spot_pairs(exchange, instruments, now)
         if old_rows and len(pairs) < len(old_rows) * 0.8:
             pairs = None
             raise ValueError("suspicious_spot_listing_drop")
@@ -422,7 +450,7 @@ def build_spot_board(fetch, exchange, previous=None, *, fx, candidates, catalog=
             continue
         names[base] = asset["name"]
         reviewed[base] = asset
-    assets = build_references(names, candidates)
+    assets = build_references(names, candidates, allow_ticker_names=exchange == "gateio" and pairs is not None)
     for base, asset_id in (catalog.get("ids") or {}).items() if catalog_fresh else ():
         ref = (paprika_caps or {}).get(asset_id)
         existing = assets.get(base) or {}
@@ -474,10 +502,12 @@ def build_spot_board(fetch, exchange, previous=None, *, fx, candidates, catalog=
                              if exchange == "bybit" and item.get("status") == "Trading"
                              and item.get("symbolType") in ("", "adventure", None)
                              and isinstance(item.get("symbol"), str)}
+    if exchange == "gateio":
+        instruments_by_symbol = {item.get("base", "") + "USDT": item for item in instruments if item.get("quote") == "USDT"}
     rows = []
     for base, (name, listing_key) in pairs.items():
         instrument = instruments_by_symbol.get(base + "USDT") or {}
-        listed_at = ms_timestamp(listing_key) if exchange == "bitget" else None
+        listed_at = ms_timestamp(listing_key) if exchange in {"bitget", "gateio"} else None
         quote = quotes.get(base + "USDT")
         old = old_by_symbol.get(base) or {}
         price, at = quote or (None, None)
@@ -504,7 +534,9 @@ def build_spot_board(fetch, exchange, previous=None, *, fx, candidates, catalog=
             "koreanName": ref.get("koreanName") or "", "nativeCurrency": "USDT",
             "spotListingKey": listing_key, "spotListingName": name,
             "spotListingDate": kst_date(listed_at) if listed_at and listed_at <= now else None,
-            "spotSpecialTreatmentAt": now if str(instrument.get("stTag")) == "1" else None,
+            "spotSpecialTreatmentAt": now if str(instrument.get("stTag")) == "1" or (exchange == "gateio" and instrument.get("st_tag") is True) else None,
+            **({"spotTradingEndAt": int(end)} if exchange == "gateio"
+               and (end := positive(instrument.get("delisting_time"))) and now < end <= now + 90 * 86400 else {}),
             "priceUsd": price, "priceKrw": price * fx if price else None,
             "priceSource": f"{exchange}_spot_ticker", "priceUpdatedAt": at, "priceStale": quote is None,
             "marketCapUsd": cap, "marketCapKrw": cap * fx if cap else None, "sortCapUsd": cap,

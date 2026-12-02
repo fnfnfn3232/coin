@@ -20,13 +20,14 @@ async function main() {
   const token = `v3.${Math.floor(expiresAt / 1000)}.spot-test.admin.owner.0.test-signature`;
   const base = { pair: 'BTC/USDT', nativeCurrency: 'USDT', priceUpdatedAt: Math.floor(now / 1000) };
   data.boards.bybit = [];
+  data.boards.gateio = [];
   data.boards.bitget = [{ ...data.boards.binance[0], ...base, exchange: 'bitget', spotListingDate: '2018-07-24' }];
   data.spotListings = { bybit: { 'BTC/USDT': { date: '2021-07-15' }, 'KOR/USDT': { date: '2026-11-04' } },
     upbit: { 'BTC/KRW': { date: '2017-10-24' } } };
   data.spotTradingEnds = { bybit: { 'KOR/USDT': { at: Math.floor(now / 1000) + 86400, url: 'https://announcements.bybit.com/' },
     'BTC/USDC': { at: Math.floor(now / 1000) + 86400 }, 'REUSED/USDT': { at: Math.floor(now / 1000) - 1 } } };
   data.spotSpecialTreatment = { bitget: { pairs: ['BTC/USDT'], observedAt: Math.floor(now / 1000) } };
-  data.spotMarketStatus = { bybit: { usePublicFeed: true }, bitget: { usePublicFeed: false } };
+  data.spotMarketStatus = { bybit: { usePublicFeed: true }, bitget: { usePublicFeed: false }, gateio: { usePublicFeed: true } };
   data.spotMarketReferences = { bybit: {
     BTC: { englishName: 'Bitcoin', koreanName: '비트코인', referencePriceUsd: 100, marketCapUsd: 1e12,
       circulatingSupply: 19000000, totalSupply: 21000000,
@@ -37,6 +38,8 @@ async function main() {
       launchSupplyAt: Math.floor(now / 1000) - 86400, launchSupplyUntil: Math.floor(now / 1000) + 86400 },
     REUSED: { englishName: 'Previous project', referencePriceUsd: 100, marketCapUsd: 1e7, verifiedListingKey: '42' },
   } };
+  data.spotMarketReferences.gateio = { BTC: data.spotMarketReferences.bybit.BTC,
+    ETH: { englishName: 'Ethereum', referencePriceUsd: 50, marketCapUsd: 600000000, circulatingSupply: 12000000, totalSupply: 12000000 } };
   data.coinInfo.AI = { englishName: 'Gensyn', koreanName: '젠신', sources: {}, listings: {} };
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH
     || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined) });
@@ -57,6 +60,7 @@ async function main() {
       };
     }, token);
     const requests = [];
+    const gateRequests = [];
     await context.route('https://**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) {
@@ -82,6 +86,18 @@ async function main() {
           : ['BTC', 'AI', 'KOR', 'REUSED', 'AAPLX', 'HALT'].map(symbol => ({ symbol: symbol + 'USDT',
               lastPrice: ({ AI: '0.02', KOR: '0.001107' })[symbol] || '100' }));
         return route.fulfill({ json: { retCode: 0, time: Date.now(), result: { category: 'spot', list } }, headers });
+      }
+      if (url.hostname === 'api.gateio.ws') {
+        gateRequests.push(url.pathname);
+        const btc = { id: 'BTC_USDT', base: 'BTC', base_name: 'Bitcoin', quote: 'USDT', type: 'normal', trade_status: 'tradable', buy_start: 1600000000, st_tag: true };
+        const pairs = [btc, { ...btc, id: 'ETH_USDT', base: 'ETH', base_name: 'Ethereum', buy_start: 1700000000,
+          st_tag: false, delisting_time: Date.now() / 1000 + 86400 }, { ...btc, id: 'BTC_USDC', quote: 'USDC' },
+          { ...btc, id: 'HALT_USDT', base: 'HALT', trade_status: 'untradable' },
+          { ...btc, id: 'NEXT_USDT', base: 'NEXT', buy_start: Date.now() / 1000 + 3600 },
+          { ...btc, id: 'AAPLX_USDT', base: 'AAPLX', base_name: 'Apple xStock' },
+          { ...btc, id: 'BTC3L_USDT', base: 'BTC3L', base_name: 'BTC3L' }];
+        return route.fulfill({ json: url.pathname.endsWith('currency_pairs') ? pairs
+          : [{ currency_pair: 'BTC_USDT', last: '100' }, { currency_pair: 'ETH_USDT', last: '50' }], headers });
       }
       return route.fulfill({ json: {}, headers });
     });
@@ -236,7 +252,32 @@ async function main() {
     assert.equal(new Set(logoLayout.map(rect => rect.x)).size, 3);
     if (process.env.SPOT_SCREENSHOT_PREFIX) await btc.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-320.png' });
     assert.deepEqual(errors, []);
-    console.log('PASS: Bybit official fallback, identity-safe comparison, stale-cap warning, snapshot recovery without reload, Bitget spot stream, and mobile layout');
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await page.locator('.tab[data-board="gateio"]').click();
+    await page.waitForFunction(() => getBoardRows('gateio').length === 2);
+    assert.equal(gateRequests.length, 2, 'Gate loads two bulk endpoints, never per-coin prices');
+    const gateBtc = page.locator('tr[data-live-exchange="gateio"][data-live-product="BTC_USDT"]');
+    assert.equal(await page.evaluate(() => getBoardRows('gateio').find(row => row.symbol === 'BTC').marketCapUsd), 1e12);
+    assert.equal(await gateBtc.locator('[data-futures-listing]').count(), 6);
+    assert.ok(await gateBtc.locator('.supply-main').evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'mobile supply text wraps without hidden horizontal overflow');
+    assert.match(await gateBtc.locator('.asset-risk-badge.warning').textContent(), /ST/);
+    assert.match(await page.locator('tr[data-live-product="ETH_USDT"] .asset-risk-badge.delisting').textContent(), /상폐예정/);
+    assert.ok(await page.locator('#baseBoardSelect option[value="gateio"]').count());
+    await page.waitForFunction(() => window.__sockets.some(socket => socket.url.includes('api.gateio.ws') && socket.sent.some(value => value.includes('spot.tickers'))));
+    await page.evaluate(() => {
+      const socket = window.__sockets.filter(socket => socket.url.includes('api.gateio.ws')).at(-1);
+      socket.onmessage({ data: JSON.stringify({ channel: 'spot.tickers', event: 'update', time_ms: Date.now(), result: { currency_pair: 'BTC_USDT', last: '110' } }) });
+    });
+    await page.waitForFunction(() => document.querySelector('[data-live-exchange="gateio"][data-live-product="BTC_USDT"] [data-live-price-main]')?.textContent === '110 USDT');
+    if (process.env.SPOT_SCREENSHOT_PREFIX) await page.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-gateio-1440.png' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    if (process.env.SPOT_SCREENSHOT_PREFIX) await gateBtc.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-gateio-390.png' });
+    await page.setViewportSize({ width: 320, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    assert.equal(await gateBtc.locator('[data-futures-listing]').count(), 6);
+    if (process.env.SPOT_SCREENSHOT_PREFIX) await gateBtc.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-gateio-320.png' });
+    console.log('PASS: Gate USDT spot tab, filters, cap references, warnings, delisting schedule, native websocket and responsive layout; existing Bybit/Bitget checks retained');
   } finally { await browser.close(); }
 }
 

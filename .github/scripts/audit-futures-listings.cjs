@@ -20,7 +20,7 @@ function audit(payload) {
     return html.slice(from, to);
   };
   const context = vm.createContext({ data: payload, URL, Date, window: { BlockscopeComparisonIdentity: identity },
-    EXTRA_SPOT_BOARDS: ['bybit', 'bitget'], GENSYN_SYMBOL: 'AI', GENSYN_BINANCE_SYMBOL: 'AIGENSYN',
+    EXTRA_SPOT_BOARDS: ['bybit', 'bitget', 'gateio'], GENSYN_SYMBOL: 'AI', GENSYN_BINANCE_SYMBOL: 'AIGENSYN',
     escapeAttr: value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;') });
   vm.runInContext(section('function getComparableSymbol(', 'function getDisplaySymbol(')
     + section('function spotNamesMatch(', 'function requestPublicSpotBoard(')

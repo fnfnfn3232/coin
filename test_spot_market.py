@@ -5,12 +5,43 @@ from urllib.error import HTTPError
 from spot_market import (BITGET_COINS, CMC_LISTINGS, CMC_QUOTES, PAPRIKA_TICKERS, SOURCES, build_spot_board,
                          build_references, collect_cmc_spot_caps, collect_paprika_caps, exchange_asset_names,
                          fill_board_supplies, merge_reference)
+from spot_market import spot_pairs, spot_quotes
+from spot_listing_notices import KST
 
 NOW = 1800000000
 ISO_NOW = datetime.fromtimestamp(NOW, timezone.utc).isoformat()
 
 
 class SpotMarketTests(unittest.TestCase):
+    def test_gate_usdt_spot_filters_and_quote_identity(self):
+        btc = {"id": "BTC_USDT", "base": "BTC", "base_name": "Bitcoin", "quote": "USDT", "type": "normal",
+               "trade_status": "tradable", "buy_start": NOW - 86400, "st_tag": True}
+        invalid = [{**btc, **change} for change in [
+            {"id": "BTC_USDC", "quote": "USDC"}, {"trade_status": "untradable"}, {"buy_start": NOW + 60},
+            {"type": "premarket"}, {"base": "AAPLX", "id": "AAPLX_USDT", "base_name": "Apple xStock"},
+            {"base": "BTC3L", "id": "BTC3L_USDT", "base_name": "BTC3L"}, {"id": "BTC_USDT_PERP"}]]
+        self.assertEqual(spot_pairs("gateio", [btc, *invalid], NOW), {"BTC": ("Bitcoin", str((NOW - 86400) * 1000))})
+        self.assertEqual(spot_quotes("gateio", [{"currency_pair": "BTC_USDT", "last": "100"},
+                                             {"currency_pair": "BTC_USDC", "last": "1"}], NOW), {"BTCUSDT": (100, NOW)})
+        def fetch(url):
+            if url == SOURCES["gateio"][0]: return [btc, *invalid]
+            if url == SOURCES["gateio"][1]: return [{"currency_pair": "BTC_USDT", "last": "100"}]
+            raise AssertionError(url)
+        ref = {"referenceExchange": "upbit", "englishName": "Bitcoin", "priceUsd": 100,
+               "marketCapUsd": 1000, "circulatingSupply": 10, "totalSupply": 20}
+        rows, _, _, status = build_spot_board(fetch, "gateio", fx=1300, candidates={"BTC": [ref]},
+            catalog={"asOf": NOW, "names": {}, "ids": {}}, now=NOW)
+        self.assertEqual(status, {"total": 1, "freshQuotes": 1})
+        self.assertEqual(rows[0]["pair"], "BTC/USDT")
+        self.assertEqual(rows[0]["marketCapUsd"], 1000)
+        self.assertEqual(rows[0]["priceUpdatedAt"], NOW)
+        self.assertEqual(rows[0]["spotSpecialTreatmentAt"], NOW)
+        self.assertEqual(rows[0]["spotListingDate"], datetime.fromtimestamp(NOW - 86400, timezone.utc).astimezone(KST).date().isoformat())
+
+    def test_gate_official_ticker_shaped_names_can_use_verified_references(self):
+        self.assertEqual(build_references({"SUI": "Sui"}, {"SUI": [{"referenceExchange": "upbit", "englishName": "Sui",
+            "priceUsd": 1, "marketCapUsd": 100}]}, allow_ticker_names=True)["SUI"]["marketCapUsd"], 100)
+
     def test_supply_is_filled_per_field_not_only_from_the_first_cap_row(self):
         names = {"KSM": "Kusama"}
         sources = {"KSM": [

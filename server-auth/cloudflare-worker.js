@@ -317,7 +317,7 @@ const L2_FEE_CHAINS = {
 };
 const MARKET_DATA_CHUNK_PREFIX = "market-data-v1:chunk:";
 const EXCHANGE_HISTORY_KEY = "exchange-history-v1";
-const EXCHANGE_HISTORY_IDS = ["binance", "upbit", "bithumb", "coinbase", "robinhood", "bybit", "bitget"];
+const EXCHANGE_HISTORY_IDS = ["binance", "upbit", "bithumb", "coinbase", "robinhood", "bybit", "bitget", "gateio"];
 const EXCHANGE_HISTORY_MAX_EVENTS = 3000;
 const SCREEN_SETTINGS_KEY = "screen-settings-v1";
 const LOGIN_ATTEMPT_KEY_PREFIX = "login-attempt:";
@@ -2886,6 +2886,7 @@ function normalizeMarketDataPayload(payload) {
       robinhood: Array.isArray(payload.boards.robinhood) ? payload.boards.robinhood : [],
       bybit: Array.isArray(payload.boards.bybit) ? payload.boards.bybit : [],
       bitget: Array.isArray(payload.boards.bitget) ? payload.boards.bitget : [],
+      gateio: Array.isArray(payload.boards.gateio) ? payload.boards.gateio : [],
     },
     futures: {
       binance: Array.isArray(payload.futures?.binance) ? payload.futures.binance : [],
@@ -2917,7 +2918,7 @@ function marketDataWithoutRefreshHistory(payload) {
       return [exchange, { version: entry.version, quoteAsset: entry.quoteAsset, links: entry.links, observedAt: entry.observedAt, assets: entry.assets, assetIds: entry.assetIds,
         ...(entry.error ? { error: true } : {}) }];
     }));
-  safe.spotMarketStatus = Object.fromEntries(["bybit", "bitget"].map(board => {
+  safe.spotMarketStatus = Object.fromEntries(["bybit", "bitget", "gateio"].map(board => {
     const status = payload.spotMarketStatus?.[board];
     return [board, { usePublicFeed: Boolean(status?.listingsError || status?.quotesError) }];
   }));
@@ -4229,7 +4230,7 @@ export class BoardStore {
 
       for (const [type, items] of [["listed", added], ["delisted", removed]]) {
         // The first observed list is a baseline, not a mass listing event.
-        if (["robinhood", "bybit", "bitget"].includes(exchange) && record.total === 0 && !record.events.length) continue;
+        if (["robinhood", "bybit", "bitget", "gateio"].includes(exchange) && record.total === 0 && !record.events.length) continue;
         for (const item of items) {
           const symbol = String(item?.symbol || "").trim();
           const pair = String(item?.pair || "").trim();
