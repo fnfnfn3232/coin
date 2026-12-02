@@ -1471,13 +1471,26 @@ test("resource monitoring refreshes shared sources and cannot promote old snapsh
   f.store.handleL2FeesRequest = async layer => Response.json({ fetchedAt: now, stale: failed,
     rows: [{ total24h: layer === 'l1' ? 0 : 1 }] });
   f.store.refreshNewsStore = async () => ({ stale: failed, coinNewsSynced: !newsSyncFailed, store: { fetchedAt: now, items: [{ id: 'news' }] } });
-  const market = { generatedAt: Math.floor(now / 1000), refreshHealth: { components: {
+  const market = { generatedAt: Math.floor(now / 1000), futuresListings: Object.fromEntries(
+    ['binance', 'bybit', 'okx', 'coinbase', 'bitget', 'gateio'].map(exchange => [exchange,
+      { version: 2, quoteAsset: exchange === 'coinbase' ? 'USDC' : 'USDT', observedAt: now / 1000,
+        assets: { TREE: ['Treehouse'] }, links: { TREE: 'verified-contract' } }])), refreshHealth: { components: {
     defillama: { state: 'healthy', lastSuccessAt: Math.floor(now / 1000) },
     apywa: { state: 'healthy', lastSuccessAt: Math.floor(now / 1000) - 3600 },
   } } };
   f.store.readMarketData = async () => market;
   const read = async () => (await (await f.store.probeComparisonSource('resources')).json()).sourceChecks;
-  assert.deepEqual(await read(), { l1fees: true, l2fees: true, news: true, telegram: false, market_snapshot: true, defillama: true, apywa: true });
+  assert.deepEqual(await read(), { l1fees: true, l2fees: true, news: true, telegram: false, market_snapshot: true, futures_listings: true, defillama: true, apywa: true });
+  const catalog = market.futuresListings.binance;
+  for (const invalid of [{ observedAt: now / 1000 - 12 * 3600 }, { quoteAsset: 'USDC' }, { error: 'fetch_failed' }, { assets: {} }, { links: {} }]) {
+    market.futuresListings.binance = { ...catalog, ...invalid };
+    const status = await read();
+    assert.equal(status.market_snapshot, true);
+    assert.equal(status.futures_listings, false, 'live prices or a fresh snapshot cannot hide missing or stale futures listings');
+  }
+  delete market.futuresListings.binance;
+  assert.equal((await read()).futures_listings, false);
+  market.futuresListings.binance = catalog;
   const channels = ['BChoSN', 'umjuninsight', 'deganlululala', 'enjoymyhobby', 'officialunivercityofcrypto', 'JoshuaDeukKOR', 'fireant_crypto', 'shrimp_notice'];
   await f.storage.put('coin-issues:telegram-status-v1', Object.fromEntries(channels.map(channel => [channel, { lastSuccessAt: now }])));
   assert.equal((await read()).telegram, true);
@@ -1488,7 +1501,9 @@ test("resource monitoring refreshes shared sources and cannot promote old snapsh
   newsSyncFailed = false;
   failed = true;
   market.generatedAt -= 1801;
-  assert.equal(Object.values(await read()).every(value => value === false), true);
+  const stale = await read();
+  assert.equal(stale.futures_listings, true, 'catalog freshness is checked independently of snapshot age');
+  assert.equal(Object.entries(stale).filter(([key]) => key !== 'futures_listings').every(([, value]) => value === false), true);
   for (const token of ['', f.memberToken, f.adminToken]) {
     assert.equal((await f.rawRequest('/api/market-data?probeComparison=resources', 'GET', undefined, token, { 'X-Market-Data-Sync': '1' })).status, 401);
   }
@@ -1499,7 +1514,7 @@ test("only bounded known resource source checks are accepted and their details s
   const write = sourceChecks => f.store.writeComparisonHealth(new Request('https://board-store/api/market-data?comparisonHealth=1', {
     method: 'POST', body: JSON.stringify({ rows: [['upbit', 'BTC', 'ok', 'coinbase']], sourceChecks }),
   }));
-  const sourceChecks = Object.fromEntries(['binance_futures', 'coinbase_futures', 'bybit_futures', 'news', 'telegram', 'l1fees', 'l2fees', 'market_snapshot', 'defillama', 'apywa'].map(key => [key, false]));
+  const sourceChecks = Object.fromEntries(['binance_futures', 'coinbase_futures', 'bybit_futures', 'futures_listings', 'news', 'telegram', 'l1fees', 'l2fees', 'market_snapshot', 'defillama', 'apywa'].map(key => [key, false]));
   assert.equal((await write(sourceChecks)).status, 200);
   assert.equal((await write({ arbitrary_url: true })).status, 400);
   assert.equal((await write({ news: 'healthy' })).status, 400);

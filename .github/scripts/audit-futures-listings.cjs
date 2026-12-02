@@ -7,6 +7,12 @@ const key = value => String(value || '').normalize('NFKC').toLowerCase().replace
 const same = (symbol, a, b) => key(a) === key(b) || (aliases[symbol]?.includes(key(a)) && aliases[symbol].includes(key(b)));
 
 function audit(payload) {
+  const catalogIssues = ['binance', 'bybit', 'okx', 'coinbase', 'bitget', 'gateio'].filter(exchange => {
+    const entry = payload.futuresListings?.[exchange], now = Date.now() / 1000;
+    return !entry || entry.version !== 2 || entry.quoteAsset !== (exchange === 'coinbase' ? 'USDC' : 'USDT')
+      || entry.error || !entry.observedAt || entry.observedAt > now + 60 || now - entry.observedAt > 1800
+      || !Object.keys(entry.assets || {}).length || !Object.keys(entry.links || {}).length;
+  });
   const html = fs.readFileSync(path.join(__dirname, '../../index.html'), 'utf8');
   const section = (start, end) => {
     const from = html.indexOf(start), to = html.indexOf(end, from + start.length);
@@ -59,7 +65,7 @@ function audit(payload) {
     }
     if (['SUI', 'AAVE', 'CRO', 'MNT', 'XAUT'].includes(symbol)) samples[`${board}:${symbol}`] = shown;
   }
-  return { rowsChecked, combinationsChecked, counts, missing, identityReview, samples };
+  return { rowsChecked, combinationsChecked, counts, catalogIssues, missing, identityReview, samples };
 }
 
 module.exports = audit;
@@ -68,5 +74,5 @@ if (require.main === module) {
   console.log('Futures rendered coverage audit:', JSON.stringify({ ...report,
     missingCount: report.missing.length, missing: report.missing.slice(0, 30),
     identityReview: [...new Set(report.identityReview.map(row => row.symbol))] }));
-  if (report.missing.length) process.exitCode = 1;
+  if (report.missing.length || report.catalogIssues.length) process.exitCode = 1;
 }

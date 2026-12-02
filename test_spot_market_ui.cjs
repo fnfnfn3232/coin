@@ -131,6 +131,17 @@ async function main() {
     });
     assert.match(guards.before, /data-futures-listing="binance"/);
     assert.doesNotMatch(guards.expired, /data-futures-listing="(?:binance|bybit)"/);
+    const outage = await page.evaluate(() => {
+      const old = data.futuresListings;
+      data.futuresListings = Object.fromEntries(Object.entries(old).map(([exchange, entry]) => [exchange,
+        { ...entry, observedAt: Date.now() / 1000 - 12 * 3600 }]));
+      const markup = renderSpotFuturesListings({ symbol: 'BTC', englishName: 'Bitcoin', exchange: 'upbit' });
+      data.futuresListings = old;
+      return markup;
+    });
+    assert.match(outage, /data-futures-listing-status="delayed"/);
+    assert.match(outage, /확인 지연/);
+    assert.doesNotMatch(outage, /class="spot-futures-logo"/, 'expired badges are not silently revalidated');
     assert.doesNotMatch(guards.conflict, /data-futures-listing=/);
     assert.doesNotMatch(guards.wrongId, /data-futures-listing=/);
     for (const key of ['mixedCache', 'wrongQuote', 'unsafeLink']) assert.doesNotMatch(guards[key], /data-futures-listing=/);

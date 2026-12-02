@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-OocIFj2dBYD2VevsuPnyA2oQMbrHNg4LQ8T84HdatPc='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-fiJDLeyUPb9A9zfy9swHlnRPSH66R/iIm/MIBv/+E6M='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -16844,7 +16844,7 @@
           const unresolved = (comparison.rows || []).filter(row => !["ok", "domestic"].includes(row[2])).map(row =>
             `<li>${escapeHtml(boardShortLabel(row[0]))} · ${escapeHtml(row[1])} · ${escapeHtml(comparisonLabels[row[2]] || "점검 필요")}${row[3] ? ` · ${escapeHtml(comparisonExchangeLabel(row[3]))}` : ""}</li>`).join("");
           const sourceLabels = { binance_futures: "바이낸스 선물 실시간 연결", coinbase_futures: "코인베이스 선물 API", bybit_futures: "바이비트 선물 실시간 연결",
-            news: "뉴스", telegram: "텔레그램 이슈 수집", l1fees: "L1 수수료", l2fees: "L2 수수료", market_snapshot: "시총·자료 스냅샷", defillama: "디파이 자료", apywa: "코인 등급" };
+            news: "뉴스", telegram: "텔레그램 이슈 수집", l1fees: "L1 수수료", l2fees: "L2 수수료", market_snapshot: "시총·자료 스냅샷", futures_listings: "6개 거래소 선물상장 목록", defillama: "디파이 자료", apywa: "코인 등급" };
           const comparisonEvents = (comparison.events || []).slice(0, 20).map(event => {
             const sources = Object.entries(event.sourceChecks || {}).filter(([key]) => sourceLabels[key])
               .map(([key, ok]) => `${sourceLabels[key]} ${ok ? "정상" : "지연"}`).join(" · ");
@@ -19777,10 +19777,14 @@
         const symbol = getComparableSymbol(row);
         const canonical = window.BlockscopeComparisonIdentity.symbol({ ...row, compareSymbol: symbol }, row.exchange);
         const logos = [];
+        let unavailable = false;
         for (const [exchange, [name, logo]] of Object.entries(SPOT_FUTURES_EXCHANGES)) {
           const entry = data.futuresListings?.[exchange];
           const quote = exchange === "coinbase" ? "USDC" : "USDT";
-          if (!entry || entry.version !== 2 || entry.quoteAsset !== quote || !entry.observedAt || entry.observedAt > now + 60 || now - entry.observedAt > 21600) continue;
+          if (!entry || entry.version !== 2 || entry.quoteAsset !== quote || !entry.observedAt || entry.observedAt > now + 60 || now - entry.observedAt > 21600) {
+            unavailable = true;
+            continue;
+          }
           let link = "";
           for (const key of new Set([canonical, String(row.symbol || "").toUpperCase(),
             ...["1000", "10000", "1000000"].map(prefix => prefix + canonical),
@@ -19801,7 +19805,9 @@
           const title = `${name} · ${quote} Futures${entry.error || now - entry.observedAt > 1800 ? " · Last verified listing" : ""}`;
           logos.push(`<a class="spot-futures-logo" data-futures-listing="${exchange}" href="${escapeAttr(link)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}"><img src="assets/exchanges/${logo}" alt="" width="26" height="26" loading="lazy" decoding="async"></a>`);
         }
-        return logos.length ? `<div class="spot-futures-logos">${logos.join("")}</div>` : '<span class="muted" title="확인된 선물 상장 정보 없음">-</span>';
+        return logos.length ? `<div class="spot-futures-logos">${logos.join("")}</div>` : unavailable
+          ? '<span class="muted" data-futures-listing-status="delayed" title="선물상장 정보 갱신 지연 · 현재 상장 여부를 확인하지 못했습니다">확인 지연</span>'
+          : '<span class="muted" title="확인된 선물 상장 정보 없음">-</span>';
       }
 
       function getAssetRiskFlags(row, exchange) {

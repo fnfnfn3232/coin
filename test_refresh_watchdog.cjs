@@ -37,12 +37,22 @@ test('an old queued or approval-waiting refresh must not accumulate duplicate re
   }
 });
 
-test('a failed main-repository comparison monitor automatically wakes the existing watchdog', () => {
+test('successful and failed trusted monitors both check for a stopped data rebuild', () => {
   const workflow = readFileSync(require.resolve('./.github/workflows/refresh-watchdog.yml'), 'utf8');
   assert.match(workflow, /workflow_run:\s+workflows: \['Comparison Monitor'\]\s+types: \[completed\]\s+branches: \[main\]/);
   assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'failure'/);
+  assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
   assert.match(workflow, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
   assert.match(workflow, /workflow_dispatch:/);
+});
+
+test('live prices cannot hide a twelve-hour-old catalog rebuild, and one recovery is enough', async () => {
+  const args = fixture([run(12 * 60)]);
+  assert.equal((await watchdog(args)).dispatch, true);
+  assert.equal(args.calls.dispatched.length, 1);
+  args.github.rest.actions.listWorkflowRuns = async () => ({ data: { workflow_runs: [run(12 * 60), run(1, { status: 'in_progress', conclusion: null })] } });
+  assert.equal((await watchdog(args)).dispatch, false);
+  assert.equal(args.calls.dispatched.length, 1);
 });
 test('other branches and pull request successes cannot hide stale main', () => {
   assert.equal(recoveryPlan([run(45), run(1, { head_branch: 'feature' }), run(1, { event: 'pull_request' })], NOW).stale, true);

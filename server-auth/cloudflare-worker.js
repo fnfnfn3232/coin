@@ -4386,7 +4386,7 @@ export class BoardStore {
         && /^[A-Z0-9]{1,40}$/.test(row[1]) && states.has(row[2]) && (row[3] === "" || boards.has(row[3])))
       || new Set(body.rows.map(row => `${row[0]}:${row[1]}`)).size !== body.rows.length
       || typeof sourceChecks !== "object" || Array.isArray(sourceChecks)
-      || Object.entries(sourceChecks).some(([key, value]) => !["binance_futures", "coinbase_futures", "bybit_futures", "news", "telegram", "l1fees", "l2fees", "market_snapshot", "defillama", "apywa"].includes(key) || typeof value !== "boolean")) {
+      || Object.entries(sourceChecks).some(([key, value]) => !["binance_futures", "coinbase_futures", "bybit_futures", "futures_listings", "news", "telegram", "l1fees", "l2fees", "market_snapshot", "defillama", "apywa"].includes(key) || typeof value !== "boolean")) {
       return jsonResponse({ error: "invalid_comparison_health" }, 400, this.env);
     }
     const checkedAt = Date.now();
@@ -4695,6 +4695,13 @@ export class BoardStore {
       const market = await this.readMarketData();
       const current = market?.generatedAt > 0 && market.generatedAt * 1000 <= Date.now() + 5000 && Date.now() - market.generatedAt * 1000 <= 30 * 60000;
       sourceChecks.market_snapshot = Boolean(current);
+      sourceChecks.futures_listings = ["binance", "bybit", "okx", "coinbase", "bitget", "gateio"].every(exchange => {
+        const entry = market?.futuresListings?.[exchange];
+        return entry?.version === 2 && entry.quoteAsset === (exchange === "coinbase" ? "USDC" : "USDT")
+          && !entry.error && Object.keys(entry.assets || {}).length > 0 && Object.keys(entry.links || {}).length > 0
+          && entry.observedAt > 0 && entry.observedAt * 1000 <= Date.now() + 60000
+          && Date.now() - entry.observedAt * 1000 <= 30 * 60000;
+      });
       for (const key of ["defillama", "apywa"]) {
         const component = market?.refreshHealth?.components?.[key];
         sourceChecks[key] = Boolean(current && component?.state === "healthy" && component.lastSuccessAt > 0

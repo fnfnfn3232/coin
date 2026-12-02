@@ -81,3 +81,13 @@ ticker collisions separately and fails on a missing badge for an unambiguous
 underlying. Tests deliberately reproduce omissions, unsafe URLs, comparison
 aliases, and unrelated projects sharing a ticker. The audit runs only on the
 build server; it adds no browser requests or per-coin API calls.
+
+The rebuild watchdog checks after both successful and failed trusted comparison
+monitor runs. Live price checks cannot hide a stopped snapshot rebuild. Separate
+`futures_listings` monitoring verifies all six catalogs, quotes, nonempty links
+and assets, errors, and observation age (30 minutes), without extra exchange
+requests. Catalog freshness is also included in the build audit, even when no
+raw contracts are present. Expired catalogs still stop producing clickable
+badges after six hours, but the UI shows a delayed-check state rather than a
+misleading no-listing dash. Current catalogs with no matching contract retain
+the dash. Diagnostic details remain in the password-protected admin history.

@@ -27,3 +27,8 @@ const multiplier = { boards: { bitget: [{ symbol: 'CHEEMS', englishName: 'Cheems
 assert.equal(audit(multiplier).missing.length, 0);
 assert.equal(audit(multiplier).counts.binance.shown, 1);
 assert.equal(audit(multiplier).counts.bybit.shown, 1);
+const expired = { ...payload, futuresListings: { binance: { ...entry, observedAt: Date.now() / 1000 - 12 * 3600 } } };
+assert.equal(audit(expired).counts.binance.shown, 0);
+assert.equal(audit(expired).missing.length, 1, 'a stopped collector is not a successful no-listings audit');
+assert.ok(audit(expired).catalogIssues.includes('binance'));
+assert.ok(audit({ boards: payload.boards }).catalogIssues.includes('binance'), 'a completely missing catalog must not pass as zero omissions');
