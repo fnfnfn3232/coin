@@ -140,8 +140,12 @@ async function main() {
       const wrongQuote = renderSpotFuturesListings(row);
       data.futuresListings = { binance: { ...old.binance, links: { BTC: 'https://evil.example/BTCUSDT' } } };
       const unsafeLink = renderSpotFuturesListings(row);
+      data.futuresListings = { binance: { ...old.binance, assets: { '1000SATS': ['SATS (Ordinals)'] },
+        links: { '1000SATS': 'https://www.binance.com/en/futures/1000SATSUSDT' } } };
+      const gateSats = renderSpotFuturesListings({ symbol: 'SATS', englishName: 'SATS', exchange: 'gateio' });
+      const unrelatedSats = renderSpotFuturesListings({ symbol: 'SATS', englishName: 'Another project', exchange: 'gateio' });
       data.futuresListings = old;
-      return { before, expired, wrongId, mixedCache, wrongQuote, unsafeLink, conflict: renderSpotFuturesListings({ ...row, assetIdentityConflict: true }),
+      return { before, expired, wrongId, mixedCache, wrongQuote, unsafeLink, gateSats, unrelatedSats, conflict: renderSpotFuturesListings({ ...row, assetIdentityConflict: true }),
         gensyn: renderSpotFuturesListings({ symbol: 'AI', englishName: 'Gensyn', exchange: 'upbit' }),
         pepe: renderSpotFuturesListings({ symbol: 'PEPE', englishName: 'Pepe', exchange: 'binance' }) };
     });
@@ -164,6 +168,8 @@ async function main() {
     assert.doesNotMatch(guards.conflict, /data-futures-listing=/);
     assert.doesNotMatch(guards.wrongId, /data-futures-listing=/);
     for (const key of ['mixedCache', 'wrongQuote', 'unsafeLink']) assert.doesNotMatch(guards[key], /data-futures-listing=/);
+    assert.match(guards.gateSats, /1000SATSUSDT/);
+    assert.doesNotMatch(guards.unrelatedSats, /data-futures-listing=/);
     assert.doesNotMatch(guards.gensyn, /data-futures-listing=/, 'Gensyn cannot inherit Sleepless AI listings');
     assert.match(guards.pepe, /data-futures-listing="binance"/);
     assert.match(guards.pepe, /href="https:\/\/www.binance.com\/en\/futures\/1000PEPEUSDT"/);

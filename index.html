@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-EW4cDsDliLKfXvJqRE9QB14gRVeKK9l2zWmGJpCSKmQ='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-BfOW3Ef2hFEEXdk2EKjWEC2Vx1yDg94MP8HBMW+gJks='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -19810,6 +19810,10 @@
         const now = Date.now() / 1000;
         const symbol = getComparableSymbol(row);
         const canonical = window.BlockscopeComparisonIdentity.symbol({ ...row, compareSymbol: symbol }, row.exchange);
+        // Gate identifies this BRC-20 asset as SATS; futures catalogs use 1000SATS.
+        // https://api.gateio.ws/api/v4/spot/currencies/SATS
+        const listingName = row.exchange === "gateio" && row.symbol === "SATS" && row.englishName === "SATS"
+          ? "SATS (Ordinals)" : row.englishName;
         const logos = [];
         let unavailable = false;
         for (const [exchange, [name, logo]] of Object.entries(SPOT_FUTURES_EXCHANGES)) {
@@ -19829,9 +19833,9 @@
             const ids = entry.assetIds?.[key];
             if (row.marketIdentityVerified === true && row.coingeckoId && Array.isArray(ids) && ids.length && !ids.includes(row.coingeckoId)) continue;
             const matched = names.some(englishName => typeof englishName === "string" && englishName.length <= 120
-              && (spotNamesMatch(key, row.englishName, englishName)
-                || String(row.englishName || "").normalize("NFKC").trim().toLowerCase() === englishName.normalize("NFKC").trim().toLowerCase()
-                || window.BlockscopeComparisonIdentity.matches({ ...row, symbol: key, compareSymbol: key },
+              && (spotNamesMatch(key, listingName, englishName)
+                || String(listingName || "").normalize("NFKC").trim().toLowerCase() === englishName.normalize("NFKC").trim().toLowerCase()
+                || window.BlockscopeComparisonIdentity.matches({ ...row, englishName: listingName, symbol: key, compareSymbol: key },
                   { symbol: key, englishName }, { baseBoard: row.exchange, referenceBoard: exchange })));
             if (matched) { link = candidateLink; break; }
           }
