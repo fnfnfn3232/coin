@@ -11,7 +11,6 @@ from robinhood_market import name_key, same_name
 from urllib.parse import urlsplit
 
 EXCHANGES = ("binance", "bybit", "okx", "coinbase", "bitget", "gateio")
-MAX_AGE = 6 * 3600
 SYMBOL = re.compile(r"[A-Z0-9]{1,40}")
 CATALOG_VERSION = 2
 MATCHING_VERSION = 3
@@ -278,7 +277,10 @@ def collect_listings(fetch, boards, previous, now):
                               "bases": sorted(bases), "assets": assets, "assetIds": asset_ids, "unresolved": unresolved,
                               "observedAt": observed_at, "checkedAt": now, "source": source, "cryptoOnly": True}
         except Exception as error:
-            usable = old.get("version") == CATALOG_VERSION and 0 <= now - int(old.get("observedAt") or 0) <= MAX_AGE
+            observed_at = old.get("observedAt")
+            usable = (old.get("version") == CATALOG_VERSION and isinstance(observed_at, (int, float))
+                      and 0 < observed_at <= now + 60 and isinstance(old.get("assets"), dict)
+                      and isinstance(old.get("links"), dict))
             return exchange, {**(old if usable else {"assets": {}, "bases": [], "observedAt": 0}),
                               "version": CATALOG_VERSION, "quoteAsset": listing_quote(exchange), "checkedAt": now, "error": f"{type(error).__name__}:{str(error)[:100]}"}
 

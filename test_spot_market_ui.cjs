@@ -130,7 +130,9 @@ async function main() {
         pepe: renderSpotFuturesListings({ symbol: 'PEPE', englishName: 'Pepe', exchange: 'binance' }) };
     });
     assert.match(guards.before, /data-futures-listing="binance"/);
-    assert.doesNotMatch(guards.expired, /data-futures-listing="(?:binance|bybit)"/);
+    assert.match(guards.expired, /data-futures-listing="binance"/);
+    assert.doesNotMatch(guards.expired, /data-futures-listing="bybit"/, 'future observation clocks remain invalid');
+    assert.match(guards.expired, /Last verified listing/);
     const outage = await page.evaluate(() => {
       const old = data.futuresListings;
       data.futuresListings = Object.fromEntries(Object.entries(old).map(([exchange, entry]) => [exchange,
@@ -139,9 +141,10 @@ async function main() {
       data.futuresListings = old;
       return markup;
     });
-    assert.match(outage, /data-futures-listing-status="delayed"/);
-    assert.match(outage, /확인 지연/);
-    assert.doesNotMatch(outage, /class="spot-futures-logo"/, 'expired badges are not silently revalidated');
+    assert.equal([...outage.matchAll(/data-futures-listing="/g)].length, 6, 'a stopped collector never hides last verified listings');
+    assert.equal([...outage.matchAll(/data-futures-stale="true"/g)].length, 6);
+    assert.match(outage, /Last verified listing · \d{4}-\d{2}-\d{2}T/);
+    assert.doesNotMatch(outage, /data-futures-listing-status="delayed"/);
     assert.doesNotMatch(guards.conflict, /data-futures-listing=/);
     assert.doesNotMatch(guards.wrongId, /data-futures-listing=/);
     for (const key of ['mixedCache', 'wrongQuote', 'unsafeLink']) assert.doesNotMatch(guards[key], /data-futures-listing=/);

@@ -37,9 +37,11 @@ market observation within 15 minutes. CoinGecko derivatives remain a second
 fallback with coin IDs and unexpired contracts. Observation clocks are retained.
 
 Catalogs refresh at most once per ten minutes. An upstream failure retains the
-last verified catalog for at most six hours without advancing its observation
-clock. Hover text identifies a retained listing. Expired or unidentified listings
-show no badge, rather than asserting that the asset is not listed.
+last verified same-quote catalog without an age cutoff or advancing its observation
+clock. Retained logos and contract links remain visible. Hover text identifies a
+retained listing and its actual verification timestamp. A successful, complete
+catalog refresh replaces the evidence and removes delisted contracts; a failed
+refresh is never treated as a delisting. Unidentified listings show no badge.
 
 Exchange-specific spot identities take precedence over cross-exchange names.
 Ambiguous ticker-only matches are omitted. Coinbase underlying UUIDs are resolved
@@ -87,7 +89,11 @@ monitor runs. Live price checks cannot hide a stopped snapshot rebuild. Separate
 `futures_listings` monitoring verifies all six catalogs, quotes, nonempty links
 and assets, errors, and observation age (30 minutes), without extra exchange
 requests. Catalog freshness is also included in the build audit, even when no
-raw contracts are present. Expired catalogs still stop producing clickable
-badges after six hours, but the UI shows a delayed-check state rather than a
-misleading no-listing dash. Current catalogs with no matching contract retain
-the dash. Diagnostic details remain in the password-protected admin history.
+raw contracts are present. Stale catalogs stay visible and clickable with their
+last-verification timestamp; monitoring still marks them delayed and retries.
+If no usable evidence has ever been received, the UI shows a delayed-check state
+rather than a misleading no-listing dash. Current catalogs with no matching
+contract retain the dash. Diagnostic details remain in the password-protected
+admin history. Recovery checks the last completed rebuild even when live-price
+monitoring succeeds, respects the active-run lock and retry cooldown, and does
+not require an operator to notice an empty badge column.

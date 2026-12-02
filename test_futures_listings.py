@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 
-from futures_listings import EXCHANGES, MAX_AGE, active_contracts, collect_listings, fetch_contracts, fallback_contracts, cmc_contracts, underlying
+from futures_listings import EXCHANGES, active_contracts, collect_listings, fetch_contracts, fallback_contracts, cmc_contracts, underlying
 
 
 NOW = 1_800_000_000
@@ -110,16 +110,23 @@ class FuturesListingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 active_contracts("okx", value, NOW)
 
-    def test_failure_keeps_clock_but_expires_instead_of_publishing_false_badges(self):
+    def test_failure_preserves_last_verified_listings_without_changing_observation_clock(self):
         previous = collect_listings(fetch, {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin"}]}, None, NOW)
         def broken(url):
             raise ValueError("upstream unavailable")
         recent = collect_listings(broken, {}, previous, NOW + 700)
         self.assertEqual(recent["bybit"]["observedAt"], NOW)
         self.assertTrue(recent["bybit"]["error"])
-        old = collect_listings(broken, {}, previous, NOW + MAX_AGE + 1)
-        self.assertEqual(old["bybit"]["assets"], {})
-        self.assertEqual(old["bybit"]["observedAt"], 0)
+        for delay in [12 * 3600, 90 * 86400]:
+            old = collect_listings(broken, {}, previous, NOW + delay)
+            for exchange in EXCHANGES:
+                self.assertEqual(old[exchange]["assets"], previous[exchange]["assets"])
+                self.assertEqual(old[exchange]["links"], previous[exchange]["links"])
+                self.assertEqual(old[exchange]["observedAt"], NOW)
+                self.assertTrue(old[exchange]["error"])
+        recovered = collect_listings(fetch, {"upbit": [{"symbol": "BTC", "englishName": "Bitcoin"}]}, old, NOW + delay + 60)
+        self.assertEqual(recovered["bybit"]["observedAt"], NOW + delay + 60)
+        self.assertNotIn("error", recovered["bybit"])
 
     def test_ambiguous_symbols_and_exchange_specific_names(self):
         boards = {"upbit": [{"symbol": "AI", "englishName": "Gensyn"}],
@@ -222,13 +229,17 @@ class FuturesListingTests(unittest.TestCase):
             return {"symbols": [btc, pepe]}
         first = collect_listings(initial, boards, None, NOW)
         self.assertEqual(first["binance"]["links"]["PEPE"], "https://www.binance.com/en/futures/1000PEPEUSDT")
+        def unavailable(url):
+            raise ValueError("collector stopped")
+        retained = collect_listings(unavailable, boards, first, NOW + 90 * 86400)
+        self.assertEqual(retained["binance"]["links"]["PEPE"], first["binance"]["links"]["PEPE"])
         def delisted(url):
             if "binance" not in url:
                 return fetch(url)
             return {"symbols": [catalog("binance")["symbols"][0],
                 catalog("binance", "1000PEPE", status="SETTLING")["symbols"][0],
                 catalog("binance", "PEPE", quoteAsset="USDC", marginAsset="USDC", symbol="PEPEUSDC")["symbols"][0]]}
-        after = collect_listings(delisted, boards, first, NOW + 700)
+        after = collect_listings(delisted, boards, retained, NOW + 90 * 86400 + 700)
         self.assertNotIn("PEPE", after["binance"]["assets"])
         self.assertNotIn("PEPE", after["binance"]["links"])
 

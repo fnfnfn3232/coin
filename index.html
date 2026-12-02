@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-fiJDLeyUPb9A9zfy9swHlnRPSH66R/iIm/MIBv/+E6M='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-1WcWsIUyzQ4hinVln+TLiSikHOe1YrmpgMxj76c4ThI='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -19781,7 +19781,7 @@
         for (const [exchange, [name, logo]] of Object.entries(SPOT_FUTURES_EXCHANGES)) {
           const entry = data.futuresListings?.[exchange];
           const quote = exchange === "coinbase" ? "USDC" : "USDT";
-          if (!entry || entry.version !== 2 || entry.quoteAsset !== quote || !entry.observedAt || entry.observedAt > now + 60 || now - entry.observedAt > 21600) {
+          if (!entry || entry.version !== 2 || entry.quoteAsset !== quote || !Number.isFinite(entry.observedAt) || entry.observedAt <= 0 || entry.observedAt > now + 60) {
             unavailable = true;
             continue;
           }
@@ -19802,8 +19802,10 @@
             if (matched) { link = candidateLink; break; }
           }
           if (!link) continue;
-          const title = `${name} · ${quote} Futures${entry.error || now - entry.observedAt > 1800 ? " · Last verified listing" : ""}`;
-          logos.push(`<a class="spot-futures-logo" data-futures-listing="${exchange}" href="${escapeAttr(link)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}"><img src="assets/exchanges/${logo}" alt="" width="26" height="26" loading="lazy" decoding="async"></a>`);
+          const stale = Boolean(entry.error || now - entry.observedAt > 1800);
+          const verifiedAt = new Date(entry.observedAt * 1000).toISOString();
+          const title = `${name} · ${quote} Futures${stale ? ` · Last verified listing · ${verifiedAt}` : ""}`;
+          logos.push(`<a class="spot-futures-logo" data-futures-listing="${exchange}"${stale ? ' data-futures-stale="true"' : ""} href="${escapeAttr(link)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}"><img src="assets/exchanges/${logo}" alt="" width="26" height="26" loading="lazy" decoding="async"></a>`);
         }
         return logos.length ? `<div class="spot-futures-logos">${logos.join("")}</div>` : unavailable
           ? '<span class="muted" data-futures-listing-status="delayed" title="선물상장 정보 갱신 지연 · 현재 상장 여부를 확인하지 못했습니다">확인 지연</span>'
