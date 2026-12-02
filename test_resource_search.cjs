@@ -576,7 +576,7 @@ async function main() {
             const lines = [...new Set([...range.getClientRects()].map(rect => Math.round(rect.top)))];
             const box = node.getBoundingClientRect();
             const cell = node.closest('td').getBoundingClientRect();
-            return { lines: lines.length, wraps: node.classList.contains('supply-main') && innerWidth > 820,
+            return { lines: lines.length, wraps: node.classList.contains('supply-main'),
               fits: box.right <= cell.right + 1 && box.left >= cell.left - 1,
               accessible: node.scrollWidth <= node.clientWidth + 1 || getComputedStyle(node).overflowX === 'auto' };
           }),
