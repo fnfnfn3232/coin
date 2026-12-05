@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-BfOW3Ef2hFEEXdk2EKjWEC2Vx1yDg94MP8HBMW+gJks='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-/9depifT3ZX2/JJLHLWAS4gAaYvWIpKFPUp8W4TVHKY='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -2034,6 +2034,14 @@
 
       .audit-coin {
         width: 14%;
+      }
+
+      .audit-coin .coin-info-trigger {
+        max-width: 100%;
+        font-size: 15px;
+        font-weight: 900;
+        letter-spacing: 0;
+        white-space: normal;
       }
 
       .audit-coin strong,
@@ -12967,7 +12975,7 @@
                         <tr data-audit-symbol="${escapeAttr(row.symbol)}">
                           <td class="audit-no">${row.no ? formatNumber(row.no, 0) : "-"}</td>
                           <td class="audit-coin">
-                            <strong>${renderCoinIdentity(row, row.name || row.symbol || "-")}</strong>
+                            <button class="coin-name coin-info-trigger" type="button" data-coin-info-symbol="${escapeAttr(row.symbol)}" data-audit-coin-info aria-label="${escapeAttr(`${row.name || row.symbol} 코인 정보 보기`)}">${renderCoinIdentity(row, row.name || row.symbol || "-")}</button>
                             <span>${escapeHtml(row.symbol || "-")}${row.listed ? " · 현재 상장" : ""}${row.marketQuotes.length ? ` · ${escapeHtml(row.marketQuotes.join("/"))}` : ""}</span>
                             ${renderUpbitWalletNetworks(row.symbol)}
                           </td>
@@ -15579,6 +15587,13 @@
       function getCoinInfo(symbol, fallbackRow = null) {
         const key = String(symbol || "").toUpperCase();
         const info = data.coinInfo?.[key] || {};
+        if (fallbackRow?.coinInfoContext === "audit") {
+          const matches = Boolean(fallbackRow.englishName && info.englishName
+            && window.BlockscopeComparisonIdentity.matches({ ...fallbackRow, symbol: key }, { ...info, symbol: key }, { baseBoard: "upbit" }));
+          return { symbol: key, koreanName: fallbackRow.koreanName || fallbackRow.name || key,
+            englishName: fallbackRow.englishName || key, sources: matches ? info.sources || {} : {},
+            listings: matches ? info.listings || {} : {} };
+        }
         if (EXTRA_SPOT_BOARDS.includes(fallbackRow?.exchange)) {
           const { exchange, pair, englishName, name } = fallbackRow;
           const base = encodeURIComponent(fallbackRow.symbol);
@@ -20075,14 +20090,22 @@
         openCoinInfo(button.dataset.coinInfoSymbol, row);
       });
       let coinIssueHoverTimer = null;
+      function auditCoinInfoRow(symbol) {
+        const row = upbitAuditVisibleRows.find(item => item.symbol === symbol);
+        if (!row) return null;
+        const market = data.boards?.upbit?.find(item => normalizeAuditSymbol(item.symbol) === symbol);
+        return { ...market, ...row, exchange: "upbit", coinInfoContext: "audit" };
+      }
       const warmCoinIssuesFromTable = event => {
         const button = event.target.closest("[data-coin-info-symbol]");
         if (!button || button.contains(event.relatedTarget)) return;
+        const audit = button.hasAttribute("data-audit-coin-info");
+        if (event.currentTarget === newsPanel && (!audit || state.viewMode !== "audit")) return;
         window.clearTimeout(coinIssueHoverTimer);
         const warm = () => {
           if (!button.isConnected) return;
           const symbol = button.dataset.coinInfoSymbol;
-          const row = getBoardRows(state.board).find(item => getComparableSymbol(item) === symbol);
+          const row = audit ? auditCoinInfoRow(symbol) : getBoardRows(state.board).find(item => getComparableSymbol(item) === symbol);
           primeCoinIssueList(getCoinInfo(symbol, row));
           if (coinIntroductionRequests.size < 2) requestCoinIntroduction(symbol, row);
         };
@@ -20091,6 +20114,12 @@
       };
       tableBody.addEventListener("pointerover", warmCoinIssuesFromTable);
       tableBody.addEventListener("focusin", warmCoinIssuesFromTable);
+      newsPanel.addEventListener("pointerover", warmCoinIssuesFromTable);
+      newsPanel.addEventListener("focusin", warmCoinIssuesFromTable);
+      newsPanel.addEventListener("pointerout", event => {
+        const button = event.target.closest("[data-audit-coin-info]");
+        if (button && !button.contains(event.relatedTarget)) window.clearTimeout(coinIssueHoverTimer);
+      });
       tableBody.addEventListener("pointerout", event => {
         const button = event.target.closest("[data-coin-info-symbol]");
         if (button && !button.contains(event.relatedTarget)) window.clearTimeout(coinIssueHoverTimer);
@@ -20545,6 +20574,14 @@
       newsPanel.addEventListener("click", async (event) => {
         const clickTarget = event.target instanceof Element ? event.target : event.target?.parentElement;
         if (!clickTarget) return;
+
+        const auditCoinButton = clickTarget.closest("[data-audit-coin-info]");
+        if (auditCoinButton && state.viewMode === "audit") {
+          const symbol = auditCoinButton.dataset.coinInfoSymbol;
+          const row = auditCoinInfoRow(symbol);
+          if (row) openCoinInfo(symbol, row);
+          return;
+        }
 
         const copyPostLinkButton = clickTarget.closest("[data-free-board-copy-link]");
         if (copyPostLinkButton) {

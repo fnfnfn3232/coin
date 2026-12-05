@@ -7,6 +7,8 @@ const { chromium } = require('playwright');
 async function main() {
   const root = __dirname;
   const snapshot = require('./test_market_fixture.cjs')();
+  snapshot.coinInfo.BTC = { koreanName: '비트코인', englishName: 'Bitcoin', sources: { bithumb: { description: '비트코인 소개 테스트' } }, listings: {} };
+  snapshot.coinInfo.AI = { koreanName: '슬리플리스', englishName: 'Sleepless AI', sources: { bithumb: { description: '다른 코인의 소개' } }, listings: {} };
   snapshot.upbitWalletNetworks = { source: 'upbit_wallet_status', sourceUrl: 'https://upbit.com/service_center/wallet_status',
     checkedAt: Math.floor(Date.now() / 1000), stale: false, assets: {
       BTC: [{ netType: 'BTC', name: 'Bitcoin' }],
@@ -91,8 +93,25 @@ async function main() {
       };
     });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
+    const coinRequests = [];
+    const coinPosts = [
+      { id: 'audit-btc-news', title: '비트코인 뉴스 테스트', body: '뉴스 본문 테스트', source: 'coinness', createdAt: Date.now() },
+      { id: 'audit-btc-issue', title: '비트코인 이슈 테스트', body: '이슈 본문 테스트', createdAt: Date.now() },
+    ];
     await page.route('https://**/*', route => {
       const url = new URL(route.request().url());
+      if (url.pathname.startsWith('/api/coin-issues')) {
+        const asset = url.searchParams.get('asset'), section = url.searchParams.get('section') || 'all';
+        coinRequests.push({ asset, section });
+        const rows = asset === 'BTC:bitcoin' ? coinPosts.filter(post => section === 'all' || section === (post.source === 'coinness' ? 'news' : 'issues')) : [];
+        const id = url.pathname.split('/')[3];
+        return route.fulfill({ json: id ? { post: rows.find(post => post.id === id) } : {
+          items: rows.map(({ body, ...post }) => post), includedPosts: rows, total: rows.length, page: 1,
+        }, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' } });
+      }
+      if (url.pathname === '/api/coin-info') return route.fulfill({ json: {
+        symbol: url.searchParams.get('symbol'), info: snapshot.coinInfo[url.searchParams.get('symbol')], generatedAt: snapshot.generatedAt,
+      }, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' } });
       const data = url.pathname === '/api/session' ? { authenticated: true, role: 'admin' }
         : url.pathname === '/api/market-data' ? snapshot : url.pathname === '/api/news' ? { items: [] }
           : url.pathname === '/api/board/posts' ? { posts: [] } : url.pathname === '/api/board/categories' ? { categories: [] } : {};
@@ -108,6 +127,46 @@ async function main() {
     assert.equal(await page.locator('#auditComparisonSelect').inputValue(), reports[1].reportId);
     assert.equal(await page.locator('#auditReportSelect option:checked').textContent(), '2026년 3분기');
     assert.equal(await page.locator('#auditComparisonSelect option:checked').textContent(), '2026년 2분기');
+    const coinButton = symbol => page.locator(`[data-audit-symbol="${symbol}"] [data-audit-coin-info]`);
+    await page.locator('#auditSearchForm input').fill('BTC');
+    await coinButton('BTC').click();
+    assert.equal(await page.locator('#coinInfoModal').isVisible(), true);
+    assert.match(await page.locator('#coinInfoBody').textContent(), /비트코인 소개 테스트/);
+    await page.locator('#coinNewsTab').click();
+    await page.waitForFunction(() => document.querySelector('#coinIssuesPanel').textContent.includes('비트코인 뉴스 테스트'));
+    await page.locator('#coinIssuesTab').click();
+    await page.waitForFunction(() => document.querySelector('#coinIssuesPanel').textContent.includes('비트코인 이슈 테스트'));
+    await page.locator('#coinInfoCloseBtn').click();
+    assert.equal(await page.locator('#auditSearchForm input').inputValue(), 'BTC');
+    assert.equal(await page.locator('#auditReportSelect').inputValue(), reports[0].reportId);
+    assert.equal(await page.evaluate(() => state.viewMode), 'audit');
+    await page.evaluate(() => { data.detailsPartial = true; data.coinInfo.BTC = { symbol: 'BTC', englishName: 'Bitcoin', koreanName: '비트코인', identityOnly: true }; });
+    await coinButton('BTC').focus();
+    await coinButton('BTC').press('Enter');
+    await page.waitForFunction(() => document.querySelector('#coinInfoBody').textContent.includes('비트코인 소개 테스트'));
+    await page.locator('#coinInfoCloseBtn').click();
+    await page.evaluate(() => { data.detailsPartial = false; });
+    await page.locator('#auditSearchForm input').fill('AI');
+    await coinButton('AI').click();
+    assert.match(await page.locator('#coinInfoTitle').textContent(), /젠신/);
+    assert.doesNotMatch(await page.locator('#coinInfoBody').textContent(), /다른 코인의 소개/);
+    await page.locator('#coinIssuesTab').click();
+    await page.waitForFunction(() => !coinIssuesView.loading);
+    assert.equal(await page.evaluate(() => coinIssuesView.asset), 'AI:gensyn');
+    assert.equal(coinRequests.some(item => item.asset === 'AI:sleeplessai'), false);
+    await page.locator('#coinInfoCloseBtn').click();
+    await page.locator('#auditSearchForm input').fill('SHELL');
+    await coinButton('SHELL').focus();
+    await coinButton('SHELL').press('Space');
+    assert.match(await page.locator('#coinInfoTitle').textContent(), /마이쉘/);
+    await page.locator('#coinInfoCloseBtn').click();
+    await page.locator('[data-audit-filter="report"]').click();
+    await page.locator('#auditSearchForm input').fill('FORMER');
+    await coinButton('FORMER').click();
+    assert.match(await page.locator('#coinInfoTitle').textContent(), /이전코인/);
+    await page.locator('#coinInfoCloseBtn').click();
+    await page.locator('[data-audit-filter="listed"]').click();
+    await page.locator('#auditSearchForm input').fill('');
     async function assertAuditFits() {
       const layout = await page.locator('.audit-table-wrap').evaluate(wrap => {
         const table = wrap.querySelector('table'), clip = wrap.getBoundingClientRect();
@@ -320,6 +379,12 @@ async function main() {
         assert.ok((await page.locator('[data-audit-change="BTC"] strong').boundingBox()).width > 150);
         assert.ok((await page.locator('.audit-coin').last().boundingBox()).width > 150);
       }
+      await coinButton('BTC').click();
+      assert.equal(await page.locator('#coinInfoModal').isVisible(), true);
+      await page.locator('#coinNewsTab').click();
+      await page.waitForFunction(() => document.querySelector('#coinIssuesPanel').textContent.includes('비트코인 뉴스 테스트'));
+      if (process.env.AUDIT_SCREENSHOT_PREFIX) await page.locator('#coinInfoModal').screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-coin-info-${width}.png` });
+      await page.locator('#coinInfoCloseBtn').click();
       if (process.env.AUDIT_SCREENSHOT_PREFIX) {
         await page.locator('#auditMarketSelect').selectOption('BTC');
         await page.locator('#auditSearchForm input').fill('오스모시스');
