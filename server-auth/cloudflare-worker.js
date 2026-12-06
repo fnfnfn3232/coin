@@ -4719,6 +4719,17 @@ export class BoardStore {
 
   async probeComparisonSource(exchange) {
     const started = Date.now();
+    if (exchange === "kucoin_spot") {
+      const market = await this.readMarketData();
+      const rows = market?.boards?.kucoin || [];
+      const feed = await this.handleKucoinSpotRequest(new URL("https://board-store/api/kucoin-spot?part=market"));
+      const stream = await this.handleKucoinSpotRequest(new URL("https://board-store/api/kucoin-spot?part=stream"));
+      return jsonResponse({ implementation: 7, kucoinVersion: 1, exchange, quoteCount: rows.filter(row => row.priceUsd > 0).length,
+        total: rows.length, withCap: rows.filter(row => row.marketCapUsd > 0).length,
+        withSupply: rows.filter(row => row.circulatingSupply > 0 && row.totalSupply > 0).length,
+        bridgeStatus: feed.status, streamStatus: stream.status,
+        error: !rows.length ? "kucoin_snapshot_missing" : feed.status !== 200 || stream.status !== 200 ? "kucoin_bridge_unavailable" : "" }, 200, this.env);
+    }
     if (exchange === "resources") {
       const sourceChecks = {};
       try {
