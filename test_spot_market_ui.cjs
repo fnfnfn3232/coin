@@ -57,7 +57,7 @@ async function main() {
           window.__sockets.push(this);
           setTimeout(() => {
             this.onopen?.();
-            if (this.url.includes('ws-api-spot.kucoin.com')) this.onmessage?.({ data: JSON.stringify({ type: 'welcome' }) });
+            if (this.url.includes('x-push-spot.kucoin.com')) this.onmessage?.({ data: JSON.stringify({ message: 'welcome' }) });
           }, 0);
         }
         send(message) { this.sent.push(message); }
@@ -109,11 +109,7 @@ async function main() {
       if (url.hostname === 'api.kucoin.com') throw new Error('KuCoin REST must use the protected server because public endpoints block browser CORS');
       if (url.pathname === '/api/kucoin-spot') {
         assert.match(route.request().headers().authorization, /^Bearer /);
-        if (url.searchParams.get('part') === 'stream') {
-          kucoinRequests.push('/api/v1/bullet-public');
-          return route.fulfill({ json: { code: '200000', data: { token: 'public-test-token', instanceServers: [
-            { endpoint: 'wss://ws-api-spot.kucoin.com/', protocol: 'websocket', encrypt: true, pingInterval: 18000, pingTimeout: 10000 }] } }, headers });
-        }
+        assert.equal(url.searchParams.get('part'), 'market');
         kucoinRequests.push('/api/v2/symbols', '/api/v1/market/allTickers', '/api/v3/currencies');
         if (kucoinFailure) return route.fulfill({ status: 503, json: {}, headers });
         const btc = { symbol: 'BTC-USDT', baseCurrency: 'BTC', quoteCurrency: 'USDT', enableTrading: true, st: true, tradingStartTime: 1600000000000 };
@@ -328,21 +324,21 @@ async function main() {
     assert.ok(await kucoinBtc.locator('time').count());
     assert.ok(await page.locator('#baseBoardSelect option[value="kucoin"]').count());
     assert.ok(await page.locator('#compareBoardSelect option[value="kucoin"]').count());
-    await page.waitForFunction(() => window.__sockets.some(socket => socket.url.includes('ws-api-spot.kucoin.com') && socket.sent.some(value => value.includes('/market/ticker:'))));
+    await page.waitForFunction(() => window.__sockets.some(socket => socket.url.includes('x-push-spot.kucoin.com') && socket.sent.some(value => value.includes('"tradeType":"SPOT"'))));
     await page.evaluate(() => {
-      const socket = window.__sockets.filter(socket => socket.url.includes('ws-api-spot.kucoin.com')).at(-1);
-      socket.onmessage({ data: JSON.stringify({ type: 'message', subject: 'trade.ticker', topic: '/market/ticker:BTC-USDT', data: { price: '120', time: Date.now() } }) });
+      const socket = window.__sockets.filter(socket => socket.url.includes('x-push-spot.kucoin.com')).at(-1);
+      socket.onmessage({ data: JSON.stringify({ T: 'ticker.SPOT', d: { s: 'BTC-USDT', l: '120', M: Date.now() * 1000000 } }) });
     });
     await page.waitForFunction(() => document.querySelector('[data-live-exchange="kucoin"][data-live-product="BTC-USDT"] [data-live-price-main]')?.textContent === '120 USDT');
     await page.evaluate(async () => {
-      const socket = window.__sockets.filter(socket => socket.url.includes('ws-api-spot.kucoin.com')).at(-1);
+      const socket = window.__sockets.filter(socket => socket.url.includes('x-push-spot.kucoin.com')).at(-1);
       for (const time of [Date.now() - 3600000, Date.now() + 60000]) await handleLivePriceMessage(livePriceTarget,
-        JSON.stringify({ type: 'message', subject: 'trade.ticker', topic: '/market/ticker:BTC-USDT', data: { price: '1', time } }));
+        JSON.stringify({ T: 'ticker.SPOT', d: { s: 'BTC-USDT', l: '1', M: time * 1000000 } }));
       render(); syncLivePriceStream(); syncLivePriceStream();
       socket.close(); socket.onclose();
     });
-    await page.waitForFunction(() => window.__sockets.filter(socket => socket.url.includes('ws-api-spot.kucoin.com')).length === 2);
-    assert.equal(kucoinRequests.filter(path => path.endsWith('bullet-public')).length, 2, 'reconnect obtains a fresh public token without duplicate connections on render');
+    await page.waitForFunction(() => window.__sockets.filter(socket => socket.url.includes('x-push-spot.kucoin.com')).length === 2);
+    assert.equal(kucoinRequests.length, 3, 'public v2 streams reconnect without REST tokens or duplicate connections on render');
     assert.equal(await kucoinBtc.locator('[data-live-price-main]').textContent(), '120 USDT', 'stale and future clocks cannot overwrite a valid quote');
     await kucoinBtc.locator('[data-coin-info-symbol="BTC"]').click();
     await page.waitForFunction(() => !document.querySelector('#coinInfoModal').classList.contains('hidden'));
@@ -364,7 +360,7 @@ async function main() {
     await page.waitForFunction(() => publicSpotBoards.get('kucoin').error === true && !publicSpotBoards.get('kucoin').loading);
     assert.equal(await page.evaluate(() => getBoardRows('kucoin').length), 3, 'a failed refresh retains the last confirmed listings');
     await page.evaluate(() => { state.board = 'upbit'; render(); });
-    assert.ok(await page.evaluate(() => window.__sockets.filter(socket => socket.url.includes('ws-api-spot.kucoin.com')).every(socket => socket.readyState === 3)), 'leaving KuCoin stops its stream');
+    assert.ok(await page.evaluate(() => window.__sockets.filter(socket => socket.url.includes('x-push-spot.kucoin.com')).every(socket => socket.readyState === 3)), 'leaving KuCoin stops its stream');
     assert.deepEqual(errors, []);
     console.log('PASS: KuCoin/Gate USDT spot boards, official identities, filters, caps, supply, warnings, native streams, coin info, refresh failure retention and desktop/mobile layout; Bybit/Bitget checks retained');
   } finally { await browser.close(); }

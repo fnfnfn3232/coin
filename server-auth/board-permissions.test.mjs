@@ -1471,20 +1471,15 @@ test("KuCoin CORS bridge requires login, coalesces fixed public sources and back
   assert.equal((await f.request('/api/kucoin-spot?part=https://evil.example/')).status, 400);
   const originalFetch = globalThis.fetch, originalNow = Date.now;
   const now = Date.now();
-  let calls = 0, fail = false, foreignEndpoint = false;
+  let calls = 0, fail = false;
   globalThis.fetch = async (url, options) => {
     const value = String(url);
     assert.ok(['https://api.kucoin.com/api/v2/symbols', 'https://api.kucoin.com/api/v1/market/allTickers',
-      'https://api.kucoin.com/api/v3/currencies', 'https://api.kucoin.com/api/v1/bullet-public'].includes(value));
+      'https://api.kucoin.com/api/v3/currencies'].includes(value));
     assert.equal(new Headers(options?.headers).get('Authorization'), null);
     assert.equal(new Headers(options?.headers).get('Cookie'), null);
     calls++;
     if (fail) throw new Error('unavailable');
-    if (value.endsWith('bullet-public')) {
-      assert.equal(options.method, 'POST');
-      return Response.json({ code: '200000', data: { token: 'public-token', private: 'omit', instanceServers: [{
-        endpoint: foreignEndpoint ? 'wss://evil.example/' : 'wss://ws-api-spot.kucoin.com/', protocol: 'websocket', encrypt: true }] } });
-    }
     const data = value.endsWith('symbols') ? [{ symbol: 'BTC-USDT', baseCurrency: 'BTC', quoteCurrency: 'USDT', enableTrading: true, ignored: 'omit' }]
       : value.endsWith('currencies') ? [{ currency: 'BTC', fullName: 'Bitcoin', chains: ['omit'] }]
       : { time: now, ticker: [{ symbol: 'BTC-USDT', last: '100', ignored: 'omit' }] };
@@ -1500,10 +1495,7 @@ test("KuCoin CORS bridge requires login, coalesces fixed public sources and back
     assert.equal(calls, 3);
     await f.request('/api/kucoin-spot?part=market');
     assert.equal(calls, 3);
-    const streams = await Promise.all([f.request('/api/kucoin-spot?part=stream'), f.request('/api/kucoin-spot?part=stream')]);
-    assert.equal((await streams[0].json()).data.token, 'public-token');
-    assert.doesNotMatch(JSON.stringify(await streams[1].json()), /private|omit/);
-    assert.equal(calls, 4, 'a public stream token is shared, with no per-coin or per-visitor calls');
+    assert.equal((await f.request('/api/kucoin-spot?part=stream')).status, 400, 'v2 streams need no REST token bridge');
     Date.now = () => now + 61000;
     fail = true;
     assert.equal((await f.request('/api/kucoin-spot?part=market')).status, 503);
@@ -1513,9 +1505,6 @@ test("KuCoin CORS bridge requires login, coalesces fixed public sources and back
     Date.now = () => now + 92000;
     fail = false;
     assert.equal((await f.request('/api/kucoin-spot?part=market')).status, 200);
-    foreignEndpoint = true;
-    Date.now = () => now + 610000;
-    assert.equal((await f.request('/api/kucoin-spot?part=stream')).status, 503, 'never hand out an arbitrary websocket host');
   } finally { globalThis.fetch = originalFetch; Date.now = originalNow; }
 });
 

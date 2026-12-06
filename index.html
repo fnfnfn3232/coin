@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-kkuoyj+ocbNTPz66oteoj9/Ntyi4a1HzjUXMtCnHT7I='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-FI+6EoDYea9mmHT5mjJxW6/A2YjJiYHAwKzW0ZtXW5E='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -18795,7 +18795,7 @@
         if (target.exchange === "gateio") return "wss://api.gateio.ws/ws/v4/";
         if (target.exchange === "bitget") return "wss://ws.bitget.com/v2/ws/public";
         if (target.exchange === "okx") return "wss://ws.okx.com/ws/v5/public";
-        if (target.exchange === "kucoin") return target.connectionUrl || "";
+        if (target.exchange === "kucoin") return "wss://x-push-spot.kucoin.com";
         return "";
       }
 
@@ -18910,9 +18910,9 @@
           return;
         }
         if (target.exchange === "kucoin") {
-          if (payload.type === "welcome") { target.subscribe?.(); target.subscribe = null; }
-          if (payload.type === "message" && payload.subject === "trade.ticker" && /^\/market\/ticker:[A-Z0-9]+-USDT$/.test(payload.topic || "")) {
-            applyRealtimePrice(payload.topic.slice("/market/ticker:".length), payload.data?.price, target, payload.data?.time);
+          if (payload.message === "welcome") { target.subscribe?.(); target.subscribe = null; }
+          if (payload.T === "ticker.SPOT" && /^[A-Z0-9]+-USDT$/.test(payload.d?.s || "")) {
+            applyRealtimePrice(payload.d.s, payload.d.l, target, Number(payload.d.M) / 1000000);
           }
           return;
         }
@@ -18958,24 +18958,7 @@
         }, baseDelay + Math.floor(Math.random() * 500));
       }
 
-      async function connectLivePriceTarget(target, generation) {
-        if (target.exchange === "kucoin" && !target.connectionUrl) {
-          if (target.connecting || generation !== livePriceGeneration) return;
-          target.connecting = true;
-          try {
-            const payload = await fetchServerAuth("/api/kucoin-spot?part=stream", { method: "GET", timeoutMs: 10000 });
-            const server = payload.code === "200000" && payload.data?.instanceServers?.find(item => item.protocol === "websocket" && item.encrypt === true);
-            const endpoint = new URL(server?.endpoint || "https://invalid.local");
-            if (endpoint.protocol !== "wss:" || endpoint.hostname !== "ws-api-spot.kucoin.com" || endpoint.username || endpoint.password || endpoint.port
-              || typeof payload.data?.token !== "string" || !payload.data.token || payload.data.token.length > 4096) throw new Error("invalid_kucoin_public_stream");
-            if (generation !== livePriceGeneration || document.hidden || isSiteLocked() || !navigator.onLine) return;
-            endpoint.search = new URLSearchParams({ token: payload.data.token, connectId: `coin-${Date.now()}` }).toString();
-            target.connectionUrl = endpoint.href;
-          } catch (_error) {
-            scheduleLivePriceReconnect(target, generation);
-            return;
-          } finally { target.connecting = false; }
-        }
+      function connectLivePriceTarget(target, generation) {
         const url = livePriceSocketUrl(target);
         if (!url || generation !== livePriceGeneration) return;
 
@@ -19023,8 +19006,8 @@
             socket.send(JSON.stringify({ time: Math.floor(Date.now() / 1000), channel: "spot.tickers", event: "subscribe", payload: target.products }));
           } else if (target.exchange === "kucoin") {
             target.subscribe = () => {
-              for (let i = 0; i < target.products.length; i += 50) socket.send(JSON.stringify({ id: `${Date.now()}-${i}`, type: "subscribe",
-                topic: `/market/ticker:${target.products.slice(i, i + 50).join(",")}`, privateChannel: false, response: true }));
+              for (let i = 0; i < target.products.length; i += 50) socket.send(JSON.stringify({ id: `${Date.now()}-${i}`,
+                action: "SUBSCRIBE", channel: "ticker", tradeType: "SPOT", symbols: target.products.slice(i, i + 50) }));
             };
             livePriceHeartbeatTimer = window.setInterval(() => {
               if (socket !== livePriceSocket || socket.readyState !== WebSocket.OPEN) return;
@@ -19054,7 +19037,7 @@
           }
         };
         socket.onclose = () => {
-          if (target.exchange === "kucoin") { target.connectionUrl = ""; target.subscribe = null; }
+          if (target.exchange === "kucoin") target.subscribe = null;
           if (livePriceSocket === socket) {
             livePriceSocket = null;
             window.clearInterval(livePriceHeartbeatTimer);
