@@ -77,7 +77,7 @@ async function main() {
           contentType: file.endsWith('.html') ? 'text/html; charset=utf-8' : file.endsWith('.png') ? 'image/png' : file.endsWith('.jpg') ? 'image/jpeg' : 'text/javascript' });
       }
       const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' };
-      if (url.hostname === 'coin-board-auth.dlatl20000.workers.dev') {
+      if (url.hostname === 'coin-board-auth.dlatl20000.workers.dev' && url.pathname !== '/api/kucoin-spot') {
         const json = url.pathname === '/api/session' ? { ok: true, token, expiresAt, role: 'admin', subject: 'owner' }
           : url.pathname === '/api/market-data' ? data : {};
         return route.fulfill({ json, headers });
@@ -106,15 +106,15 @@ async function main() {
         return route.fulfill({ json: url.pathname.endsWith('currency_pairs') ? pairs
           : [{ currency_pair: 'BTC_USDT', last: '100' }, { currency_pair: 'ETH_USDT', last: '50' }], headers });
       }
-      if (url.hostname === 'api.kucoin.com') {
-        kucoinRequests.push(url.pathname);
-        assert.equal(route.request().headers().authorization, undefined);
-        assert.equal(route.request().headers().cookie, undefined);
-        if (url.pathname.endsWith('bullet-public')) {
-          assert.equal(route.request().method(), 'POST');
+      if (url.hostname === 'api.kucoin.com') throw new Error('KuCoin REST must use the protected server because public endpoints block browser CORS');
+      if (url.pathname === '/api/kucoin-spot') {
+        assert.match(route.request().headers().authorization, /^Bearer /);
+        if (url.searchParams.get('part') === 'stream') {
+          kucoinRequests.push('/api/v1/bullet-public');
           return route.fulfill({ json: { code: '200000', data: { token: 'public-test-token', instanceServers: [
             { endpoint: 'wss://ws-api-spot.kucoin.com/', protocol: 'websocket', encrypt: true, pingInterval: 18000, pingTimeout: 10000 }] } }, headers });
         }
+        kucoinRequests.push('/api/v2/symbols', '/api/v1/market/allTickers', '/api/v3/currencies');
         if (kucoinFailure) return route.fulfill({ status: 503, json: {}, headers });
         const btc = { symbol: 'BTC-USDT', baseCurrency: 'BTC', quoteCurrency: 'USDT', enableTrading: true, st: true, tradingStartTime: 1600000000000 };
         const values = { '/api/v2/symbols': [btc,
@@ -128,7 +128,8 @@ async function main() {
           '/api/v3/currencies': ['BTC', 'ETH', 'REUSED', 'AAPLX'].map(currency => ({ currency,
             fullName: { BTC: 'Bitcoin', ETH: 'Ethereum', REUSED: 'New project', AAPLX: 'Apple xStock' }[currency] })),
           '/api/v1/market/allTickers': { time: Date.now(), ticker: ['BTC', 'ETH', 'REUSED'].map(symbol => ({ symbol: symbol + '-USDT', last: symbol === 'ETH' ? '50' : '100' })) } };
-        return route.fulfill({ json: { code: '200000', data: values[url.pathname] }, headers });
+        return route.fulfill({ json: { listings: { code: '200000', data: values['/api/v2/symbols'] },
+          quotes: { code: '200000', data: values['/api/v1/market/allTickers'] }, currencies: { code: '200000', data: values['/api/v3/currencies'] } }, headers });
       }
       return route.fulfill({ json: {}, headers });
     });

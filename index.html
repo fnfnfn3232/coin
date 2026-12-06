@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-KUkBO+rsfXBJalpX+d9p6DMVZQndXB0SCOSFjAws4ZQ='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-kkuoyj+ocbNTPz66oteoj9/Ntyi4a1HzjUXMtCnHT7I='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -18120,11 +18120,13 @@
           if (!Array.isArray(list) || !list.length) throw new Error("invalid_spot_feed");
           return list;
         };
-        Promise.all(endpoints.map(async url => {
+        const load = kucoin ? fetchServerAuth("/api/kucoin-spot?part=market", { method: "GET", timeoutMs: 15000 })
+          .then(payload => [payload.listings, payload.quotes, payload.currencies]) : Promise.all(endpoints.map(async url => {
           const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(7000) });
           if (!response.ok) throw new Error("spot_feed_unavailable");
           return response.json();
-        })).then(([listings, quotes, currencies]) => {
+        }));
+        load.then(([listings, quotes, currencies]) => {
           if (owner !== comparisonCacheOwner() || isSiteLocked() || requestedSnapshot !== Number(data.generatedAt || 0)) return;
           const now = Date.now();
           const currencyNames = kucoin ? new Map(items(currencies).filter(item => typeof item.fullName === "string"
@@ -18961,9 +18963,7 @@
           if (target.connecting || generation !== livePriceGeneration) return;
           target.connecting = true;
           try {
-            const response = await fetch("https://api.kucoin.com/api/v1/bullet-public", { method: "POST", credentials: "omit", signal: AbortSignal.timeout(7000) });
-            if (!response.ok) throw new Error("kucoin_public_stream_unavailable");
-            const payload = await response.json();
+            const payload = await fetchServerAuth("/api/kucoin-spot?part=stream", { method: "GET", timeoutMs: 10000 });
             const server = payload.code === "200000" && payload.data?.instanceServers?.find(item => item.protocol === "websocket" && item.encrypt === true);
             const endpoint = new URL(server?.endpoint || "https://invalid.local");
             if (endpoint.protocol !== "wss:" || endpoint.hostname !== "ws-api-spot.kucoin.com" || endpoint.username || endpoint.password || endpoint.port

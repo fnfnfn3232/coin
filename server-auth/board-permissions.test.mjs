@@ -1464,6 +1464,61 @@ test("Coinbase futures use the new public gateway, coalesce refreshes and retain
   } finally { globalThis.fetch = originalFetch; Date.now = originalNow; }
 });
 
+test("KuCoin CORS bridge requires login, coalesces fixed public sources and backs off after failures", async () => {
+  const f = await fixture();
+  assert.equal((await f.request('/api/kucoin-spot?part=market', 'GET', undefined, null)).status, 401);
+  assert.equal((await f.request('/api/kucoin-spot?part=stream', 'GET', undefined, null)).status, 401);
+  assert.equal((await f.request('/api/kucoin-spot?part=https://evil.example/')).status, 400);
+  const originalFetch = globalThis.fetch, originalNow = Date.now;
+  const now = Date.now();
+  let calls = 0, fail = false, foreignEndpoint = false;
+  globalThis.fetch = async (url, options) => {
+    const value = String(url);
+    assert.ok(['https://api.kucoin.com/api/v2/symbols', 'https://api.kucoin.com/api/v1/market/allTickers',
+      'https://api.kucoin.com/api/v3/currencies', 'https://api.kucoin.com/api/v1/bullet-public'].includes(value));
+    assert.equal(new Headers(options?.headers).get('Authorization'), null);
+    assert.equal(new Headers(options?.headers).get('Cookie'), null);
+    calls++;
+    if (fail) throw new Error('unavailable');
+    if (value.endsWith('bullet-public')) {
+      assert.equal(options.method, 'POST');
+      return Response.json({ code: '200000', data: { token: 'public-token', private: 'omit', instanceServers: [{
+        endpoint: foreignEndpoint ? 'wss://evil.example/' : 'wss://ws-api-spot.kucoin.com/', protocol: 'websocket', encrypt: true }] } });
+    }
+    const data = value.endsWith('symbols') ? [{ symbol: 'BTC-USDT', baseCurrency: 'BTC', quoteCurrency: 'USDT', enableTrading: true, ignored: 'omit' }]
+      : value.endsWith('currencies') ? [{ currency: 'BTC', fullName: 'Bitcoin', chains: ['omit'] }]
+      : { time: now, ticker: [{ symbol: 'BTC-USDT', last: '100', ignored: 'omit' }] };
+    return Response.json({ code: '200000', data });
+  };
+  try {
+    const responses = await Promise.all([f.request('/api/kucoin-spot?part=market'), f.request('/api/kucoin-spot?part=market')]);
+    const data = await responses[0].json();
+    assert.equal(data.listings.data[0].symbol, 'BTC-USDT');
+    assert.equal(data.quotes.data.time, now);
+    assert.equal(data.currencies.data[0].fullName, 'Bitcoin');
+    assert.doesNotMatch(JSON.stringify(data), /omit/);
+    assert.equal(calls, 3);
+    await f.request('/api/kucoin-spot?part=market');
+    assert.equal(calls, 3);
+    const streams = await Promise.all([f.request('/api/kucoin-spot?part=stream'), f.request('/api/kucoin-spot?part=stream')]);
+    assert.equal((await streams[0].json()).data.token, 'public-token');
+    assert.doesNotMatch(JSON.stringify(await streams[1].json()), /private|omit/);
+    assert.equal(calls, 4, 'a public stream token is shared, with no per-coin or per-visitor calls');
+    Date.now = () => now + 61000;
+    fail = true;
+    assert.equal((await f.request('/api/kucoin-spot?part=market')).status, 503);
+    const afterFailure = calls;
+    assert.equal((await f.request('/api/kucoin-spot?part=market')).status, 503);
+    assert.equal(calls, afterFailure, 'failed refreshes share a cooldown rather than retry on every reader');
+    Date.now = () => now + 92000;
+    fail = false;
+    assert.equal((await f.request('/api/kucoin-spot?part=market')).status, 200);
+    foreignEndpoint = true;
+    Date.now = () => now + 610000;
+    assert.equal((await f.request('/api/kucoin-spot?part=stream')).status, 503, 'never hand out an arbitrary websocket host');
+  } finally { globalThis.fetch = originalFetch; Date.now = originalNow; }
+});
+
 test("resource monitoring refreshes shared sources and cannot promote old snapshots or failed caches", async () => {
   const f = await fixture();
   const now = Date.now();

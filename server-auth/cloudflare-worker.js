@@ -2005,6 +2005,7 @@ function isProtectedContentPath(url) {
     || url.pathname === "/api/price-difference-fx"
     || url.pathname === "/api/price-difference-quotes"
     || url.pathname === "/api/coinbase-futures"
+    || url.pathname === "/api/kucoin-spot"
     || url.pathname === "/api/admin/refresh-history"
     || url.pathname === "/api/l2-fees"
     || url.pathname === "/api/l1-fees"
@@ -4494,6 +4495,52 @@ export class BoardStore {
     return respond(await this.coinbaseFuturesPromise);
   }
 
+  async handleKucoinSpotRequest(url) {
+    const part = url.searchParams.get("part");
+    if (!["market", "stream"].includes(part)) return jsonResponse({ error: "invalid_kucoin_spot_part" }, 400, this.env);
+    this.kucoinSpotCache ||= new Map();
+    const now = Date.now();
+    const cached = this.kucoinSpotCache.get(part);
+    const respond = value => jsonResponse(value.payload || { error: "kucoin_spot_unavailable" }, value.payload ? 200 : 503, this.env);
+    if (cached?.loading) return respond(await cached.loading);
+    if (cached && now - cached.checkedAt < (cached.error ? 30000 : part === "stream" ? 600000 : 60000)) return respond(cached);
+    const entry = { ...cached, checkedAt: now };
+    this.kucoinSpotCache.set(part, entry);
+    entry.loading = (async () => {
+      try {
+        let payload;
+        if (part === "stream") {
+          const response = await fetch("https://api.kucoin.com/api/v1/bullet-public", { method: "POST", redirect: "error", signal: AbortSignal.timeout(7000) });
+          if (!response.ok) throw new Error("kucoin_stream_unavailable");
+          const source = await response.json();
+          const server = source?.data?.instanceServers?.find(item => item.protocol === "websocket" && item.encrypt === true
+            && item.endpoint === "wss://ws-api-spot.kucoin.com/");
+          if (source?.code !== "200000" || !server || typeof source.data.token !== "string" || !source.data.token || source.data.token.length > 4096) throw new Error("invalid_kucoin_stream");
+          payload = { code: "200000", data: { token: source.data.token, instanceServers: [{ endpoint: server.endpoint, protocol: "websocket", encrypt: true }] } };
+        } else {
+          const sources = await Promise.all(["https://api.kucoin.com/api/v2/symbols", "https://api.kucoin.com/api/v1/market/allTickers",
+            "https://api.kucoin.com/api/v3/currencies"].map(endpoint => fetchJsonWithTimeout(endpoint, 7000)));
+          const [listings, quotes, currencies] = sources;
+          if (sources.some(source => source?.code !== "200000") || !Array.isArray(listings.data) || !listings.data.length
+            || !Array.isArray(quotes.data?.ticker) || !quotes.data.ticker.length || !Array.isArray(currencies.data) || !currencies.data.length
+            || [listings.data, quotes.data.ticker, currencies.data].some(rows => rows.length > 10000)) throw new Error("invalid_kucoin_market");
+          const select = (row, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]));
+          payload = {
+            listings: { code: "200000", data: listings.data.map(row => select(row, ["symbol", "baseCurrency", "quoteCurrency", "enableTrading", "tradingStartTime", "st"])) },
+            quotes: { code: "200000", data: { time: quotes.data.time, ticker: quotes.data.ticker.map(row => select(row, ["symbol", "last"])) } },
+            currencies: { code: "200000", data: currencies.data.map(row => select(row, ["currency", "fullName"])) },
+          };
+        }
+        entry.payload = payload;
+        entry.error = false;
+      } catch (_error) { entry.payload = null; entry.error = true; }
+      entry.checkedAt = Date.now();
+      return entry;
+    })();
+    try { return respond(await entry.loading); }
+    finally { entry.loading = null; }
+  }
+
   async readComparisonFx() {
     const now = Date.now();
     const stored = await this.state.storage.get(COMPARISON_FX_KEY);
@@ -6235,6 +6282,9 @@ export class BoardStore {
     if (request.method === "GET" && url.pathname === "/api/coinbase-futures") {
       return this.recordApiResponse(await this.handleCoinbaseFuturesRequest());
     }
+    if (request.method === "GET" && url.pathname === "/api/kucoin-spot") {
+      return this.recordApiResponse(await this.handleKucoinSpotRequest(url));
+    }
 
     if (request.method === "GET" && ["/api/l2-fees", "/api/l1-fees"].includes(url.pathname)) {
       return this.recordApiResponse(await this.handleL2FeesRequest(url.pathname === "/api/l1-fees" ? "l1" : "l2"));
@@ -6776,6 +6826,10 @@ export default {
       return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
     }
     if (url.pathname === "/api/coinbase-futures" && request.method === "GET") {
+      if (!env.BOARD_STORE) return jsonResponse({ error: "auth_storage_unavailable" }, 503, env);
+      return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
+    }
+    if (url.pathname === "/api/kucoin-spot" && request.method === "GET") {
       if (!env.BOARD_STORE) return jsonResponse({ error: "auth_storage_unavailable" }, 503, env);
       return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
     }
