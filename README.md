@@ -10,6 +10,7 @@
 - 업비트 `KRW` 마켓 시총 순위
 - 빗썸 `KRW` 마켓 시총 순위
 - 게이트아이오 `USDT` 현물 목록·시총·실시간 시세 및 거래소 간 비교
+- 쿠코인 `USDT` 현물 목록·시총·실시간 시세 및 거래소 간 비교
 - 100개 단위 페이지 이동
 - 동시상장 종목 필터
   - 바이낸스 + 업비트 + 빗썸
@@ -27,6 +28,12 @@
 - 공식 `GET /spot/currency_pairs`와 `GET /spot/tickers`의 USDT 현물을 사용합니다. 선물, 거래 중지, 거래 개시 전, 토큰화 주식과 레버리지 토큰은 제외합니다.
 - 시총·유통량은 기존 거래소의 동일 코인 확인 자료, CoinPaprika와 CoinMarketCap을 연결하며 확인되지 않은 값은 추정하지 않습니다. 상장일은 `buy_start`가 있는 경우에만 표시합니다.
 - 현재 페이지의 실시간 가격은 `spot.tickers` 구독으로 받습니다. API 형식·거래 상태·상장일·ST·종료 일정: https://www.gate.com/docs/developers/apiv4/en/spot/
+
+쿠코인 현물:
+
+- 공식 `GET /api/v2/symbols`의 거래 가능한 USDT 현물과 `GET /api/v1/market/allTickers`를 사용합니다. 거래 개시 전·중지 종목, 레버리지 토큰과 토큰화 주식은 제외합니다.
+- `GET /api/v3/currencies`의 공식 자산명으로 기존 거래소·CoinPaprika·CoinMarketCap의 시총 및 유통정보를 검증합니다. 상장일은 공식 `tradingStartTime`이 있는 경우에만 표시하며 미확인 날짜를 추정하지 않습니다.
+- 공개 WebSocket 토큰으로 현재 페이지의 `/market/ticker`만 구독하고, 화면 전환·로그아웃 때 연결을 종료합니다. API 키·개인 쿠코인 계정은 필요하지 않습니다. 출처: https://www.kucoin.com/docs-new/rest/spot-trading/market-data/get-all-symbols
 
 체인 수수료:
 

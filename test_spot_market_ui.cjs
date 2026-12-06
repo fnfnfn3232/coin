@@ -21,13 +21,14 @@ async function main() {
   const base = { pair: 'BTC/USDT', nativeCurrency: 'USDT', priceUpdatedAt: Math.floor(now / 1000) };
   data.boards.bybit = [];
   data.boards.gateio = [];
+  data.boards.kucoin = [];
   data.boards.bitget = [{ ...data.boards.binance[0], ...base, exchange: 'bitget', spotListingDate: '2018-07-24' }];
   data.spotListings = { bybit: { 'BTC/USDT': { date: '2021-07-15' }, 'KOR/USDT': { date: '2026-11-04' } },
     upbit: { 'BTC/KRW': { date: '2017-10-24' } } };
   data.spotTradingEnds = { bybit: { 'KOR/USDT': { at: Math.floor(now / 1000) + 86400, url: 'https://announcements.bybit.com/' },
     'BTC/USDC': { at: Math.floor(now / 1000) + 86400 }, 'REUSED/USDT': { at: Math.floor(now / 1000) - 1 } } };
   data.spotSpecialTreatment = { bitget: { pairs: ['BTC/USDT'], observedAt: Math.floor(now / 1000) } };
-  data.spotMarketStatus = { bybit: { usePublicFeed: true }, bitget: { usePublicFeed: false }, gateio: { usePublicFeed: true } };
+  data.spotMarketStatus = { bybit: { usePublicFeed: true }, bitget: { usePublicFeed: false }, gateio: { usePublicFeed: true }, kucoin: { usePublicFeed: true } };
   data.spotMarketReferences = { bybit: {
     BTC: { englishName: 'Bitcoin', koreanName: '비트코인', referencePriceUsd: 100, marketCapUsd: 1e12,
       circulatingSupply: 19000000, totalSupply: 21000000,
@@ -40,6 +41,7 @@ async function main() {
   } };
   data.spotMarketReferences.gateio = { BTC: data.spotMarketReferences.bybit.BTC,
     ETH: { englishName: 'Ethereum', referencePriceUsd: 50, marketCapUsd: 600000000, circulatingSupply: 12000000, totalSupply: 12000000 } };
+  data.spotMarketReferences.kucoin = { ...data.spotMarketReferences.gateio, REUSED: data.spotMarketReferences.bybit.REUSED };
   data.coinInfo.AI = { englishName: 'Gensyn', koreanName: '젠신', sources: {}, listings: {} };
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH
     || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined) });
@@ -53,7 +55,10 @@ async function main() {
         constructor(url) {
           this.url = url; this.readyState = 1; this.sent = [];
           window.__sockets.push(this);
-          setTimeout(() => this.onopen?.(), 0);
+          setTimeout(() => {
+            this.onopen?.();
+            if (this.url.includes('ws-api-spot.kucoin.com')) this.onmessage?.({ data: JSON.stringify({ type: 'welcome' }) });
+          }, 0);
         }
         send(message) { this.sent.push(message); }
         close() { this.readyState = 3; }
@@ -61,6 +66,8 @@ async function main() {
     }, token);
     const requests = [];
     const gateRequests = [];
+    const kucoinRequests = [];
+    let kucoinFailure = false;
     await context.route('https://**/*', async route => {
       const url = new URL(route.request().url());
       if (url.origin === origin) {
@@ -98,6 +105,30 @@ async function main() {
           { ...btc, id: 'BTC3L_USDT', base: 'BTC3L', base_name: 'BTC3L' }];
         return route.fulfill({ json: url.pathname.endsWith('currency_pairs') ? pairs
           : [{ currency_pair: 'BTC_USDT', last: '100' }, { currency_pair: 'ETH_USDT', last: '50' }], headers });
+      }
+      if (url.hostname === 'api.kucoin.com') {
+        kucoinRequests.push(url.pathname);
+        assert.equal(route.request().headers().authorization, undefined);
+        assert.equal(route.request().headers().cookie, undefined);
+        if (url.pathname.endsWith('bullet-public')) {
+          assert.equal(route.request().method(), 'POST');
+          return route.fulfill({ json: { code: '200000', data: { token: 'public-test-token', instanceServers: [
+            { endpoint: 'wss://ws-api-spot.kucoin.com/', protocol: 'websocket', encrypt: true, pingInterval: 18000, pingTimeout: 10000 }] } }, headers });
+        }
+        if (kucoinFailure) return route.fulfill({ status: 503, json: {}, headers });
+        const btc = { symbol: 'BTC-USDT', baseCurrency: 'BTC', quoteCurrency: 'USDT', enableTrading: true, st: true, tradingStartTime: 1600000000000 };
+        const values = { '/api/v2/symbols': [btc,
+          { ...btc, symbol: 'ETH-USDT', baseCurrency: 'ETH', st: false },
+          { ...btc, symbol: 'REUSED-USDT', baseCurrency: 'REUSED', st: false, tradingStartTime: null },
+          { ...btc, symbol: 'BTC-USDC', quoteCurrency: 'USDC' },
+          { ...btc, symbol: 'HALT-USDT', baseCurrency: 'HALT', enableTrading: false },
+          { ...btc, symbol: 'NEXT-USDT', baseCurrency: 'NEXT', tradingStartTime: Date.now() + 3600000 },
+          { ...btc, symbol: 'BTC3L-USDT', baseCurrency: 'BTC3L' },
+          { ...btc, symbol: 'AAPLX-USDT', baseCurrency: 'AAPLX' }],
+          '/api/v3/currencies': ['BTC', 'ETH', 'REUSED', 'AAPLX'].map(currency => ({ currency,
+            fullName: { BTC: 'Bitcoin', ETH: 'Ethereum', REUSED: 'New project', AAPLX: 'Apple xStock' }[currency] })),
+          '/api/v1/market/allTickers': { time: Date.now(), ticker: ['BTC', 'ETH', 'REUSED'].map(symbol => ({ symbol: symbol + '-USDT', last: symbol === 'ETH' ? '50' : '100' })) } };
+        return route.fulfill({ json: { code: '200000', data: values[url.pathname] }, headers });
       }
       return route.fulfill({ json: {}, headers });
     });
@@ -283,7 +314,58 @@ async function main() {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     assert.equal(await gateBtc.locator('[data-futures-listing]').count(), 6);
     if (process.env.SPOT_SCREENSHOT_PREFIX) await gateBtc.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-gateio-320.png' });
-    console.log('PASS: Gate USDT spot tab, filters, cap references, warnings, delisting schedule, native websocket and responsive layout; existing Bybit/Bitget checks retained');
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await page.locator('.tab[data-board="kucoin"]').click();
+    await page.waitForFunction(() => getBoardRows('kucoin').length === 3);
+    assert.equal(kucoinRequests.filter(path => !path.endsWith('bullet-public')).length, 3, 'KuCoin uses bulk listings, quotes and official asset names');
+    const kucoinBtc = page.locator('tr[data-live-exchange="kucoin"][data-live-product="BTC-USDT"]');
+    assert.equal(await page.evaluate(() => getBoardRows('kucoin').find(row => row.symbol === 'BTC').marketCapUsd), 1e12);
+    assert.equal(await page.evaluate(() => getBoardRows('kucoin').find(row => row.symbol === 'REUSED').marketCapUsd), null, 'recycled tickers cannot inherit previous project caps');
+    assert.equal(await kucoinBtc.locator('[data-futures-listing]').count(), 6);
+    assert.match(await kucoinBtc.locator('.supply-main').textContent(), /유통량/);
+    assert.match(await kucoinBtc.locator('.asset-risk-badge.warning').textContent(), /ST/);
+    assert.ok(await kucoinBtc.locator('time').count());
+    assert.ok(await page.locator('#baseBoardSelect option[value="kucoin"]').count());
+    assert.ok(await page.locator('#compareBoardSelect option[value="kucoin"]').count());
+    await page.waitForFunction(() => window.__sockets.some(socket => socket.url.includes('ws-api-spot.kucoin.com') && socket.sent.some(value => value.includes('/market/ticker:'))));
+    await page.evaluate(() => {
+      const socket = window.__sockets.filter(socket => socket.url.includes('ws-api-spot.kucoin.com')).at(-1);
+      socket.onmessage({ data: JSON.stringify({ type: 'message', subject: 'trade.ticker', topic: '/market/ticker:BTC-USDT', data: { price: '120', time: Date.now() } }) });
+    });
+    await page.waitForFunction(() => document.querySelector('[data-live-exchange="kucoin"][data-live-product="BTC-USDT"] [data-live-price-main]')?.textContent === '120 USDT');
+    await page.evaluate(async () => {
+      const socket = window.__sockets.filter(socket => socket.url.includes('ws-api-spot.kucoin.com')).at(-1);
+      for (const time of [Date.now() - 3600000, Date.now() + 60000]) await handleLivePriceMessage(livePriceTarget,
+        JSON.stringify({ type: 'message', subject: 'trade.ticker', topic: '/market/ticker:BTC-USDT', data: { price: '1', time } }));
+      render(); syncLivePriceStream(); syncLivePriceStream();
+      socket.close(); socket.onclose();
+    });
+    await page.waitForFunction(() => window.__sockets.filter(socket => socket.url.includes('ws-api-spot.kucoin.com')).length === 2);
+    assert.equal(kucoinRequests.filter(path => path.endsWith('bullet-public')).length, 2, 'reconnect obtains a fresh public token without duplicate connections on render');
+    assert.equal(await kucoinBtc.locator('[data-live-price-main]').textContent(), '120 USDT', 'stale and future clocks cannot overwrite a valid quote');
+    await kucoinBtc.locator('[data-coin-info-symbol="BTC"]').click();
+    await page.waitForFunction(() => !document.querySelector('#coinInfoModal').classList.contains('hidden'));
+    assert.ok(await page.locator('#coinInfoModal a[href="https://www.kucoin.com/trade/BTC-USDT"]').count());
+    assert.equal(await page.locator('#coinNewsTab').count(), 1);
+    assert.equal(await page.locator('#coinIssuesTab').count(), 1);
+    await page.locator('#coinInfoCloseBtn').click();
+    if (process.env.SPOT_SCREENSHOT_PREFIX) await page.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-kucoin-1440.png' });
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      assert.equal(await kucoinBtc.locator('[data-futures-listing]').count(), 6);
+      assert.ok(await kucoinBtc.locator('.supply-main').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+      await kucoinBtc.scrollIntoViewIfNeeded();
+      if (process.env.SPOT_SCREENSHOT_PREFIX) await page.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-kucoin-' + width + '.png' });
+    }
+    kucoinFailure = true;
+    await page.evaluate(() => { publicSpotBoards.get('kucoin').at = 0; requestPublicSpotBoard('kucoin'); });
+    await page.waitForFunction(() => publicSpotBoards.get('kucoin').error === true && !publicSpotBoards.get('kucoin').loading);
+    assert.equal(await page.evaluate(() => getBoardRows('kucoin').length), 3, 'a failed refresh retains the last confirmed listings');
+    await page.evaluate(() => { state.board = 'upbit'; render(); });
+    assert.ok(await page.evaluate(() => window.__sockets.filter(socket => socket.url.includes('ws-api-spot.kucoin.com')).every(socket => socket.readyState === 3)), 'leaving KuCoin stops its stream');
+    assert.deepEqual(errors, []);
+    console.log('PASS: KuCoin/Gate USDT spot boards, official identities, filters, caps, supply, warnings, native streams, coin info, refresh failure retention and desktop/mobile layout; Bybit/Bitget checks retained');
   } finally { await browser.close(); }
 }
 

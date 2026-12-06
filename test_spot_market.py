@@ -5,7 +5,7 @@ from urllib.error import HTTPError
 from spot_market import (BITGET_COINS, CMC_LISTINGS, CMC_QUOTES, PAPRIKA_TICKERS, SOURCES, build_spot_board,
                          build_references, collect_cmc_spot_caps, collect_paprika_caps, exchange_asset_names,
                          fill_board_supplies, merge_reference)
-from spot_market import spot_pairs, spot_quotes
+from spot_market import KUCOIN_CURRENCIES, collect_names, spot_pairs, spot_quotes
 from spot_listing_notices import KST
 
 NOW = 1800000000
@@ -13,6 +13,58 @@ ISO_NOW = datetime.fromtimestamp(NOW, timezone.utc).isoformat()
 
 
 class SpotMarketTests(unittest.TestCase):
+    def test_kucoin_official_names_usdt_filters_quotes_and_board(self):
+        btc = {"symbol": "BTC-USDT", "baseCurrency": "BTC", "quoteCurrency": "USDT", "enableTrading": True,
+               "st": True, "tradingStartTime": (NOW - 86400) * 1000}
+        invalid = [{**btc, **change} for change in [
+            {"symbol": "BTC-USDC", "quoteCurrency": "USDC"}, {"enableTrading": False}, {"enableTrading": "true"},
+            {"tradingStartTime": (NOW + 60) * 1000}, {"symbol": "BTC-USDT-PERP"},
+            {"baseCurrency": "BTC3L", "symbol": "BTC3L-USDT"}]]
+        listings = {"code": "200000", "data": [btc, *invalid]}
+        quotes = {"code": "200000", "data": {"time": NOW * 1000, "ticker": [
+            {"symbol": "BTC-USDT", "last": "100"}, {"symbol": "BTC-USDC", "last": "1"}]}}
+        self.assertEqual(spot_pairs("kucoin", listings, NOW), {"BTC": ("", str((NOW - 86400) * 1000))})
+        self.assertEqual(spot_quotes("kucoin", quotes, NOW), {"BTCUSDT": (100, NOW)})
+        with self.assertRaises(ValueError):
+            spot_quotes("kucoin", {**quotes, "data": {**quotes["data"], "time": (NOW - 901) * 1000}}, NOW)
+        with self.assertRaises(ValueError):
+            spot_pairs("kucoin", {**listings, "code": "400000"}, NOW)
+        with self.assertRaises(ValueError):
+            spot_pairs("kucoin", {"code": "200000", "data": [btc, btc]}, NOW)
+        def fetch(url):
+            if url == SOURCES["kucoin"][0]: return listings
+            if url == SOURCES["kucoin"][1]: return quotes
+            if url == KUCOIN_CURRENCIES:
+                return {"code": "200000", "data": [{"currency": "BTC", "fullName": "Bitcoin"}]}
+            if "/exchanges/kucoin/" in url:
+                return [{"pair": "BTC/USDT", "category": "Spot", "quote_currency_id": "usdt-tether",
+                         "base_currency_id": "btc-bitcoin", "base_currency_name": "Bitcoin"}]
+            raise AssertionError(url)
+        catalog = collect_names(fetch, "kucoin", {}, NOW)
+        self.assertEqual(catalog["names"], {"BTC": "Bitcoin"})
+        self.assertEqual(catalog["ids"], {"BTC": "btc-bitcoin"})
+        ref = {"referenceExchange": "upbit", "englishName": "Bitcoin", "priceUsd": 100,
+               "marketCapUsd": 1000, "circulatingSupply": 10, "totalSupply": 20}
+        rows, _, _, status = build_spot_board(fetch, "kucoin", fx=1300, candidates={"BTC": [ref]}, catalog=catalog, now=NOW)
+        self.assertEqual(status, {"total": 1, "freshQuotes": 1})
+        self.assertEqual(rows[0]["pair"], "BTC/USDT")
+        self.assertEqual(rows[0]["englishName"], "Bitcoin")
+        self.assertEqual(rows[0]["marketCapUsd"], 1000)
+        self.assertEqual(rows[0]["circulatingSupply"], 10)
+        self.assertEqual(rows[0]["totalSupply"], 20)
+        self.assertEqual(rows[0]["spotSpecialTreatmentAt"], NOW)
+        self.assertEqual(rows[0]["spotListingDate"], datetime.fromtimestamp(NOW - 86400, timezone.utc).astimezone(KST).date().isoformat())
+
+    def test_kucoin_currency_names_survive_optional_provider_failure(self):
+        def fetch(url):
+            if url == KUCOIN_CURRENCIES:
+                return {"code": "200000", "data": [{"currency": "BTC", "fullName": "Bitcoin"}]}
+            raise OSError("optional provider unavailable")
+        catalog = collect_names(fetch, "kucoin", {}, NOW)
+        self.assertEqual(catalog["names"], {"BTC": "Bitcoin"})
+        self.assertEqual(catalog["ids"], {})
+        self.assertNotIn("error", catalog)
+
     def test_gate_usdt_spot_filters_and_quote_identity(self):
         btc = {"id": "BTC_USDT", "base": "BTC", "base_name": "Bitcoin", "quote": "USDT", "type": "normal",
                "trade_status": "tradable", "buy_start": NOW - 86400, "st_tag": True}

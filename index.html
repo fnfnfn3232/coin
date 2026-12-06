@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-/9depifT3ZX2/JJLHLWAS4gAaYvWIpKFPUp8W4TVHKY='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-KUkBO+rsfXBJalpX+d9p6DMVZQndXB0SCOSFjAws4ZQ='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -7103,6 +7103,11 @@
             <div class="stat-value">-</div>
             <span class="stat-history-hint">변경 내역 보기</span>
           </button>
+          <button class="stat" data-stat-board="kucoin" type="button" aria-label="쿠코인 USDT 변경 내역 보기">
+            <div class="stat-label">쿠코인 USDT</div>
+            <div class="stat-value">-</div>
+            <span class="stat-history-hint">변경 내역 보기</span>
+          </button>
         </div>
         </div>
       </section>
@@ -7136,6 +7141,7 @@
         <button class="tab" data-board="bybit" type="button">바이비트 USDT</button>
         <button class="tab" data-board="bitget" type="button">비트겟 USDT</button>
         <button class="tab" data-board="gateio" type="button">게이트아이오 USDT</button>
+        <button class="tab" data-board="kucoin" type="button">쿠코인 USDT</button>
       </div>
       <div class="compare-grid">
         <div class="field">
@@ -7636,7 +7642,7 @@
     const APP_VIEW_STATE_KEY = "fdv_app_view_state_v1";
     const SCREEN_SETTINGS_KEY = "fdv_screen_settings_v1";
     const MARKET_SOURCE_VISIBLE_KEY = "fdv_market_source_visible_v1";
-    const EXTRA_SPOT_LABELS = { bybit: "바이비트 USDT", bitget: "비트겟 USDT", gateio: "게이트아이오 USDT" };
+    const EXTRA_SPOT_LABELS = { bybit: "바이비트 USDT", bitget: "비트겟 USDT", gateio: "게이트아이오 USDT", kucoin: "쿠코인 USDT" };
     const EXTRA_SPOT_BOARDS = Object.keys(EXTRA_SPOT_LABELS);
     const MARKET_BOARDS = ["binance", "upbit", "bithumb", "coinbase", "robinhood", ...EXTRA_SPOT_BOARDS];
     const publicSpotBoards = new Map();
@@ -7691,6 +7697,7 @@
         bybit: true,
         bitget: true,
         gateio: true,
+        kucoin: true,
       },
       visibleStatus: {
         auto: true,
@@ -7990,6 +7997,7 @@
         bybit: document.querySelector('[data-stat-board="bybit"]'),
         bitget: document.querySelector('[data-stat-board="bitget"]'),
         gateio: document.querySelector('[data-stat-board="gateio"]'),
+        kucoin: document.querySelector('[data-stat-board="kucoin"]'),
       };
       const autoUpdatePill = document.getElementById("autoUpdatePill");
       const autoUpdateStatus = document.getElementById("autoUpdateStatus");
@@ -15385,6 +15393,7 @@
           bybit: "바이비트",
           bitget: "비트겟",
           gateio: "게이트아이오",
+          kucoin: "쿠코인",
           binance: "바이낸스",
           upbit: "업비트",
           bithumb: "빗썸",
@@ -15598,6 +15607,7 @@
           const { exchange, pair, englishName, name } = fallbackRow;
           const base = encodeURIComponent(fallbackRow.symbol);
           const url = exchange === "bybit" ? `https://www.bybit.com/en/trade/spot/${base}/USDT`
+            : exchange === "kucoin" ? `https://www.kucoin.com/trade/${base}-USDT`
             : exchange === "gateio" ? `https://www.gate.com/trade/${base}_USDT` : `https://www.bitget.com/spot/${base}USDT`;
           const matches = spotNamesMatch(key, englishName, info.englishName);
           return { symbol: key, koreanName: name, englishName, sources: matches ? info.sources || {} : {},
@@ -16834,6 +16844,9 @@
           gateio_spot: "게이트아이오 현물",
           gateio_spot_identity: "게이트아이오 현물 자산 확인",
           gateio_spot_cap: "게이트아이오 현물 시총",
+          kucoin_spot: "쿠코인 현물",
+          kucoin_spot_identity: "쿠코인 현물 자산 확인",
+          kucoin_spot_cap: "쿠코인 현물 시총",
           bybit_spot_identity: "바이비트 현물 자산 확인",
           bitget_spot_identity: "비트겟 현물 자산 확인",
           bybit_spot_cap: "바이비트 현물 시총",
@@ -18094,12 +18107,15 @@
         publicSpotBoards.set(board, entry);
         const bybit = board === "bybit";
         const gate = board === "gateio";
+        const kucoin = board === "kucoin";
         const endpoints = bybit
           ? ["https://api.bybit.com/v5/market/instruments-info?category=spot", "https://api.bybit.com/v5/market/tickers?category=spot"]
           : gate ? ["https://api.gateio.ws/api/v4/spot/currency_pairs", "https://api.gateio.ws/api/v4/spot/tickers"]
+          : kucoin ? ["https://api.kucoin.com/api/v2/symbols", "https://api.kucoin.com/api/v1/market/allTickers", "https://api.kucoin.com/api/v3/currencies"]
           : ["https://api.bitget.com/api/v3/market/instruments?category=SPOT", "https://api.bitget.com/api/v2/spot/market/tickers"];
         const items = payload => {
-          const list = gate && Array.isArray(payload) ? payload : bybit ? payload.retCode === 0 && payload.result?.category === "spot"
+          const list = kucoin ? payload.code === "200000" && (Array.isArray(payload.data) ? payload.data : payload.data?.ticker)
+            : gate && Array.isArray(payload) ? payload : bybit ? payload.retCode === 0 && payload.result?.category === "spot"
             && !payload.result.nextPageCursor && payload.result.list : payload.code === "00000" && payload.data;
           if (!Array.isArray(list) || !list.length) throw new Error("invalid_spot_feed");
           return list;
@@ -18108,10 +18124,18 @@
           const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(7000) });
           if (!response.ok) throw new Error("spot_feed_unavailable");
           return response.json();
-        })).then(([listings, quotes]) => {
+        })).then(([listings, quotes, currencies]) => {
           if (owner !== comparisonCacheOwner() || isSiteLocked() || requestedSnapshot !== Number(data.generatedAt || 0)) return;
           const now = Date.now();
-          const listingRows = gate ? items(listings).filter(item => ["tradable", "buyable", "sellable"].includes(item.trade_status)
+          const currencyNames = kucoin ? new Map(items(currencies).filter(item => typeof item.fullName === "string"
+            && item.fullName.trim() && item.fullName.length <= 120).map(item => [item.currency, item.fullName.trim()])) : null;
+          const listingRows = kucoin ? items(listings).filter(item => item.enableTrading === true && item.quoteCurrency === "USDT"
+            && item.symbol === `${item.baseCurrency}-USDT` && !/[235][LS]$/.test(item.baseCurrency)
+            && !(Number(item.tradingStartTime) > now)
+            && !/xstocks?|tokenized\s+stocks?|stock\s+tokens?/i.test(currencyNames.get(item.baseCurrency) || "")).map(item => ({
+              symbol: `${item.baseCurrency}USDT`, baseCoin: item.baseCurrency, quoteCoin: "USDT", fullName: currencyNames.get(item.baseCurrency) || "",
+              status: "online", category: "SPOT", symbolType: "crypto", launchTime: item.tradingStartTime || "", stTag: item.st === true ? "1" : "0",
+            })) : gate ? items(listings).filter(item => ["tradable", "buyable", "sellable"].includes(item.trade_status)
             && (item.type ?? "normal") === "normal" && item.quote === "USDT" && item.id === `${item.base}_USDT`
             && typeof item.base_name === "string" && item.base_name.trim() && item.base_name.length <= 120
             && !(Number(item.buy_start) * 1000 > now) && !/[235][LS]$/.test(item.base)
@@ -18120,7 +18144,8 @@
               status: "online", category: "SPOT", symbolType: "crypto", launchTime: Number(item.buy_start) > 0 ? String(item.buy_start * 1000) : "",
               stTag: item.st_tag === true ? "1" : "0", delistingTime: item.delisting_time,
             })) : items(listings);
-          const byProduct = new Map(items(quotes).map(row => gate ? [String(row.currency_pair).replace("_", ""), { lastPr: row.last, ts: now }] : [row.symbol, row]));
+          const byProduct = new Map(items(quotes).map(row => kucoin ? [String(row.symbol).replace("-", ""), { lastPr: row.last, ts: quotes.data.time }]
+            : gate ? [String(row.currency_pair).replace("_", ""), { lastPr: row.last, ts: now }] : [row.symbol, row]));
           const refs = data.spotMarketReferences?.[board] || {};
           const referencesFresh = now - Number(data.generatedAt || 0) * 1000 < 21600000;
           const fx = toPositiveNumber(data.fxUsdKrw);
@@ -18161,7 +18186,7 @@
             rows.push({ ...ref, exchange: board, symbol, pair: `${symbol}/USDT`, name: ref.koreanName || name,
               englishName: name, nativeCurrency: "USDT", priceUsd: price,
               spotListingDate: listedAt && listedAt <= now ? new Date(listedAt + 32400000).toISOString().slice(0, 10) : null,
-              spotSpecialTreatmentAt: (bybit || gate) && String(item.stTag) === "1" ? Math.floor(now / 1000) : null,
+              spotSpecialTreatmentAt: (bybit || gate || kucoin) && String(item.stTag) === "1" ? Math.floor(now / 1000) : null,
               spotTradingEndAt: gate && Number(item.delistingTime) > now / 1000 && Number(item.delistingTime) <= now / 1000 + 90 * 86400 ? Number(item.delistingTime) : null,
               priceKrw: price !== null && fx !== null ? price * fx : null, priceUpdatedAt: price === null ? null : Math.floor(at / 1000),
               marketCapUsd: cap, marketCapKrw: cap !== null && fx !== null ? cap * fx : null, sortCapUsd: cap,
@@ -18674,7 +18699,7 @@
         if (!base) return "";
         if (exchange === "upbit") return `${quote}-${base}`;
         if (exchange === "bithumb" || exchange === "gateio") return `${base}_${quote}`;
-        if (exchange === "coinbase" || exchange === "okx") return `${base}-${quote}`;
+        if (exchange === "coinbase" || exchange === "okx" || exchange === "kucoin") return `${base}-${quote}`;
         return `${base}${quote}`;
       }
 
@@ -18768,6 +18793,7 @@
         if (target.exchange === "gateio") return "wss://api.gateio.ws/ws/v4/";
         if (target.exchange === "bitget") return "wss://ws.bitget.com/v2/ws/public";
         if (target.exchange === "okx") return "wss://ws.okx.com/ws/v5/public";
+        if (target.exchange === "kucoin") return target.connectionUrl || "";
         return "";
       }
 
@@ -18881,6 +18907,13 @@
           if (payload.channel === "spot.tickers" && payload.event === "update") applyRealtimePrice(payload.result?.currency_pair, payload.result?.last, target, payload.time_ms ?? payload.time);
           return;
         }
+        if (target.exchange === "kucoin") {
+          if (payload.type === "welcome") { target.subscribe?.(); target.subscribe = null; }
+          if (payload.type === "message" && payload.subject === "trade.ticker" && /^\/market\/ticker:[A-Z0-9]+-USDT$/.test(payload.topic || "")) {
+            applyRealtimePrice(payload.topic.slice("/market/ticker:".length), payload.data?.price, target, payload.data?.time);
+          }
+          return;
+        }
         if (target.exchange === "bitget") {
           if (payload.arg?.instType === "SPOT" && payload.arg?.channel === "ticker" && Array.isArray(payload.data)) {
             payload.data.forEach(ticker => applyRealtimePrice(ticker.instId || payload.arg.instId, ticker.lastPr, target, ticker.ts));
@@ -18923,7 +18956,26 @@
         }, baseDelay + Math.floor(Math.random() * 500));
       }
 
-      function connectLivePriceTarget(target, generation) {
+      async function connectLivePriceTarget(target, generation) {
+        if (target.exchange === "kucoin" && !target.connectionUrl) {
+          if (target.connecting || generation !== livePriceGeneration) return;
+          target.connecting = true;
+          try {
+            const response = await fetch("https://api.kucoin.com/api/v1/bullet-public", { method: "POST", credentials: "omit", signal: AbortSignal.timeout(7000) });
+            if (!response.ok) throw new Error("kucoin_public_stream_unavailable");
+            const payload = await response.json();
+            const server = payload.code === "200000" && payload.data?.instanceServers?.find(item => item.protocol === "websocket" && item.encrypt === true);
+            const endpoint = new URL(server?.endpoint || "https://invalid.local");
+            if (endpoint.protocol !== "wss:" || endpoint.hostname !== "ws-api-spot.kucoin.com" || endpoint.username || endpoint.password || endpoint.port
+              || typeof payload.data?.token !== "string" || !payload.data.token || payload.data.token.length > 4096) throw new Error("invalid_kucoin_public_stream");
+            if (generation !== livePriceGeneration || document.hidden || isSiteLocked() || !navigator.onLine) return;
+            endpoint.search = new URLSearchParams({ token: payload.data.token, connectId: `coin-${Date.now()}` }).toString();
+            target.connectionUrl = endpoint.href;
+          } catch (_error) {
+            scheduleLivePriceReconnect(target, generation);
+            return;
+          } finally { target.connecting = false; }
+        }
         const url = livePriceSocketUrl(target);
         if (!url || generation !== livePriceGeneration) return;
 
@@ -18969,6 +19021,18 @@
             }, 20000);
           } else if (target.exchange === "gateio") {
             socket.send(JSON.stringify({ time: Math.floor(Date.now() / 1000), channel: "spot.tickers", event: "subscribe", payload: target.products }));
+          } else if (target.exchange === "kucoin") {
+            target.subscribe = () => {
+              for (let i = 0; i < target.products.length; i += 50) socket.send(JSON.stringify({ id: `${Date.now()}-${i}`, type: "subscribe",
+                topic: `/market/ticker:${target.products.slice(i, i + 50).join(",")}`, privateChannel: false, response: true }));
+            };
+            livePriceHeartbeatTimer = window.setInterval(() => {
+              if (socket !== livePriceSocket || socket.readyState !== WebSocket.OPEN) return;
+              try {
+                if (Date.now() - (target.lastMessageAt || target.socketStartedAt) > 30000) { socket.close(); return; }
+                socket.send(JSON.stringify({ id: String(Date.now()), type: "ping" }));
+              } catch (_error) { socket.close(); }
+            }, 9000);
           } else if (target.exchange === "bitget") {
             for (let i = 0; i < target.products.length; i += 20) {
               socket.send(JSON.stringify({ op: "subscribe", args: target.products.slice(i, i + 20).map(instId => ({ instType: "SPOT", channel: "ticker", instId })) }));
@@ -18990,6 +19054,7 @@
           }
         };
         socket.onclose = () => {
+          if (target.exchange === "kucoin") { target.connectionUrl = ""; target.subscribe = null; }
           if (livePriceSocket === socket) {
             livePriceSocket = null;
             window.clearInterval(livePriceHeartbeatTimer);
@@ -19013,7 +19078,7 @@
         if (nextTarget.signature === livePriceSignature) {
           Object.assign(livePriceTarget, nextTarget);
           if (!livePriceSocket && !livePriceReconnectTimer) {
-            connectLivePriceTarget(nextTarget, livePriceGeneration);
+            connectLivePriceTarget(livePriceTarget, livePriceGeneration);
           }
           return;
         }
@@ -19773,7 +19838,8 @@
       function spotListingDate(row, board) {
         if (!row) return null;
         const entry = row.spotListingDate ? { date: row.spotListingDate,
-          url: board === "gateio" ? "https://www.gate.com/docs/developers/apiv4/en/spot/" : "https://www.bitget.com/docs/catalog/market-market-data/market-instruments" } : data.spotListings?.[board]?.[row.pair];
+          url: board === "kucoin" ? "https://www.kucoin.com/docs-new/rest/spot-trading/market-data/get-all-symbols"
+            : board === "gateio" ? "https://www.gate.com/docs/developers/apiv4/en/spot/" : "https://www.bitget.com/docs/catalog/market-market-data/market-instruments" } : data.spotListings?.[board]?.[row.pair];
         const date = String(entry?.date || "");
         if (!/^20\d{2}-\d{2}-\d{2}$/.test(date) || Number(entry.at || 0) * 1000 > Date.now()) return null;
         return entry;
