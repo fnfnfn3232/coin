@@ -2873,10 +2873,27 @@ function emptyMarketDataPayload() {
   };
 }
 
+function unpackSpotBoardRows(value) {
+  if (Array.isArray(value)) return value;
+  if (!value?.rowTable) return [];
+  const { version, columns, rows } = value.rowTable;
+  if (version !== 1 || !Array.isArray(columns) || columns.length > 52 || new Set(columns).size !== columns.length
+    || !columns.every(key => typeof key === "string" && key.length <= 120) || !Array.isArray(rows) || rows.length > 10000) return null;
+  const result = [];
+  for (const [index, row] of rows.entries()) {
+    if (!Array.isArray(row) || row.length !== columns.length + 2 || row[0] !== String(index)
+      || !Number.isSafeInteger(row[1]) || row[1] < 0 || row[1] >= 2 ** columns.length) return null;
+    result.push(Object.fromEntries(columns.flatMap((key, column) => Math.floor(row[1] / 2 ** column) % 2 ? [[key, row[column + 2]]] : [])));
+  }
+  return result;
+}
+
 function normalizeMarketDataPayload(payload) {
   if (!payload || typeof payload !== "object" || !payload.boards || typeof payload.boards !== "object") {
     return null;
   }
+  const spotBoards = Object.fromEntries(["bybit", "bitget", "gateio", "kucoin"].map(exchange => [exchange, unpackSpotBoardRows(payload.boards[exchange])]));
+  if (Object.values(spotBoards).some(rows => rows === null)) return null;
   const normalized = {
     ...payload,
     boards: {
@@ -2885,10 +2902,7 @@ function normalizeMarketDataPayload(payload) {
       bithumb: Array.isArray(payload.boards.bithumb) ? payload.boards.bithumb : [],
       coinbase: Array.isArray(payload.boards.coinbase) ? payload.boards.coinbase : [],
       robinhood: Array.isArray(payload.boards.robinhood) ? payload.boards.robinhood : [],
-      bybit: Array.isArray(payload.boards.bybit) ? payload.boards.bybit : [],
-      bitget: Array.isArray(payload.boards.bitget) ? payload.boards.bitget : [],
-      gateio: Array.isArray(payload.boards.gateio) ? payload.boards.gateio : [],
-      kucoin: Array.isArray(payload.boards.kucoin) ? payload.boards.kucoin : [],
+      ...spotBoards,
     },
     futures: {
       binance: Array.isArray(payload.futures?.binance) ? payload.futures.binance : [],

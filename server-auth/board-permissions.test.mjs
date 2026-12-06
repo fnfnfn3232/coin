@@ -2519,6 +2519,26 @@ for (const exchange of ['gateio', 'kucoin']) test(`${exchange} spot rows survive
   assert.deepEqual(changed.events.map(event => [event.symbol, event.type]), [['ETH', 'listed'], ['BTC', 'delisted']]);
 });
 
+test("compact spot uploads decode exact fields before publishing and malformed tables cannot replace the snapshot", async () => {
+  const f = await fixture();
+  const columns = ['symbol', 'pair', 'priceUsd', 'marketCapUsd', 'flag', 'zero', ...Array.from({ length: 46 }, (_, index) => `optional${index}`)];
+  const mask = 2 ** 51 + 63;
+  const values = ['BTC', 'BTC/USDT', 1.234567890123, null, false, 0, ...Array(46).fill(null)];
+  values[51] = 'high-bit';
+  const table = { version: 1, columns, rows: [['0', mask, ...values]] };
+  const generatedAt = Math.floor(Date.now() / 1000);
+  const publish = data => f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify(data) }));
+  assert.equal((await publish({ generatedAt, boards: { kucoin: { rowTable: table } } })).status, 200);
+  const snapshot = await (await f.request('/api/market-data?scope=market')).json();
+  assert.deepEqual(snapshot.boards.kucoin[0], { symbol: 'BTC', pair: 'BTC/USDT', priceUsd: 1.234567890123,
+    marketCapUsd: null, flag: false, zero: 0, optional45: 'high-bit' });
+  for (const invalid of [{ ...table, version: 2 }, { ...table, columns: ['symbol', 'symbol'] },
+    { ...table, rows: [['0', Number.MAX_SAFE_INTEGER, ...values]] }, { ...table, rows: [['0', -1, ...values]] }]) {
+    assert.equal((await publish({ generatedAt: generatedAt + 1, boards: { kucoin: { rowTable: invalid } } })).status, 400);
+  }
+  assert.equal((await (await f.request('/api/market-data')).json()).generatedAt, generatedAt);
+});
+
 test("refresh history is absent from every ordinary market response, including admin sessions", async () => {
   const f = await fixture();
   const payload = {

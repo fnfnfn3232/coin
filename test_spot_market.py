@@ -1,11 +1,12 @@
 import unittest
+import json
 from datetime import datetime, timezone
 from urllib.error import HTTPError
 
 from spot_market import (BITGET_COINS, CMC_LISTINGS, CMC_QUOTES, PAPRIKA_TICKERS, SOURCES, build_spot_board,
                          build_references, collect_cmc_spot_caps, collect_paprika_caps, exchange_asset_names,
                          fill_board_supplies, merge_reference)
-from spot_market import KUCOIN_CURRENCIES, collect_names, spot_pairs, spot_quotes
+from spot_market import KUCOIN_CURRENCIES, collect_names, pack_spot_boards, pack_spot_catalogs, unpack_spot_catalogs, spot_pairs, spot_quotes
 from spot_listing_notices import KST
 
 NOW = 1800000000
@@ -13,6 +14,36 @@ ISO_NOW = datetime.fromtimestamp(NOW, timezone.utc).isoformat()
 
 
 class SpotMarketTests(unittest.TestCase):
+    def test_spot_upload_tables_preserve_exact_fields_and_legacy_boards(self):
+        rows = [{"symbol": "BTC", "priceUsd": 1.234567890123, "flag": False, "supply": None, "zero": 0},
+                {"symbol": "ETH", "priceUsd": 2.345678901234}]
+        boards = {"kucoin": rows, "upbit": [{"symbol": "BTC"}], "bybit": []}
+        packed = pack_spot_boards(boards)
+        table = packed["kucoin"]["rowTable"]
+        restored = [{key: row[index + 2] for index, key in enumerate(table["columns"]) if row[1] & (1 << index)} for row in table["rows"]]
+        self.assertEqual(restored, rows)
+        self.assertEqual(packed["upbit"], boards["upbit"])
+        self.assertEqual(packed["bybit"], [])
+        self.assertEqual(boards["kucoin"], rows)
+        wide = [{str(index): index for index in range(53)}]
+        self.assertEqual(pack_spot_boards({"kucoin": wide})["kucoin"], wide, "presence masks stay exactly representable by JavaScript")
+
+    def test_private_reference_cache_packs_losslessly_and_reads_legacy_snapshots(self):
+        ref = {"englishName": "Bitcoin", "marketCapUsd": 123456789.12345679, "circulatingSupply": None,
+               "totalSupply": 21000000, "referencePriceUsd": 1.234567890123, "capUpdatedAt": NOW, "capSource": "spot_coinmarketcap_asset"}
+        assets = {str(index): {**ref, **({"optional": ""} if index % 2 else {}), "zero": 0, "verified": False} for index in range(100)}
+        catalogs = {"kucoin": {"names": {"BTC": "Bitcoin"}, "ids": {}, "cmc": {"checkedAt": NOW, "assets": assets}},
+                    "_paprika_caps": {"checkedAt": NOW, "assets": assets}}
+        packed = json.loads(json.dumps(pack_spot_catalogs(catalogs)))
+        self.assertLess(len(json.dumps(packed)), len(json.dumps(catalogs)) * 0.65)
+        self.assertEqual(unpack_spot_catalogs(packed), catalogs)
+        self.assertEqual(unpack_spot_catalogs(catalogs), catalogs)
+        self.assertEqual(catalogs["kucoin"]["cmc"]["assets"], assets, "packing cannot mutate the live references")
+        packed["kucoin"]["cmc"]["assetsTable"]["rows"][0][1] = -1
+        repaired = unpack_spot_catalogs(packed)["kucoin"]["cmc"]
+        self.assertEqual(repaired["assets"], {})
+        self.assertEqual(repaired["checkedAt"], 0, "a corrupt optional cache refetches instead of stopping market collection")
+
     def test_kucoin_official_names_usdt_filters_quotes_and_board(self):
         btc = {"symbol": "BTC-USDT", "baseCurrency": "BTC", "quoteCurrency": "USDT", "enableTrading": True,
                "st": True, "tradingStartTime": (NOW - 86400) * 1000}

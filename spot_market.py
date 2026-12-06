@@ -56,6 +56,64 @@ REVIEWED_SPOT_ASSETS = {
 }
 
 
+def _spot_record_table(assets):
+    columns = sorted({key for row in assets.values() for key in row})
+    if len(columns) > 52:
+        return None
+    rows = [[asset, sum(1 << index for index, key in enumerate(columns) if key in ref),
+             *[ref.get(key) for key in columns]] for asset, ref in assets.items()]
+    return {"version": 1, "columns": columns, "rows": rows}
+
+
+def pack_spot_boards(boards):
+    """Compact only the authenticated upload; normal snapshots and UI remain objects."""
+    result = dict(boards)
+    for exchange in SOURCES:
+        rows = boards.get(exchange)
+        if isinstance(rows, list) and rows:
+            table = _spot_record_table({str(index): row for index, row in enumerate(rows)})
+            if table is not None:
+                result[exchange] = {"rowTable": table}
+    return result
+
+
+def pack_spot_catalogs(catalogs):
+    """Store repeated private reference keys once, without rounding or dropping values."""
+    def pack(cache):
+        if not isinstance(cache, dict) or not cache.get("assets"):
+            return cache
+        table = _spot_record_table(cache["assets"])
+        if table is None:
+            return cache
+        return {**{key: value for key, value in cache.items() if key != "assets"},
+                "assetsTable": table}
+    return {exchange: pack(catalog) if exchange == "_paprika_caps" else
+            {**catalog, **({"cmc": pack(catalog["cmc"])} if "cmc" in catalog else {})}
+            for exchange, catalog in catalogs.items()}
+
+
+def unpack_spot_catalogs(catalogs):
+    def unpack(cache):
+        if not isinstance(cache, dict) or "assetsTable" not in cache:
+            return cache
+        table = cache["assetsTable"]
+        result = {key: value for key, value in cache.items() if key != "assetsTable"}
+        try:
+            columns, rows = table["columns"], table["rows"]
+            if (table.get("version") != 1 or not isinstance(columns, list) or not all(isinstance(key, str) for key in columns)
+                    or len(set(columns)) != len(columns) or len(columns) > 52 or not isinstance(rows, list) or len(rows) > 10000
+                    or any(not isinstance(row, list) or len(row) != len(columns) + 2 or not isinstance(row[0], str)
+                           or not isinstance(row[1], int) or row[1] < 0 or row[1] >= 1 << len(columns) for row in rows)):
+                raise ValueError("invalid_spot_reference_table")
+            result["assets"] = {row[0]: {key: row[index + 2] for index, key in enumerate(columns) if row[1] & (1 << index)} for row in rows}
+        except (KeyError, TypeError, ValueError):
+            result.update(assets={}, checkedAt=0)
+        return result
+    return {exchange: unpack(catalog) if exchange == "_paprika_caps" else
+            {**catalog, **({"cmc": unpack(catalog["cmc"])} if "cmc" in catalog else {})}
+            for exchange, catalog in (catalogs or {}).items()}
+
+
 def spot_items(exchange, payload):
     if exchange == "gateio":
         rows = payload

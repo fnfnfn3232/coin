@@ -35,6 +35,7 @@
 - `GET /api/v3/currencies`의 공식 자산명으로 기존 거래소·CoinPaprika·CoinMarketCap의 시총 및 유통정보를 검증합니다. 상장일은 공식 `tradingStartTime`이 있는 경우에만 표시하며 미확인 날짜를 추정하지 않습니다.
 - 공개 WebSocket 토큰으로 현재 페이지의 `/market/ticker`만 구독하고, 화면 전환·로그아웃 때 연결을 종료합니다. API 키·개인 쿠코인 계정은 필요하지 않습니다. 출처: https://www.kucoin.com/docs-new/rest/spot-trading/market-data/get-all-symbols
 - 브라우저 직접 REST 요청은 쿠코인 CORS 정책으로 차단되므로 로그인 필수 `/api/kucoin-spot`이 고정된 공식 공개 API만 중계합니다. 목록 대체 수집은 1분, 공개 스트림 토큰은 10분간 공유하며 동시 요청을 합치고 실패 시 30초간 재시도를 제한합니다. 사용자 로그인 토큰을 쿠코인에 전달하지 않습니다.
+- 확장 현물 목록은 업로드할 때만 반복된 필드명을 열 목록으로 묶고 서버에서 원래 객체로 복원합니다. 내부 공급량 캐시도 같은 방식으로 보관·복원하며 값·정밀도·누락 여부와 기존 8 MiB 요청 한도는 유지합니다. 일반 화면 및 API 응답 형식은 바뀌지 않습니다.
 
 체인 수수료:
 

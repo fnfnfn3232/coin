@@ -16,7 +16,8 @@ from pathlib import Path
 from refresh_health import build_refresh_health, call_notice_provider
 from apywa_ratings import collect_ratings, apply_ratings
 from robinhood_market import build_robinhood_board
-from spot_market import SOURCES as SPOT_BOARD_SOURCES, build_spot_board, collect_names, collect_paprika_caps, fill_board_supplies
+from spot_market import (SOURCES as SPOT_BOARD_SOURCES, build_spot_board, collect_names, collect_paprika_caps,
+                         fill_board_supplies, pack_spot_catalogs, unpack_spot_catalogs)
 from spot_listing_notices import collect_listing_notices
 from futures_listings import collect_listings as collect_futures_listings
 from upbit_audit import collect_reports as collect_upbit_audit_reports
@@ -4841,14 +4842,15 @@ def make_payload(previous_payload: dict | None = None) -> dict:
     def fetch_spot(url):
         return fetch_json(url, retries=1, timeout=10)
 
-    prior_spot_catalogs = (previous_payload or {}).get("spotMarketCatalogs") or {}
+    prior_spot_catalogs = unpack_spot_catalogs((previous_payload or {}).get("spotMarketCatalogs"))
+    spot_previous = {**(previous_payload or {}), "spotMarketCatalogs": prior_spot_catalogs}
     names = {exchange: collect_names(fetch_spot, exchange, prior_spot_catalogs.get(exchange), spot_now)
              for exchange in SPOT_BOARD_SOURCES}
     paprika_caps = collect_paprika_caps(fetch_spot, names, prior_spot_catalogs.get("_paprika_caps"), spot_now)
     spot_references, spot_catalogs, spot_status = {}, {"_paprika_caps": paprika_caps}, {}
     for exchange in SPOT_BOARD_SOURCES:
         rows, references, catalog, status = build_spot_board(
-            fetch_spot, exchange, previous_payload, fx=FX_USD_KRW, candidates=spot_candidates,
+            fetch_spot, exchange, spot_previous, fx=FX_USD_KRW, candidates=spot_candidates,
             catalog=names[exchange], paprika_caps=paprika_caps["assets"],
         )
         boards[exchange] = finalize_rows(rows)
@@ -4956,7 +4958,7 @@ def make_payload(previous_payload: dict | None = None) -> dict:
         "apywaRatings": apywa_ratings,
         "robinhoodRefresh": robinhood_status,
         "spotMarketReferences": spot_references,
-        "spotMarketCatalogs": spot_catalogs,
+        "spotMarketCatalogs": pack_spot_catalogs(spot_catalogs),
         "spotMarketStatus": spot_status,
         "spotListings": spot_listings,
         "spotTradingEnds": spot_trading_ends,
