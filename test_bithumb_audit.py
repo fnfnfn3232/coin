@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
 from bithumb_audit import KST, SOURCE, collect_bithumb_audit, internal_supply, quantity, supported_networks
 
@@ -69,6 +70,18 @@ class BithumbAuditTests(unittest.TestCase):
         self.assertEqual(value["quantity"], "49491")
         self.assertEqual(value["checkedAt"], NOW)
         self.assertTrue(value["quantityError"])
+
+    def test_long_collection_records_response_time_not_batch_start(self):
+        clock = [NOW]
+        def fetch(url):
+            clock[0] = NOW + 120
+            return {"status": 200, "data": {**SUPPLY["data"], "timestamp": "2026-12-08 01:44:29"}} if "/accumulation/" in url else NETWORKS
+        with patch("bithumb_audit.time.time", side_effect=lambda: clock[0]):
+            value = collect_bithumb_audit(fetch, MARKETS)["assets"]["BTC"]
+        self.assertEqual(value["quantity"], "49491")
+        self.assertEqual(value["checkedAt"], NOW + 120)
+        self.assertEqual(value["networksCheckedAt"], NOW + 120)
+        self.assertNotIn("quantityError", value)
 
 
 if __name__ == "__main__":

@@ -57,7 +57,7 @@ def supported_networks(payload, coin_type, symbol):
 
 
 def collect_bithumb_audit(fetch, markets, previous=None, now=None):
-    now = int(time.time()) if now is None else now
+    clock = (lambda: int(time.time())) if now is None else (lambda: now)
     previous = previous if isinstance(previous, dict) and previous.get("source") == SOURCE else {}
     prior = previous.get("assets") or {}
     listed = {row["symbol"]: row for row in markets if re.fullmatch(r"C\d{4,8}", str(row.get("coinType") or ""))
@@ -72,16 +72,16 @@ def collect_bithumb_audit(fetch, markets, previous=None, now=None):
         for kind in ("quantity", "networks"):
             checked = "checkedAt" if kind == "quantity" else "networksCheckedAt"
             interval = SUPPLY_INTERVAL if kind == "quantity" else NETWORK_INTERVAL
-            if kind in old and 0 <= now - int(old.get(checked) or 0) < (60 if old.get(kind + "Error") else interval):
+            if kind in old and 0 <= clock() - int(old.get(checked) or 0) < (60 if old.get(kind + "Error") else interval):
                 continue
             try:
                 if kind == "quantity":
-                    supply = internal_supply(fetch(f"{BASE}/v1/trade/accumulation/deposit/{coin_type}-C0100"), coin_type, now)
+                    supply = internal_supply(fetch(f"{BASE}/v1/trade/accumulation/deposit/{coin_type}-C0100"), coin_type, clock())
                     if supply["sourceAt"] < int(old.get("sourceAt") or 0):
                         raise ValueError("bithumb_source_time_regressed")
                     result.update(supply)
                 else:
-                    result.update(networks=supported_networks(fetch(f"{BASE}/v1/coin-inout/info/{coin_type}"), coin_type, symbol), networksCheckedAt=now)
+                    result.update(networks=supported_networks(fetch(f"{BASE}/v1/coin-inout/info/{coin_type}"), coin_type, symbol), networksCheckedAt=clock())
                 result.pop(kind + "Error", None)
             except Exception:
                 result[kind + "Error"] = True
@@ -89,4 +89,4 @@ def collect_bithumb_audit(fetch, markets, previous=None, now=None):
 
     with ThreadPoolExecutor(max_workers=6) as executor:
         assets = dict(executor.map(one, listed.items()))
-    return {"source": SOURCE, "checkedAt": now, "assets": assets}
+    return {"source": SOURCE, "checkedAt": clock(), "assets": assets}
