@@ -3,7 +3,7 @@ import { createOidcTokenProvider } from "./oidc-token.mjs";
 
 const token = createOidcTokenProvider({ audience: "coin-board-auth-market-data" });
 let failed = 0;
-for (const board of ["fx", "upbit", "bithumb", "binance", "coinbase", "gateio", "bybit", "bitget", "okx", "coinbase_futures", "kucoin_spot", "audit", "bootstrap", "delivery", "telegram"]) {
+for (const board of ["fx", "upbit", "bithumb", "binance", "coinbase", "gateio", "bybit", "bitget", "okx", "coinbase_futures", "kucoin_spot", "bithumb_audit", "audit", "bootstrap", "delivery", "telegram"]) {
   try {
     let result;
     const versionAttempts = ["delivery", "telegram"].includes(board) ? 25 : 13;
@@ -29,6 +29,7 @@ for (const board of ["fx", "upbit", "bithumb", "binance", "coinbase", "gateio", 
       if (!response.ok) throw new Error(`probe_http_${response.status}`);
       result = await response.json();
       if (result.implementation === 7 && (board !== "kucoin_spot" || result.kucoinVersion === 1)
+        && (board !== "bithumb_audit" || result.auditVersion === 1)
         && (board !== "delivery" || (result.securityVersion === 1 && result.deliveryVersion === 1 && result.coinContentVersion === 3 && result.coinRetentionVersion === 2 && result.coinContentIndexVersion === 1))
         && (board !== "telegram" || result.telegramVersion === 9 && result.channels?.some(channel => channel.channel === "shrimp_notice"))) {
         if (board === "telegram" && (!result.ok || !result.matchingRepair?.complete) && attempt < versionAttempts - 1) {

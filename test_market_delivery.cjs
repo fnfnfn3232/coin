@@ -4,6 +4,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 async function main() {
   const source = fs.readFileSync(path.join(__dirname, 'server-auth/cloudflare-worker.js'), 'utf8')
+    .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', fs.readFileSync(path.join(__dirname, 'server-auth/bithumb-audit.js'), 'utf8'))
     .replace('import "../comparison-identity.js";', fs.readFileSync(path.join(__dirname, 'comparison-identity.js'), 'utf8'));
   const { marketDataForScope } = await import('data:text/javascript;base64,' + Buffer.from(source + '\nexport { marketDataForScope };').toString('base64'));
   const fixture = require('./test_market_fixture.cjs')();

@@ -24,6 +24,7 @@ from upbit_audit import collect_reports as collect_upbit_audit_reports
 from upbit_asset_names import normalize_asset_names, merge_asset_names, suspicious_catalog_drop
 from upbit_wallet_networks import collect_wallet_networks
 from upbit_audit_market import issued_supply, collect_market_data as collect_upbit_audit_market
+from bithumb_audit import collect_bithumb_audit
 
 
 ROOT = Path(__file__).resolve().parent
@@ -4944,6 +4945,11 @@ def make_payload(previous_payload: dict | None = None) -> dict:
         "error": audit_market_error,
     }, separators=(",", ":")))
     upbit_audit = upbit_audit_reports[0] if upbit_audit_reports else None
+    bithumb_audit = collect_bithumb_audit(fetch_spot, boards.get("bithumb", []), (previous_payload or {}).get("bithumbAudit"))
+    print("Bithumb internal supply coverage:", json.dumps({"listed": len(bithumb_audit["assets"]),
+        "quantities": sum(row.get("quantity") is not None for row in bithumb_audit["assets"].values()),
+        "networks": sum(bool(row.get("networks")) for row in bithumb_audit["assets"].values()),
+        "delayed": sum(bool(row.get("quantityError") or row.get("networksError")) for row in bithumb_audit["assets"].values())}))
     if not isinstance(upbit_audit, dict) or not upbit_audit.get("rows"):
         raise RuntimeError("protected_upbit_audit_data_missing")
 
@@ -4973,6 +4979,7 @@ def make_payload(previous_payload: dict | None = None) -> dict:
         "scheduledDelistings": ACTIVE_SCHEDULED_DELISTINGS,
         "noticeRefresh": NOTICE_REFRESH_STATUS,
         "upbitAudit": upbit_audit,
+        "bithumbAudit": bithumb_audit,
         "upbitAuditReports": upbit_audit_reports,
         "upbitAssetNames": merge_asset_names((previous_payload or {}).get("upbitAssetNames"), UPBIT_ASSET_NAMES),
         "upbitAuditMarket": audit_market,

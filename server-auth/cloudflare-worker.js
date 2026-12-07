@@ -1,4 +1,5 @@
 import "../comparison-identity.js";
+import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -2006,6 +2007,7 @@ function isProtectedContentPath(url) {
     || url.pathname === "/api/price-difference-quotes"
     || url.pathname === "/api/coinbase-futures"
     || url.pathname === "/api/kucoin-spot"
+    || url.pathname === "/api/bithumb-audit"
     || url.pathname === "/api/admin/refresh-history"
     || url.pathname === "/api/l2-fees"
     || url.pathname === "/api/l1-fees"
@@ -2947,7 +2949,7 @@ function marketDataForScope(payload, scope, sectionOnly = false) {
   if (!["market", "futures", "ranking", "audit", "search"].includes(scope)) return safe;
   if (sectionOnly && scope !== "market") {
     const sectionKeys = scope === "futures" ? ["futures", "futuresStats"] : scope === "ranking" ? ["defillamaRankings"]
-      : scope === "search" ? ["coinInfo"] : ["upbitAudit", "upbitAuditReports", "upbitAssetNames", "upbitAuditMarket", "upbitWalletNetworks"];
+      : scope === "search" ? ["coinInfo"] : ["upbitAudit", "upbitAuditReports", "upbitAssetNames", "upbitAuditMarket", "upbitWalletNetworks", "bithumbAudit"];
     return { generatedAt: safe.generatedAt, snapshotVersion: safe.generatedAt, dataScope: scope, detailsPartial: true, sectionOnly: true,
       ...Object.fromEntries(sectionKeys.filter(key => Object.hasOwn(safe, key)).map(key => [key, safe[key]])) };
   }
@@ -2963,7 +2965,7 @@ function marketDataForScope(payload, scope, sectionOnly = false) {
   if (scope === "search") scoped.coinInfo = safe.coinInfo;
   if (scope === "futures") scoped.futures = safe.futures;
   if (scope === "ranking") scoped.defillamaRankings = safe.defillamaRankings;
-  if (scope === "audit") for (const key of ["upbitAudit", "upbitAuditReports", "upbitAssetNames", "upbitAuditMarket", "upbitWalletNetworks"]) {
+  if (scope === "audit") for (const key of ["upbitAudit", "upbitAuditReports", "upbitAssetNames", "upbitAuditMarket", "upbitWalletNetworks", "bithumbAudit"]) {
     if (Object.hasOwn(safe, key)) scoped[key] = safe[key];
   }
   return { ...scoped, dataScope: scope, detailsPartial: true, snapshotVersion: safe.generatedAt };
@@ -4544,6 +4546,51 @@ export class BoardStore {
     finally { entry.loading = null; }
   }
 
+  async handleBithumbAuditRequest(url) {
+    const coins = [...new Set((url.searchParams.get("coins") || "").split(","))];
+    if (!coins.length || coins.length > 10 || coins.some(coin => !/^C\d{4,8}$/.test(coin))) return jsonResponse({ error: "invalid_bithumb_audit_coins" }, 400, this.env);
+    const market = await this.readMarketData();
+    const listed = new Map((market?.boards?.bithumb || []).filter(row => row.pair === `${row.symbol}/KRW`).map(row => [row.coinType, row]));
+    if (coins.some(coin => !listed.has(coin))) return jsonResponse({ error: "unknown_bithumb_audit_coin" }, 400, this.env);
+    this.bithumbAuditCache ||= new Map();
+    for (const key of this.bithumbAuditCache.keys()) if (!listed.has(key)) this.bithumbAuditCache.delete(key);
+    const now = Date.now();
+    const values = await Promise.all(coins.map(async coinType => {
+      const row = listed.get(coinType);
+      const seed = market?.bithumbAudit?.source === "bithumb_internal_supply" && market.bithumbAudit.assets?.[row.symbol];
+      let entry = this.bithumbAuditCache.get(coinType);
+      if (!entry || entry.value.englishName !== row.englishName || entry.value.symbol !== row.symbol) {
+        const previous = seed?.coinType === coinType && seed.englishName === row.englishName ? seed : {};
+        entry = { value: { ...previous, symbol: row.symbol, coinType, englishName: row.englishName }, at: 0 };
+        this.bithumbAuditCache.set(coinType, entry);
+      }
+      if (entry.pending) return entry.pending;
+      if (now - entry.at < (entry.error ? 30000 : 60000)) return entry.value;
+      entry.pending = (async () => {
+        const tasks = [];
+        if (entry.value.quantity == null || entry.value.quantityError || now - Number(entry.value.checkedAt || 0) * 1000 >= 60000) tasks.push((async () => {
+          try {
+            const value = parseBithumbInternalSupply(await fetchJsonWithTimeout(`https://gw.bithumb.com/exchange/v1/trade/accumulation/deposit/${coinType}-C0100`, 7000), coinType);
+            if (value.sourceAt < Number(entry.value.sourceAt || 0)) throw new Error("bithumb_audit_clock_regressed");
+            Object.assign(entry.value, value); delete entry.value.quantityError;
+          } catch (_error) { entry.value.quantityError = true; }
+        })());
+        if (!entry.value.networks?.length || entry.value.networksError || now - Number(entry.value.networksCheckedAt || 0) * 1000 >= 300000) tasks.push((async () => {
+          try {
+            entry.value.networks = parseBithumbNetworks(await fetchJsonWithTimeout(`https://gw.bithumb.com/exchange/v1/coin-inout/info/${coinType}`, 7000), coinType, row.symbol);
+            entry.value.networksCheckedAt = Math.floor(Date.now() / 1000); delete entry.value.networksError;
+          } catch (_error) { entry.value.networksError = true; }
+        })());
+        await Promise.all(tasks);
+        entry.at = Date.now(); entry.error = Boolean(entry.value.quantityError || entry.value.networksError);
+        return entry.value;
+      })().finally(() => { entry.pending = null; });
+      return entry.pending;
+    }));
+    return jsonResponse({ source: "bithumb_internal_supply", checkedAt: Math.floor(Date.now() / 1000),
+      assets: Object.fromEntries(values.map(value => [value.symbol, value])) }, 200, this.env);
+  }
+
   async readComparisonFx() {
     const now = Date.now();
     const stored = await this.state.storage.get(COMPARISON_FX_KEY);
@@ -4722,6 +4769,17 @@ export class BoardStore {
 
   async probeComparisonSource(exchange) {
     const started = Date.now();
+    if (exchange === "bithumb_audit") {
+      const market = await this.readMarketData();
+      const assets = Object.values(market?.bithumbAudit?.assets || {});
+      const samples = (market?.boards?.bithumb || []).filter(row => ["BTC", "ETH", "USDT"].includes(row.symbol) && row.coinType);
+      const response = samples.length ? await this.handleBithumbAuditRequest(new URL(`https://board-store/api/bithumb-audit?coins=${samples.map(row => row.coinType).join(",")}`)) : null;
+      const live = response?.ok ? Object.values((await response.json()).assets || {}) : [];
+      return jsonResponse({ implementation: 7, exchange, auditVersion: 1, total: assets.length,
+        quoteCount: live.filter(row => row.quantity != null && !row.quantityError).length,
+        quantityCount: assets.filter(row => row.quantity != null).length, networkCount: assets.filter(row => row.networks?.length).length,
+        samples: live.map(row => ({ symbol: row.symbol, quantity: row.quantity, sourceAt: row.sourceAt, networks: row.networks, error: Boolean(row.quantityError || row.networksError) })) }, 200, this.env);
+    }
     if (exchange === "kucoin_spot") {
       const market = await this.readMarketData();
       const rows = market?.boards?.kucoin || [];
@@ -6298,6 +6356,9 @@ export class BoardStore {
     if (request.method === "GET" && url.pathname === "/api/kucoin-spot") {
       return this.recordApiResponse(await this.handleKucoinSpotRequest(url));
     }
+    if (request.method === "GET" && url.pathname === "/api/bithumb-audit") {
+      return this.recordApiResponse(await this.handleBithumbAuditRequest(url));
+    }
 
     if (request.method === "GET" && ["/api/l2-fees", "/api/l1-fees"].includes(url.pathname)) {
       return this.recordApiResponse(await this.handleL2FeesRequest(url.pathname === "/api/l1-fees" ? "l1" : "l2"));
@@ -6843,6 +6904,10 @@ export default {
       return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
     }
     if (url.pathname === "/api/kucoin-spot" && request.method === "GET") {
+      if (!env.BOARD_STORE) return jsonResponse({ error: "auth_storage_unavailable" }, 503, env);
+      return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
+    }
+    if (url.pathname === "/api/bithumb-audit" && request.method === "GET") {
       if (!env.BOARD_STORE) return jsonResponse({ error: "auth_storage_unavailable" }, 503, env);
       return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
     }

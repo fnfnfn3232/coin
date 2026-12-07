@@ -133,6 +133,11 @@ def build_refresh_health(payload, previous=None, *, now=None, maintenance=None):
     if payload.get("upbitWalletNetworks") or "upbit_wallet_networks" in issues:
         wallet = payload.get("upbitWalletNetworks") or {}
         checks["upbit_wallet_networks"] = bool(wallet.get("assets")) and not wallet.get("stale") and "upbit_wallet_networks" not in issues
+    if payload.get("bithumbAudit"):
+        assets = list((payload["bithumbAudit"].get("assets") or {}).values())
+        current = [row for row in assets if row.get("quantity") is not None and not row.get("quantityError")
+                   and 0 < int(row.get("sourceAt") or 0) <= now + 60 and now - int(row.get("sourceAt") or 0) <= 86400]
+        checks["bithumb_audit"] = bool(assets) and len(current) >= len(assets) * 0.8
     if ratings or "apywa" in issues:
         checks["apywa"] = bool(ratings.get("rows")) and not ratings.get("error") and "apywa" not in issues
     components = {}

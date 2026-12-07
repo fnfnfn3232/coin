@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-FI+6EoDYea9mmHT5mjJxW6/A2YjJiYHAwKzW0ZtXW5E='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-+5wWnsSNEAQ+vl5zsrbjtJS2Je5qKKeYlY9ZHwQuzu8='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -1821,6 +1821,18 @@
       .audit-change-value.decrease { color: #cf5362; }
       .audit-ledger-change { margin-top: 8px; }
       .audit-ledger-change .audit-change-value { font-size: 12px; font-weight: 600; }
+      .audit-exchange-tabs { margin: 0 0 16px; }
+      .bithumb-audit-table { table-layout: fixed; }
+      .bithumb-audit-table th, .bithumb-audit-table td { overflow-wrap: anywhere; white-space: normal; }
+      .bithumb-audit-table .audit-no { width: 4%; }
+      .bithumb-audit-table .audit-coin { width: 16%; }
+      .bithumb-audit-table .audit-quantity { width: 17%; }
+      .bithumb-audit-table .audit-market { width: 12%; }
+      .bithumb-audit-table .audit-networks { width: 15%; }
+      .bithumb-audit-network, .bithumb-audit-network small { display: block; }
+      .bithumb-audit-network + .bithumb-audit-network { margin-top: 6px; }
+      .bithumb-audit-network small { color: var(--muted); font-size: 11px; line-height: 1.5; }
+      .bithumb-audit-table .bithumb-audit-label { display: none; }
       .audit-table.audit-table-compare { min-width: 0; }
       .audit-table-compare .audit-no { width: 4%; }
       .audit-table-compare .audit-coin { width: 12%; }
@@ -1829,6 +1841,10 @@
       .audit-table-compare .audit-market { width: 9.5%; }
       .audit-table-compare .audit-ratio { width: 11%; }
       @media (max-width: 820px) {
+        .bithumb-audit-table td { width: auto !important; min-width: 0; }
+        .bithumb-audit-table .audit-no { width: 28px !important; }
+        .bithumb-audit-table .audit-networks { grid-column: 1 / -1; }
+        .bithumb-audit-table .bithumb-audit-label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
         .audit-table.audit-table-compare { min-width: 0; }
         .audit-table td { display: block !important; }
         .audit-table td::before { display: none !important; }
@@ -9562,6 +9578,8 @@
       const exchangeHistoryCache = new Map();
       let upbitAuditData = null;
       let upbitAuditReportId = "";
+      let auditExchange = "upbit";
+      const bithumbAuditState = { query: "", sort: "value-desc", page: 1, assets: {}, visible: [], owner: "", at: 0, signature: "", pending: null };
       let upbitAuditComparisonId = "";
       let upbitAuditPromise = null;
       let upbitAuditError = "";
@@ -9577,7 +9595,7 @@
       const CHAIN_FEES_CACHE_KEY = "blockscope_chain_fees_v1";
       let chainFeesCacheSubject = "";
       let chainFeesGeneration = 0;
-      const RESOURCE_SEARCH_SELECTOR = '#rankingSearchForm input[name="rankingQuery"], #futuresSearchForm input[name="futuresQuery"], #auditSearchForm input[name="auditQuery"], #l2FeesSearchForm input[name="query"]';
+      const RESOURCE_SEARCH_SELECTOR = '#rankingSearchForm input[name="rankingQuery"], #futuresSearchForm input[name="futuresQuery"], #auditSearchForm input[name="auditQuery"], #bithumbAuditSearchForm input[name="query"], #l2FeesSearchForm input[name="query"]';
       let adminServerPassword = "";
       let serverUsageStats = null;
       let serverUsageError = "";
@@ -12579,10 +12597,11 @@
       }
 
       function auditMarketReferences(identity) {
-        return ["upbit", "bithumb", "coinbase", "binance"].flatMap(exchange => {
-          const matches = comparisonMarketMatches(exchange, comparisonIdentitySymbol(identity, "upbit")).filter(candidate =>
+        const baseBoard = identity.exchange === "bithumb" ? "bithumb" : "upbit";
+        return (baseBoard === "bithumb" ? ["bithumb", "upbit", "coinbase", "binance"] : ["upbit", "bithumb", "coinbase", "binance"]).flatMap(exchange => {
+          const matches = comparisonMarketMatches(exchange, comparisonIdentitySymbol(identity, baseBoard)).filter(candidate =>
             String(candidate.pair || "").endsWith(exchange === "binance" ? "/USDT" : exchange === "coinbase" ? "/USD" : "/KRW")
-            && window.BlockscopeComparisonIdentity?.matches(identity, candidate, { baseBoard: "upbit", referenceBoard: exchange,
+            && window.BlockscopeComparisonIdentity?.matches(identity, candidate, { baseBoard, referenceBoard: exchange,
               info: data.coinInfo?.[identity.symbol], referenceInfo: data.coinInfo?.[candidate.symbol] }) === true);
           return matches.length === 1 ? [{ exchange, row: matches[0] }] : [];
         });
@@ -12619,6 +12638,18 @@
 
       function refreshAuditPriceCells() {
         if (state.viewMode !== "audit" || isSiteLocked()) return;
+        if (auditExchange === "bithumb") {
+          for (const model of bithumbAuditState.visible) {
+            const row = enrichBithumbAuditRow(model);
+            const element = newsPanel.querySelector(`tr[data-bithumb-audit-symbol="${model.symbol}"]`);
+            if (!element) continue;
+            const price = element.querySelector("[data-audit-price]");
+            if (price) { price.innerHTML = `<span class="bithumb-audit-label">현재 가격</span>${renderAuditPrice(row)}`; price.title = row.priceDetail; }
+            const value = element.querySelector("[data-audit-value] strong");
+            if (value) value.textContent = row.holdingValueKrw === null ? "-" : formatKrwShort(row.holdingValueKrw);
+          }
+          return;
+        }
         const models = new Map(upbitAuditVisibleRows.map(row => [row.symbol, row]));
         newsPanel.querySelectorAll("tr[data-audit-symbol]").forEach(element => {
           const model = models.get(element.dataset.auditSymbol);
@@ -12760,13 +12791,105 @@
         return `<strong class="audit-change-value ${escapeAttr(change.state)}" title="${escapeAttr(title)}">${escapeHtml(label)}</strong><span>${escapeHtml(detail)}</span>`;
       }
 
+      function renderAuditExchangeTabs() {
+        return `<nav class="resource-tabs audit-exchange-tabs" aria-label="실사 보유량 거래소">${[["upbit", "업비트"], ["bithumb", "빗썸"]].map(([key, label]) =>
+          `<button type="button" class="resource-tab${auditExchange === key ? " active" : ""}" data-audit-exchange="${key}" aria-pressed="${auditExchange === key}">${label}</button>`).join("")}</nav>`;
+      }
+
+      function visibleAuditRows() {
+        return auditExchange === "bithumb" ? bithumbAuditState.visible : upbitAuditVisibleRows;
+      }
+
+      function enrichBithumbAuditRow(market) {
+        const valid = info => info?.coinType === market.coinType && info.englishName === market.englishName;
+        const seed = data.bithumbAudit?.source === "bithumb_internal_supply" && data.bithumbAudit.assets?.[market.symbol];
+        const live = bithumbAuditState.owner === comparisonCacheOwner() && bithumbAuditState.assets[market.symbol];
+        let info = valid(seed) ? seed : {};
+        if (valid(live)) {
+          const merged = { ...info };
+          if (Number(live.checkedAt || 0) >= Number(info.checkedAt || 0)) for (const key of ["quantity", "changeRate", "sourceAt", "checkedAt", "quantityError"]) merged[key] = live[key];
+          if (Number(live.networksCheckedAt || 0) >= Number(info.networksCheckedAt || 0)) for (const key of ["networks", "networksCheckedAt", "networksError"]) merged[key] = live[key];
+          info = merged;
+        }
+        const holdingQuantity = parseAuditQuantity(info.quantity);
+        const reference = auditReferencePrice({ ...market, exchange: "bithumb" });
+        const priceKrw = reference?.priceKrw ?? toPositiveNumber(market.priceKrw);
+        const circulatingSupply = toPositiveNumber(market.circulatingSupply);
+        return { ...market, exchange: "bithumb", internalInfo: info, holdingQuantity, priceKrw,
+          priceLabel: reference?.priceLabel || `${market.priceStale ? "이전 시세 · " : ""}빗썸 KRW`, priceTime: reference?.priceTime || formatDateTime(data.generatedAt), priceDetail: reference?.priceDetail || "빗썸 원화 시세",
+          supplyShare: holdingQuantity !== null && circulatingSupply !== null ? holdingQuantity / circulatingSupply * 100 : null,
+          holdingValueKrw: holdingQuantity !== null && priceKrw !== null ? holdingQuantity * priceKrw : null };
+      }
+
+      function renderBithumbAuditNetworks(row) {
+        const info = row.internalInfo;
+        const networks = Array.isArray(info.networks) ? info.networks.filter(item => /^N\d{4,8}$/.test(item?.key || "")
+          && typeof item.name === "string" && item.name.length <= 100 && typeof item.deposit === "boolean" && typeof item.withdraw === "boolean") : [];
+        if (!networks.length) return '<span class="muted">미확인</span>';
+        const stale = info.networksError || Date.now() / 1000 - Number(info.networksCheckedAt || 0) > 1800;
+        return networks.map(item => `<span class="bithumb-audit-network" title="${escapeAttr(`조회 ${formatDateTime(info.networksCheckedAt)}${stale ? " · 이전 확인" : ""}`)}">${escapeHtml(item.name)}<small>${item.deposit ? "입금 가능" : "입금 중지"} · ${item.withdraw ? "출금 가능" : "출금 중지"}${stale ? " · 이전 확인" : ""}</small></span>`).join("");
+      }
+
+      function requestBithumbAuditData() {
+        if (state.viewMode !== "audit" || auditExchange !== "bithumb" || document.hidden || !navigator.onLine || isSiteLocked() || !siteAuthConfirmed) return;
+        const owner = comparisonCacheOwner();
+        if (bithumbAuditState.owner !== owner) Object.assign(bithumbAuditState, { owner, assets: {}, at: 0, signature: "", pending: null });
+        const coins = [...new Set(bithumbAuditState.visible.map(row => row.coinType).filter(coin => /^C\d{4,8}$/.test(coin || "")))];
+        const signature = coins.join(",");
+        if (!coins.length || bithumbAuditState.pending || (signature === bithumbAuditState.signature && Date.now() - bithumbAuditState.at < 60000)) return;
+        bithumbAuditState.signature = signature; bithumbAuditState.at = Date.now();
+        const batches = [];
+        for (let index = 0; index < coins.length; index += 10) batches.push(coins.slice(index, index + 10));
+        const pending = Promise.all(batches.map(async batch => {
+          const payload = await fetchServerAuth(`/api/bithumb-audit?coins=${batch.join(",")}`, { method: "GET", timeoutMs: 20000 });
+          if (owner !== comparisonCacheOwner() || isSiteLocked() || bithumbAuditState.owner !== owner || payload?.source !== "bithumb_internal_supply") return;
+          for (const [symbol, value] of Object.entries(payload.assets || {})) if (/^[A-Z0-9]{1,40}$/.test(symbol) && batch.includes(value?.coinType)) bithumbAuditState.assets[symbol] = value;
+        }).map(promise => promise.catch(() => {}))).finally(() => {
+          if (bithumbAuditState.pending !== pending) return;
+          bithumbAuditState.pending = null;
+          if (owner === comparisonCacheOwner() && !isSiteLocked() && state.viewMode === "audit" && auditExchange === "bithumb") renderBithumbAuditPanel();
+        });
+        bithumbAuditState.pending = pending;
+      }
+
+      function renderBithumbAuditPanel() {
+        const query = bithumbAuditState.query.trim().toLocaleLowerCase("ko-KR").replace(/\s+/g, "");
+        const rows = (data.boards?.bithumb || []).filter(row => row.pair === `${row.symbol}/KRW` && /^C\d{4,8}$/.test(row.coinType || ""))
+          .map(enrichBithumbAuditRow).filter(row => !query || [row.symbol, row.name, row.englishName, row.koreanName]
+            .some(value => String(value || "").toLocaleLowerCase("ko-KR").replace(/\s+/g, "").includes(query)));
+        const field = ({ quantity: "holdingQuantity", share: "supplyShare", value: "holdingValueKrw" })[bithumbAuditState.sort.split("-")[0]];
+        const direction = bithumbAuditState.sort.endsWith("-asc") ? 1 : -1;
+        rows.sort((a, b) => Number.isFinite(a[field]) && Number.isFinite(b[field]) ? direction * (a[field] - b[field]) || a.symbol.localeCompare(b.symbol)
+          : Number.isFinite(a[field]) ? -1 : Number.isFinite(b[field]) ? 1 : a.symbol.localeCompare(b.symbol));
+        const pages = Math.max(1, Math.ceil(rows.length / UPBIT_AUDIT_PAGE_SIZE));
+        bithumbAuditState.page = Math.min(pages, bithumbAuditState.page);
+        const offset = (bithumbAuditState.page - 1) * UPBIT_AUDIT_PAGE_SIZE;
+        bithumbAuditState.visible = rows.slice(offset, offset + UPBIT_AUDIT_PAGE_SIZE);
+        const sortHeader = (key, label) => `<button class="audit-column-sort${bithumbAuditState.sort.startsWith(key + "-") ? " is-active" : ""}" type="button" data-bithumb-audit-sort="${key}">${label}${bithumbAuditState.sort.startsWith(key + "-") ? direction === 1 ? " ↑" : " ↓" : ""}</button>`;
+        renderResourceSearchPanel(`<div class="audit-shell">${renderResourceTabs()}${renderAuditExchangeTabs()}
+          <div class="audit-head"><h2 class="audit-title">빗썸 내부 유통량</h2><a class="audit-source-link" href="https://www.bithumb.com/react/trade/order/BTC-KRW" target="_blank" rel="noopener noreferrer">빗썸 정보 보기</a></div>
+          <div class="audit-toolbar"><form class="audit-search" id="bithumbAuditSearchForm"><input name="query" type="search" autocomplete="off" placeholder="코인명·심볼 검색" value="${escapeAttr(bithumbAuditState.query)}" maxlength="80"><button type="submit">검색</button></form><p class="audit-meta">총 ${formatNumber(rows.length, 0)}개 · ${bithumbAuditState.page} / ${pages} 페이지</p></div>
+          <details class="audit-method"><summary>수량·기준 시각</summary><p class="audit-note">빗썸이 공개하는 내부 유통량으로, 분기 실사 보고서의 온체인 보유 수량과 구분합니다. 내부 유통량은 표시된 원본 기준 시각의 수량이며 이 화면을 보는 동안 1분마다 조회합니다. 조회 실패 시 마지막 확인값과 기준 시각을 유지합니다. 유통량 대비 비중은 전체 유통량을 기준으로 합니다. 입출금 전 빗썸의 최신 지원 체인과 중지 여부를 확인해야 합니다.</p></details>
+          ${rows.length ? `<div class="audit-table-wrap"><table class="audit-table bithumb-audit-table"><thead><tr><th class="audit-no">번호</th><th class="audit-coin">코인</th><th class="audit-quantity">${sortHeader("quantity", "빗썸 내부 유통량")}</th><th class="audit-market">${sortHeader("share", "유통량 대비 비중")}</th><th class="audit-market">총발행량</th><th class="audit-market">현재 가격</th><th class="audit-market">${sortHeader("value", "내부 보유가치")}</th><th class="audit-networks">지원 체인</th></tr></thead><tbody>${bithumbAuditState.visible.map((row, index) => {
+            const info = row.internalInfo, stale = info.quantityError || !info.sourceAt || Date.now() / 1000 - info.sourceAt > 600;
+            return `<tr data-bithumb-audit-symbol="${escapeAttr(row.symbol)}"><td class="audit-no">${offset + index + 1}</td><td class="audit-coin"><button class="coin-name coin-info-trigger" type="button" data-coin-info-symbol="${escapeAttr(row.symbol)}" data-audit-coin-info>${renderCoinIdentity(row, row.name || row.symbol)}</button><span>${escapeHtml(row.symbol)} · 빗썸 KRW</span></td>
+              <td class="audit-quantity" title="${escapeAttr(`빗썸 내부 유통량 ${info.quantity ?? "미확인"} ${row.symbol}\n원본 기준 ${info.sourceAt ? formatDateTime(info.sourceAt) : "미확인"}\n조회 ${info.checkedAt ? formatDateTime(info.checkedAt) : "미확인"}`)}"><span class="bithumb-audit-label">내부 유통량</span><strong>${row.holdingQuantity === null ? "미확인" : formatNumber(row.holdingQuantity, 8)}${stale && row.holdingQuantity !== null ? '<small> · 이전 확인</small>' : ""}</strong><span>${info.changeRate != null ? `전일 대비 ${escapeHtml(info.changeRate)}%` : "전일 대비 미확인"}</span></td>
+              <td class="audit-market"><span class="bithumb-audit-label">유통량 대비 비중</span><strong>${formatAuditSupplyShare(row.supplyShare)}</strong><span>유통량 ${toPositiveNumber(row.circulatingSupply) === null ? "미확인" : escapeHtml(formatTokenAmount(row.circulatingSupply))}</span></td>
+              <td class="audit-market"><span class="bithumb-audit-label">총발행량</span><strong>${toPositiveNumber(row.totalSupply) === null ? "미확인" : escapeHtml(formatTokenAmount(row.totalSupply))}</strong></td><td class="audit-market" data-audit-price title="${escapeAttr(row.priceDetail)}"><span class="bithumb-audit-label">현재 가격</span>${renderAuditPrice(row)}</td><td class="audit-market" data-audit-value><span class="bithumb-audit-label">내부 보유가치</span><strong>${row.holdingValueKrw === null ? "-" : formatKrwShort(row.holdingValueKrw)}</strong></td><td class="audit-networks"><span class="bithumb-audit-label">지원 체인</span>${renderBithumbAuditNetworks(row)}</td></tr>`;
+          }).join("")}</tbody></table></div>${pages > 1 ? `<div class="audit-pages">${Array.from({ length: pages }, (_, index) => `<button type="button" class="${index + 1 === bithumbAuditState.page ? "active" : ""}" data-bithumb-audit-page="${index + 1}">${index + 1}</button>`).join("")}</div>` : ""}` : '<p class="audit-empty">조건에 맞는 자산이 없습니다.</p>'}</div>`);
+        syncLivePriceStream();
+        requestBithumbAuditData();
+      }
+
       function renderAuditPanel() {
+        if (auditExchange === "bithumb") { renderBithumbAuditPanel(); return; }
         const reports = getAvailableAuditReports();
         if (reports.length) upbitAuditData = reports.find(report => report.reportId === upbitAuditReportId) || reports[0];
         if (!upbitAuditData) {
           newsPanel.innerHTML = `
             <div class="audit-shell">
               ${renderResourceTabs()}
+              ${renderAuditExchangeTabs()}
               <div class="audit-head">
                 <div>
                   <h2 class="audit-title">업비트 디지털 자산 실사 보유량</h2>
@@ -12903,6 +13026,7 @@
         renderResourceSearchPanel(`
           <div class="audit-shell">
             ${renderResourceTabs()}
+            ${renderAuditExchangeTabs()}
             <div class="audit-head">
               <div>
                 <h2 class="audit-title">업비트 디지털 자산 실사 보유량</h2>
@@ -13269,6 +13393,11 @@
             if (!force && upbitAuditQuery === query) return true;
             upbitAuditQuery = query;
             upbitAuditPage = 1;
+            break;
+          case "bithumbAuditSearchForm":
+            if (!force && bithumbAuditState.query === query) return true;
+            bithumbAuditState.query = query;
+            bithumbAuditState.page = 1;
             break;
           case "l2FeesSearchForm": {
             const fees = chainFeesStates[state.viewMode];
@@ -14324,6 +14453,7 @@
         coinIntroRestorePromise = null;
         window.BlockscopeCoinDetailCache?.clear();
         publicSpotBoards.clear();
+        Object.assign(bithumbAuditState, { assets: {}, visible: [], owner: "", at: 0, signature: "", pending: null });
         coinbaseFuturesClient.generation++;
         Object.assign(coinbaseFuturesClient, { rows: null, promise: null, checkedAt: 0, error: "" });
         clearPriceDifferenceCache();
@@ -15598,7 +15728,7 @@
         const info = data.coinInfo?.[key] || {};
         if (fallbackRow?.coinInfoContext === "audit") {
           const matches = Boolean(fallbackRow.englishName && info.englishName
-            && window.BlockscopeComparisonIdentity.matches({ ...fallbackRow, symbol: key }, { ...info, symbol: key }, { baseBoard: "upbit" }));
+            && window.BlockscopeComparisonIdentity.matches({ ...fallbackRow, symbol: key }, { ...info, symbol: key }, { baseBoard: fallbackRow.exchange === "bithumb" ? "bithumb" : "upbit" }));
           return { symbol: key, koreanName: fallbackRow.koreanName || fallbackRow.name || key,
             englishName: fallbackRow.englishName || key, sources: matches ? info.sources || {} : {},
             listings: matches ? info.listings || {} : {} };
@@ -16847,6 +16977,7 @@
           kucoin_spot: "쿠코인 현물",
           kucoin_spot_identity: "쿠코인 현물 자산 확인",
           kucoin_spot_cap: "쿠코인 현물 시총",
+          bithumb_audit: "빗썸 내부 유통량",
           bybit_spot_identity: "바이비트 현물 자산 확인",
           bitget_spot_identity: "비트겟 현물 자산 확인",
           bybit_spot_cap: "바이비트 현물 시총",
@@ -18215,7 +18346,7 @@
         const audit = state.viewMode === "audit";
         if ((!audit && !isDomesticComparisonBoard()) || isLocalPreview() || !hasServerAuth() || !siteAuthConfirmed || isSiteLocked() || document.hidden || !navigator.onLine || (!prewarm && state.viewMode !== "market" && !audit)) return;
         const exchange = state.board === "triple" ? "bithumb" : state.board;
-        const auditReferences = audit ? upbitAuditVisibleRows.flatMap(auditMarketReferences) : [];
+        const auditReferences = audit ? visibleAuditRows().flatMap(auditMarketReferences) : [];
         const boards = new Set(audit ? auditReferences.map(item => item.exchange) : [exchange, state.priceDifferenceBoard]);
         if (boards.has("binance")) boards.add("coinbase");
         const models = new Map((data.boards?.[exchange] || []).map((row) => [liveSpotProductId(row, exchange), row]));
@@ -18589,7 +18720,7 @@
           if (!targets.has(board)) targets.set(board, { kind: "spot", exchange: board, entries: new Map() });
           targets.get(board).entries.set(liveSpotProductId(row, board), { row, exchange: board, kind: "spot", element: null });
         };
-        if (audit) upbitAuditVisibleRows.flatMap(auditMarketReferences).forEach(item => add(item.exchange, item.row));
+        if (audit) visibleAuditRows().flatMap(auditMarketReferences).forEach(item => add(item.exchange, item.row));
         else tableBody.querySelectorAll("tr[data-live-product]").forEach((element) => {
           const row = baseModels.get(element.dataset.liveProduct);
           const reference = row && priceDifferenceReference(row);
@@ -18676,6 +18807,7 @@
       }
 
       window.setInterval(() => {
+        requestBithumbAuditData();
         if ((isDomesticComparisonBoard() && state.viewMode === "market" || state.viewMode === "audit") && !document.hidden && !isSiteLocked()) {
           refreshPriceDifferenceCells();
           if (priceDifferenceFx) renderComparisonFxStatus();
@@ -19338,6 +19470,8 @@
           exchangeHistoryExchange,
           exchangeHistoryFilter,
           upbitAuditFilter,
+          auditExchange,
+          bithumbAuditSort: bithumbAuditState.sort,
           upbitAuditMarketFilter,
           upbitAuditReportId,
           upbitAuditComparisonId,
@@ -19449,6 +19583,8 @@
           : "all";
         exchangeHistoryData = exchangeHistoryCache.get(exchangeHistoryExchange) || null;
         upbitAuditReportId = typeof payload.upbitAuditReportId === "string" ? payload.upbitAuditReportId : "";
+        auditExchange = payload.auditExchange === "bithumb" ? "bithumb" : "upbit";
+        bithumbAuditState.sort = /^(quantity|share|value)-(asc|desc)$/.test(payload.bithumbAuditSort || "") ? payload.bithumbAuditSort : "value-desc";
         upbitAuditComparisonId = typeof payload.upbitAuditComparisonId === "string" ? payload.upbitAuditComparisonId : "";
         upbitAuditFilter = ["listed", "report", "low", "increase", "decrease", "unmatched"].includes(payload.upbitAuditFilter)
           ? String(payload.upbitAuditFilter)
@@ -19514,7 +19650,7 @@
         if (isExchangeHistoryMode) {
           requestExchangeHistory(exchangeHistoryExchange).catch((error) => console.error(error));
         }
-        if (isAuditMode) {
+        if (isAuditMode && auditExchange === "upbit") {
           requestUpbitAuditData();
         }
         if (chainFeesStates[state.viewMode]) requestChainFees();
@@ -19558,6 +19694,8 @@
           return;
         }
         if (viewMode === "audit") {
+          bithumbAuditState.query = "";
+          bithumbAuditState.page = 1;
           upbitAuditQuery = "";
           upbitAuditPage = 1;
         }
@@ -20140,10 +20278,10 @@
       });
       let coinIssueHoverTimer = null;
       function auditCoinInfoRow(symbol) {
-        const row = upbitAuditVisibleRows.find(item => item.symbol === symbol);
+        const row = visibleAuditRows().find(item => item.symbol === symbol);
         if (!row) return null;
-        const market = data.boards?.upbit?.find(item => normalizeAuditSymbol(item.symbol) === symbol);
-        return { ...market, ...row, exchange: "upbit", coinInfoContext: "audit" };
+        const market = data.boards?.[auditExchange]?.find(item => normalizeAuditSymbol(item.symbol) === symbol);
+        return { ...market, ...row, exchange: auditExchange, coinInfoContext: "audit" };
       }
       const warmCoinIssuesFromTable = event => {
         const button = event.target.closest("[data-coin-info-symbol]");
@@ -20623,6 +20761,23 @@
       newsPanel.addEventListener("click", async (event) => {
         const clickTarget = event.target instanceof Element ? event.target : event.target?.parentElement;
         if (!clickTarget) return;
+
+        const auditExchangeButton = clickTarget.closest("[data-audit-exchange]");
+        if (auditExchangeButton && ["upbit", "bithumb"].includes(auditExchangeButton.dataset.auditExchange)) {
+          auditExchange = auditExchangeButton.dataset.auditExchange;
+          renderAuditPanel(); writeAppHistoryState(true); return;
+        }
+        const bithumbSort = clickTarget.closest("[data-bithumb-audit-sort]");
+        if (bithumbSort && ["quantity", "share", "value"].includes(bithumbSort.dataset.bithumbAuditSort)) {
+          const key = bithumbSort.dataset.bithumbAuditSort;
+          bithumbAuditState.sort = bithumbAuditState.sort === `${key}-desc` ? `${key}-asc` : `${key}-desc`;
+          bithumbAuditState.page = 1; renderAuditPanel(); writeAppHistoryState(true); return;
+        }
+        const bithumbPage = clickTarget.closest("[data-bithumb-audit-page]");
+        if (bithumbPage) {
+          bithumbAuditState.page = Math.max(1, Math.floor(Number(bithumbPage.dataset.bithumbAuditPage) || 1));
+          renderAuditPanel(); writeAppHistoryState(true); return;
+        }
 
         const auditCoinButton = clickTarget.closest("[data-audit-coin-info]");
         if (auditCoinButton && state.viewMode === "audit") {

@@ -17,6 +17,16 @@ class FrozenNoticeDatetime(datetime):
 
 
 class RefreshHealthTests(unittest.TestCase):
+    def test_bithumb_internal_supply_failure_and_old_clocks_are_not_reported_as_recovery(self):
+        payload = self.snapshot()
+        payload["bithumbAudit"] = {"assets": {"BTC": {"quantity": "0", "sourceAt": 9900}}}
+        first = build_refresh_health(payload, now=10000)
+        self.assertEqual(first["components"]["bithumb_audit"]["state"], "healthy")
+        payload["bithumbAudit"]["assets"]["BTC"]["quantityError"] = True
+        failed = build_refresh_health(payload, {"refreshHealth": first}, now=10100)
+        self.assertNotEqual(failed["components"]["bithumb_audit"]["state"], "healthy")
+        self.assertEqual(failed["components"]["bithumb_audit"]["lastSuccessAt"], 10000)
+
     def snapshot(self):
         return {"generatedAt": 10000, "boards": {name: [{}] for name in ('upbit', 'bithumb', 'binance', 'coinbase')},
                 "futures": {name: [{}] for name in ('binance', 'coinbase')},

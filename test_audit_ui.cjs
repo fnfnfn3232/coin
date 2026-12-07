@@ -67,6 +67,21 @@ async function main() {
   const reports = process.env.AUDIT_REPORTS_TEST_FILE ? JSON.parse(fs.readFileSync(process.env.AUDIT_REPORTS_TEST_FILE, 'utf8'))
     : [make('202610', current), make('202607', old)];
   snapshot.upbitAuditReports = reports; snapshot.upbitAudit = reports[0];
+  const auditNow = Math.floor(Date.now() / 1000);
+  snapshot.boards.bithumb.find(row => row.symbol === 'BTC').coinType = 'C0101';
+  snapshot.boards.bithumb.find(row => row.symbol === 'ETH').coinType = 'C0102';
+  snapshot.boards.bithumb.push({ symbol: 'USDT', coinType: 'C0866', pair: 'USDT/KRW', englishName: 'Tether', name: '테더',
+    priceKrw: 1350, circulatingSupply: 100000000000, totalSupply: 100000000000 });
+  snapshot.bithumbAudit = { source: 'bithumb_internal_supply', assets: {
+    BTC: { coinType: 'C0101', symbol: 'BTC', englishName: 'Bitcoin', quantity: '49491', changeRate: '-0.02',
+      sourceAt: auditNow - 140, checkedAt: auditNow, networksCheckedAt: auditNow,
+      networks: [{ key: 'N0101', name: 'Bitcoin', deposit: true, withdraw: true }] },
+    ETH: { coinType: 'C0102', symbol: 'ETH', englishName: 'Ethereum', quantity: '0', changeRate: '0',
+      sourceAt: auditNow - 140, checkedAt: auditNow, networksCheckedAt: auditNow,
+      networks: [{ key: 'N0102', name: 'Ethereum', deposit: true, withdraw: false }] },
+    USDT: { coinType: 'C0866', symbol: 'USDT', englishName: 'Tether', networksCheckedAt: auditNow,
+      networks: ['Tron', 'Ethereum', 'Kaia', 'Aptos'].map((name, index) => ({ key: 'N010' + (index + 1), name, deposit: true, withdraw: index !== 0 })) },
+  } };
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
     .replace('window.SERVER_AUTH_API_BASE =', `window.BOARD_DATA=${JSON.stringify(snapshot)};\nwindow.SERVER_AUTH_API_BASE =`);
   const server = http.createServer((req, res) => {
@@ -94,12 +109,23 @@ async function main() {
     });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     const coinRequests = [];
+    const bithumbRequests = [];
+    let bithumbFailure = false;
     const coinPosts = [
       { id: 'audit-btc-news', title: '비트코인 뉴스 테스트', body: '뉴스 본문 테스트', source: 'coinness', createdAt: Date.now() },
       { id: 'audit-btc-issue', title: '비트코인 이슈 테스트', body: '이슈 본문 테스트', createdAt: Date.now() },
     ];
-    await page.route('https://**/*', route => {
+    await page.route('https://**/*', async route => {
       const url = new URL(route.request().url());
+      if (url.pathname === '/api/bithumb-audit') {
+        const coins = url.searchParams.get('coins').split(','); bithumbRequests.push(coins);
+        assert.ok(coins.length <= 10);
+        await new Promise(resolve => setTimeout(resolve, 150));
+        if (bithumbFailure) return route.fulfill({ status: 503, json: { error: 'unavailable' }, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' } });
+        return route.fulfill({ json: { source: 'bithumb_internal_supply', assets: Object.fromEntries(Object.entries(snapshot.bithumbAudit.assets)
+          .filter(([, value]) => coins.includes(value.coinType)).map(([symbol, value]) => [symbol, symbol === 'BTC' ? { ...value, quantity: '50000', sourceAt: auditNow - 30 } : value])) },
+          headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' } });
+      }
       if (url.pathname.startsWith('/api/coin-issues')) {
         const asset = url.searchParams.get('asset'), section = url.searchParams.get('section') || 'all';
         coinRequests.push({ asset, section });
@@ -438,7 +464,50 @@ async function main() {
     await page.locator('#resourcesMenuBtn').click();
     await page.locator('[data-resource-view="ranking"]').first().click();
     assert.equal(await page.evaluate(() => [...window.__auditSockets].filter(socket => socket.readyState === 1).length), 0, 'audit subscriptions stop on navigation');
-    console.log('PASS: audit columns and long text fit at 320-2182px and 150% zoom, with/without comparison; market filters, quantities, sorting, history/reload and responsive layout remain intact');
+    await page.locator('#resourcesMenuBtn').click();
+    await page.locator('[data-resource-view="audit"]').first().click();
+    await page.locator('[data-audit-exchange="bithumb"]').click();
+    const bithumbRow = symbol => page.locator(`[data-bithumb-audit-symbol="${symbol}"]`);
+    assert.match(await bithumbRow('BTC').locator('.audit-quantity strong').innerText(), /49,491/);
+    await page.waitForFunction(() => document.querySelector('[data-bithumb-audit-symbol="BTC"] .audit-quantity strong')?.textContent.includes('50,000'));
+    assert.match(await bithumbRow('ETH').locator('.audit-quantity strong').innerText(), /^0$/);
+    assert.match(await bithumbRow('USDT').locator('.audit-quantity strong').innerText(), /미확인/);
+    assert.match(await bithumbRow('ETH').locator('.audit-networks').innerText(), /Ethereum.*출금 중지/s);
+    assert.match(await bithumbRow('USDT').locator('.audit-networks').innerText(), /Tron.*Ethereum.*Kaia.*Aptos/s);
+    assert.match(await bithumbRow('BTC').locator('.audit-quantity').getAttribute('title'), /원본 기준/);
+    const firstRequests = bithumbRequests.length;
+    await page.evaluate(() => { renderAuditPanel(); renderAuditPanel(); });
+    assert.equal(bithumbRequests.length, firstRequests, 'rendering does not fan out duplicate live requests');
+    await bithumbRow('BTC').locator('[data-audit-coin-info]').click();
+    assert.equal(await page.locator('#coinInfoModal').isVisible(), true);
+    await page.locator('#coinNewsTab').click();
+    await page.waitForFunction(() => document.querySelector('#coinIssuesPanel').textContent.includes('비트코인 뉴스 테스트'));
+    await page.locator('#coinIssuesTab').click();
+    await page.waitForFunction(() => document.querySelector('#coinIssuesPanel').textContent.includes('비트코인 이슈 테스트'));
+    await page.locator('#coinInfoCloseBtn').click();
+    await page.locator('#bithumbAuditSearchForm input').fill('테더');
+    assert.equal(await page.locator('[data-bithumb-audit-symbol]').count(), 1);
+    await page.locator('#bithumbAuditSearchForm input').fill('');
+    await page.locator('[data-bithumb-audit-sort="quantity"]').click();
+    await page.locator('[data-bithumb-audit-sort="quantity"]').click();
+    assert.equal(await page.locator('[data-bithumb-audit-symbol]').first().getAttribute('data-bithumb-audit-symbol'), 'ETH');
+    await page.locator('[data-bithumb-audit-sort="value"]').click();
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      assert.ok(await bithumbRow('BTC').evaluate(node => [...node.querySelectorAll('td, strong, small')].every(item => item.scrollWidth <= item.clientWidth + 2)));
+      if (process.env.AUDIT_SCREENSHOT_PREFIX) await page.screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-bithumb-${width}.png`, fullPage: true });
+    }
+    bithumbFailure = true;
+    await page.evaluate(() => { bithumbAuditState.at = 0; requestBithumbAuditData(); });
+    await page.waitForFunction(() => !bithumbAuditState.pending);
+    assert.match(await bithumbRow('BTC').locator('.audit-quantity strong').innerText(), /50,000/);
+    await page.reload(); await page.waitForSelector('[data-bithumb-audit-symbol="BTC"]');
+    assert.equal(await page.locator('[data-audit-exchange="bithumb"]').getAttribute('aria-pressed'), 'true');
+    await page.locator('[data-audit-exchange="upbit"]').click();
+    assert.equal(await page.locator('#auditReportSelect').count(), 1);
+    assert.deepEqual(errors, []);
+    console.log('PASS: Bithumb internal circulation, source clocks, networks, zero/missing, live reads, sorting, coin intro/news/issues and responsive layout; existing Upbit audit checks retained');
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

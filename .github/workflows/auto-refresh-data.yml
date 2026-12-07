@@ -15,6 +15,8 @@ on:
       - "test_futures_listings_audit.cjs"
       - "test_futures_listings.py"
       - "upbit_audit.py"
+      - "bithumb_audit.py"
+      - "test_bithumb_audit.py"
       - "upbit_asset_names.py"
       - "upbit_wallet_networks.py"
       - "test_upbit_wallet_networks.py"
@@ -109,6 +111,7 @@ jobs:
 
       - name: Verify six-exchange futures listings
         run: |
+          python -m unittest test_bithumb_audit.py
           node .github/scripts/futures-listing-aliases.cjs
           node test_futures_listings_audit.cjs
           python -m unittest test_futures_listings.py

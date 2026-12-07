@@ -4,6 +4,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
+  .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
 const {
   default: worker,
@@ -28,6 +29,8 @@ const {
   verifyMemberPassword,
   coinNewsCatalog,
   matchTelegramCoins,
+  parseBithumbInternalSupply,
+  parseBithumbNetworks,
 } = await import(
   `data:text/javascript;base64,${Buffer.from(`${source}\nexport { createMemberPasswordCredentials, createSessionToken, getEmailOtpHash, getEmailOtpCurrentKey, deriveMemberPasswordHash, MEMBER_PASSWORD_ITERATIONS, normalizeMemberRecord, normalizeL2Fees, normalizeL1Fees, normalizeAdditionalSpotQuotes, normalizeComparisonCatalog, normalizeGateComparisonCatalog, normalizeUniqueCoinCatalog, normalizeComparisonFx, normalizeNaverComparisonFx, normalizeYahooComparisonFx, comparisonFxUsable, verifyMemberPassword, coinNewsCatalog, matchTelegramCoins };\n//# sourceURL=cloudflare-worker-under-test.mjs`).toString("base64")}`
 );
@@ -1505,6 +1508,75 @@ test("KuCoin CORS bridge requires login, coalesces fixed public sources and back
     Date.now = () => now + 92000;
     fail = false;
     assert.equal((await f.request('/api/kucoin-spot?part=market')).status, 200);
+  } finally { globalThis.fetch = originalFetch; Date.now = originalNow; }
+});
+
+test("Bithumb internal circulation validates the original identity, source clock, zero and network status", () => {
+  const now = Date.parse('2026-12-08T01:42:49+09:00');
+  const data = { coinType: 'C0101', mktType: 'C0100', accumulationDepositAmt: '49491', depositChangeRate: '-0.02', timestamp: '2026-12-08 01:40:29' };
+  const value = parseBithumbInternalSupply({ status: 200, data }, 'C0101', now);
+  assert.equal(value.quantity, '49491');
+  assert.equal(value.sourceAt, now / 1000 - 140);
+  assert.equal(value.changeRate, '-0.02');
+  assert.equal(parseBithumbInternalSupply({ status: 200, data: { ...data, accumulationDepositAmt: '0' } }, 'C0101', now).quantity, '0');
+  for (const change of [{ coinType: 'C0102' }, { mktType: 'C0101' }, { accumulationDepositAmt: null },
+    { accumulationDepositAmt: false }, { accumulationDepositAmt: '-1' }, { timestamp: '2026-12-09 00:00:00' }, { timestamp: '2026-02-31 00:00:00' }]) {
+    assert.throws(() => parseBithumbInternalSupply({ status: 200, data: { ...data, ...change } }, 'C0101', now));
+  }
+  const networks = { status: 200, data: { coinType: 'C0101', coinSymbol: 'BTC', networkInfoList: [
+    { networkKey: 'N0101', networkName: 'Bitcoin', isDepositAvailable: true, isWithdrawAvailable: false }] } };
+  assert.deepEqual(parseBithumbNetworks(networks, 'C0101', 'BTC'), [{ key: 'N0101', name: 'Bitcoin', deposit: true, withdraw: false }]);
+  assert.throws(() => parseBithumbNetworks(networks, 'C0101', 'ETH'));
+});
+
+test("Bithumb audit live reads are authenticated, bounded, coalesced and keep verified amounts after failure", async () => {
+  const f = await fixture();
+  const now = Date.now();
+  const boards = { bithumb: [{ coinType: 'C0101', symbol: 'BTC', pair: 'BTC/KRW', englishName: 'Bitcoin' }] };
+  const seed = { source: 'bithumb_internal_supply', assets: { BTC: { coinType: 'C0101', symbol: 'BTC', englishName: 'Bitcoin', quantity: '49000', sourceAt: Math.floor(now / 1000) - 700, checkedAt: Math.floor(now / 1000) - 700 } } };
+  assert.equal((await f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify({ generatedAt: Math.floor(now / 1000), boards, bithumbAudit: seed }) }))).status, 200);
+  assert.equal((await (await f.request('/api/market-data?scope=audit')).json()).bithumbAudit.assets.BTC.quantity, '49000');
+  assert.equal((await (await f.request('/api/market-data?scope=market')).json()).bithumbAudit, undefined);
+  assert.equal((await f.request('/api/bithumb-audit?coins=C0101', 'GET', undefined, null)).status, 401);
+  assert.equal((await f.request('/api/bithumb-audit?coins=https://evil.example')).status, 400);
+  assert.equal((await f.request('/api/bithumb-audit?coins=' + Array.from({ length: 11 }, (_, index) => 'C' + String(index + 1000)).join(','))).status, 400);
+  assert.equal((await f.request('/api/bithumb-audit?coins=C9999')).status, 400);
+  const originalFetch = globalThis.fetch, originalNow = Date.now;
+  let calls = 0, failed = false, amount = '49491';
+  globalThis.fetch = async (url, options) => {
+    calls++;
+    assert.equal(new Headers(options?.headers).get('Authorization'), null);
+    assert.equal(new Headers(options?.headers).get('Cookie'), null);
+    if (failed) throw new Error('source_unavailable');
+    if (String(url) === 'https://gw.bithumb.com/exchange/v1/trade/accumulation/deposit/C0101-C0100') return Response.json({ status: 200, data: {
+      coinType: 'C0101', mktType: 'C0100', accumulationDepositAmt: amount, depositChangeRate: '-0.02',
+      timestamp: new Date(Date.now() + 32400000).toISOString().slice(0, 19).replace('T', ' ') } });
+    assert.equal(String(url), 'https://gw.bithumb.com/exchange/v1/coin-inout/info/C0101');
+    return Response.json({ status: 200, data: { coinType: 'C0101', coinSymbol: 'BTC', networkInfoList: [
+      { networkKey: 'N0101', networkName: 'Bitcoin', isDepositAvailable: true, isWithdrawAvailable: false }] } });
+  };
+  try {
+    const responses = await Promise.all([f.request('/api/bithumb-audit?coins=C0101'), f.request('/api/bithumb-audit?coins=C0101')]);
+    const first = (await responses[0].json()).assets.BTC;
+    assert.equal(first.quantity, '49491');
+    assert.equal(first.networks[0].withdraw, false);
+    assert.equal(calls, 2, 'concurrent readers share one quantity request and one network request');
+    await f.request('/api/bithumb-audit?coins=C0101');
+    assert.equal(calls, 2);
+    Date.now = () => now + 61000;
+    failed = true;
+    const last = (await (await f.request('/api/bithumb-audit?coins=C0101')).json()).assets.BTC;
+    assert.equal(last.quantity, first.quantity);
+    assert.equal(last.sourceAt, first.sourceAt);
+    assert.equal(last.checkedAt, first.checkedAt);
+    assert.equal(last.quantityError, true);
+    await f.request('/api/bithumb-audit?coins=C0101');
+    assert.equal(calls, 3, 'a failed quantity read backs off; valid network metadata is not refetched');
+    Date.now = () => now + 92000; failed = false; amount = '0';
+    const recovered = (await (await f.request('/api/bithumb-audit?coins=C0101')).json()).assets.BTC;
+    assert.equal(recovered.quantity, '0');
+    assert.equal(recovered.quantityError, undefined);
+    assert.ok(recovered.sourceAt > first.sourceAt);
   } finally { globalThis.fetch = originalFetch; Date.now = originalNow; }
 });
 
