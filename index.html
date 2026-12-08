@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-+5wWnsSNEAQ+vl5zsrbjtJS2Je5qKKeYlY9ZHwQuzu8='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-EZYPKGdWli5a5zPcvRwSQPSO8NmMYBqazmAGlZ/CZ2Y='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -1822,6 +1822,11 @@
       .audit-ledger-change { margin-top: 8px; }
       .audit-ledger-change .audit-change-value { font-size: 12px; font-weight: 600; }
       .audit-exchange-tabs { margin: 0 0 16px; }
+      .audit-risk-filter { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; color: var(--text); font-size: 13px; cursor: pointer; }
+      .audit-risk-filter input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+      .audit-coin .asset-risk-badges { display: flex; flex-wrap: wrap; margin-top: 5px; }
+      .audit-coin .asset-risk-badge { display: inline-flex; margin-top: 0; color: #714700; font-size: 11px; white-space: normal; }
+      .audit-coin .asset-risk-badge.delisting { color: #a6281e; }
       .bithumb-audit-table { table-layout: fixed; }
       .bithumb-audit-table th, .bithumb-audit-table td { overflow-wrap: anywhere; white-space: normal; }
       .bithumb-audit-table .audit-no { width: 4%; }
@@ -1922,6 +1927,7 @@
 
       .audit-toolbar {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 14px;
@@ -9579,11 +9585,12 @@
       let upbitAuditData = null;
       let upbitAuditReportId = "";
       let auditExchange = "upbit";
-      const bithumbAuditState = { query: "", sort: "value-desc", page: 1, assets: {}, visible: [], owner: "", at: 0, signature: "", pending: null };
+      const bithumbAuditState = { query: "", sort: "value-desc", page: 1, riskOnly: false, assets: {}, visible: [], owner: "", at: 0, signature: "", pending: null };
       let upbitAuditComparisonId = "";
       let upbitAuditPromise = null;
       let upbitAuditError = "";
       let upbitAuditFilter = "listed";
+      let upbitAuditRiskOnly = false;
       let upbitAuditMarketFilter = "all";
       let upbitAuditSort = "report";
       let upbitAuditQuery = "";
@@ -12683,6 +12690,7 @@
           : null;
         return {
           ...row,
+          riskFlags: row.listed ? getAssetRiskFlags(marketRow, "upbit") : [],
           totalSupply,
           priceKrw,
           holdingQuantity,
@@ -12796,6 +12804,25 @@
           `<button type="button" class="resource-tab${auditExchange === key ? " active" : ""}" data-audit-exchange="${key}" aria-pressed="${auditExchange === key}">${label}</button>`).join("")}</nav>`;
       }
 
+      function auditRiskFlags(row, exchange) {
+        if (exchange === "upbit" && !row.listed) return [];
+        return getAssetRiskFlags(row, exchange).filter(flag => ["warning", "delisting"].includes(flag?.type));
+      }
+
+      function renderAuditRiskBadges(row, exchange) {
+        const flags = auditRiskFlags(row, exchange);
+        return flags.length ? `<span class="asset-risk-badges">${flags.map(flag => {
+          const label = String(flag.label || (flag.type === "delisting" ? "상폐예정" : "유의"));
+          const attrs = `class="asset-risk-badge ${flag.type}" data-audit-risk="${exchange}" title="${escapeAttr(`${boardShortLabel(exchange)} · ${flag.detail || label}`)}"`;
+          return isSafeHttpUrl(flag.url) ? `<a ${attrs} href="${escapeAttr(flag.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`
+            : `<span ${attrs}>${escapeHtml(label)}</span>`;
+        }).join("")}</span>` : "";
+      }
+
+      function renderAuditRiskFilter(exchange, checked, count) {
+        return `<label class="audit-risk-filter" title="해당 거래소의 거래유의·상장폐지 예정 종목만 표시"><input type="checkbox" data-audit-risk-only="${exchange}"${checked ? " checked" : ""}>유의종목만 (${formatNumber(count, 0)})</label>`;
+      }
+
       function visibleAuditRows() {
         return auditExchange === "bithumb" ? bithumbAuditState.visible : upbitAuditVisibleRows;
       }
@@ -12854,8 +12881,11 @@
 
       function renderBithumbAuditPanel() {
         const query = bithumbAuditState.query.trim().toLocaleLowerCase("ko-KR").replace(/\s+/g, "");
-        const rows = (data.boards?.bithumb || []).filter(row => row.pair === `${row.symbol}/KRW` && /^C\d{4,8}$/.test(row.coinType || ""))
-          .map(enrichBithumbAuditRow).filter(row => !query || [row.symbol, row.name, row.englishName, row.koreanName]
+        const allRows = (data.boards?.bithumb || []).filter(row => row.pair === `${row.symbol}/KRW` && /^C\d{4,8}$/.test(row.coinType || ""))
+          .map(enrichBithumbAuditRow);
+        const riskCount = allRows.filter(row => auditRiskFlags(row, "bithumb").length).length;
+        const rows = allRows.filter(row => !bithumbAuditState.riskOnly || auditRiskFlags(row, "bithumb").length)
+          .filter(row => !query || [row.symbol, row.name, row.englishName, row.koreanName]
             .some(value => String(value || "").toLocaleLowerCase("ko-KR").replace(/\s+/g, "").includes(query)));
         const field = ({ quantity: "holdingQuantity", share: "supplyShare", value: "holdingValueKrw" })[bithumbAuditState.sort.split("-")[0]];
         const direction = bithumbAuditState.sort.endsWith("-asc") ? 1 : -1;
@@ -12868,11 +12898,11 @@
         const sortHeader = (key, label) => `<button class="audit-column-sort${bithumbAuditState.sort.startsWith(key + "-") ? " is-active" : ""}" type="button" data-bithumb-audit-sort="${key}">${label}${bithumbAuditState.sort.startsWith(key + "-") ? direction === 1 ? " ↑" : " ↓" : ""}</button>`;
         renderResourceSearchPanel(`<div class="audit-shell">${renderResourceTabs()}${renderAuditExchangeTabs()}
           <div class="audit-head"><h2 class="audit-title">빗썸 내부 유통량</h2><a class="audit-source-link" href="https://www.bithumb.com/react/trade/order/BTC-KRW" target="_blank" rel="noopener noreferrer">빗썸 정보 보기</a></div>
-          <div class="audit-toolbar"><form class="audit-search" id="bithumbAuditSearchForm"><input name="query" type="search" autocomplete="off" placeholder="코인명·심볼 검색" value="${escapeAttr(bithumbAuditState.query)}" maxlength="80"><button type="submit">검색</button></form><p class="audit-meta">총 ${formatNumber(rows.length, 0)}개 · ${bithumbAuditState.page} / ${pages} 페이지</p></div>
+          <div class="audit-toolbar"><form class="audit-search" id="bithumbAuditSearchForm"><input name="query" type="search" autocomplete="off" placeholder="코인명·심볼 검색" value="${escapeAttr(bithumbAuditState.query)}" maxlength="80"><button type="submit">검색</button></form>${renderAuditRiskFilter("bithumb", bithumbAuditState.riskOnly, riskCount)}<p class="audit-meta">총 ${formatNumber(rows.length, 0)}개 · ${bithumbAuditState.page} / ${pages} 페이지</p></div>
           <details class="audit-method"><summary>수량·기준 시각</summary><p class="audit-note">빗썸이 공개하는 내부 유통량으로, 분기 실사 보고서의 온체인 보유 수량과 구분합니다. 내부 유통량은 표시된 원본 기준 시각의 수량이며 이 화면을 보는 동안 1분마다 조회합니다. 조회 실패 시 마지막 확인값과 기준 시각을 유지합니다. 유통량 대비 비중은 전체 유통량을 기준으로 합니다. 입출금 전 빗썸의 최신 지원 체인과 중지 여부를 확인해야 합니다.</p></details>
           ${rows.length ? `<div class="audit-table-wrap"><table class="audit-table bithumb-audit-table"><thead><tr><th class="audit-no">번호</th><th class="audit-coin">코인</th><th class="audit-quantity">${sortHeader("quantity", "빗썸 내부 유통량")}</th><th class="audit-market">${sortHeader("share", "유통량 대비 비중")}</th><th class="audit-market">총발행량</th><th class="audit-market">현재 가격</th><th class="audit-market">${sortHeader("value", "내부 보유가치")}</th><th class="audit-networks">지원 체인</th></tr></thead><tbody>${bithumbAuditState.visible.map((row, index) => {
             const info = row.internalInfo, stale = info.quantityError || !info.sourceAt || Date.now() / 1000 - info.sourceAt > 600;
-            return `<tr data-bithumb-audit-symbol="${escapeAttr(row.symbol)}"><td class="audit-no">${offset + index + 1}</td><td class="audit-coin"><button class="coin-name coin-info-trigger" type="button" data-coin-info-symbol="${escapeAttr(row.symbol)}" data-audit-coin-info>${renderCoinIdentity(row, row.name || row.symbol)}</button><span>${escapeHtml(row.symbol)} · 빗썸 KRW</span></td>
+            return `<tr data-bithumb-audit-symbol="${escapeAttr(row.symbol)}"><td class="audit-no">${offset + index + 1}</td><td class="audit-coin"><button class="coin-name coin-info-trigger" type="button" data-coin-info-symbol="${escapeAttr(row.symbol)}" data-audit-coin-info>${renderCoinIdentity(row, row.name || row.symbol)}</button>${renderAuditRiskBadges(row, "bithumb")}<span>${escapeHtml(row.symbol)} · 빗썸 KRW</span></td>
               <td class="audit-quantity" title="${escapeAttr(`빗썸 내부 유통량 ${info.quantity ?? "미확인"} ${row.symbol}\n원본 기준 ${info.sourceAt ? formatDateTime(info.sourceAt) : "미확인"}\n조회 ${info.checkedAt ? formatDateTime(info.checkedAt) : "미확인"}`)}"><span class="bithumb-audit-label">내부 유통량</span><strong>${row.holdingQuantity === null ? "미확인" : formatNumber(row.holdingQuantity, 8)}${stale && row.holdingQuantity !== null ? '<small> · 이전 확인</small>' : ""}</strong><span>${info.changeRate != null ? `전일 대비 ${escapeHtml(info.changeRate)}%` : "전일 대비 미확인"}</span></td>
               <td class="audit-market"><span class="bithumb-audit-label">유통량 대비 비중</span><strong>${formatAuditSupplyShare(row.supplyShare)}</strong><span>유통량 ${toPositiveNumber(row.circulatingSupply) === null ? "미확인" : escapeHtml(formatTokenAmount(row.circulatingSupply))}</span></td>
               <td class="audit-market"><span class="bithumb-audit-label">총발행량</span><strong>${toPositiveNumber(row.totalSupply) === null ? "미확인" : escapeHtml(formatTokenAmount(row.totalSupply))}</strong></td><td class="audit-market" data-audit-price title="${escapeAttr(row.priceDetail)}"><span class="bithumb-audit-label">현재 가격</span>${renderAuditPrice(row)}</td><td class="audit-market" data-audit-value><span class="bithumb-audit-label">내부 보유가치</span><strong>${row.holdingValueKrw === null ? "-" : formatKrwShort(row.holdingValueKrw)}</strong></td><td class="audit-networks"><span class="bithumb-audit-label">지원 체인</span>${renderBithumbAuditNetworks(row)}</td></tr>`;
@@ -12981,7 +13011,9 @@
         const matchesMarket = (row, market) => market === "all" || (market === "unknown" ? !row.marketQuotes.length
           : market === "other" ? row.marketQuotes.some(quote => !["KRW", "BTC", "USDT"].includes(quote))
             : row.marketQuotes.includes(market));
-        const marketRows = baseRows.filter(row => matchesMarket(row, upbitAuditMarketFilter));
+        const matchedMarketRows = baseRows.filter(row => matchesMarket(row, upbitAuditMarketFilter));
+        const riskCount = matchedMarketRows.filter(row => auditRiskFlags(row, "upbit").length).length;
+        const marketRows = matchedMarketRows.filter(row => !upbitAuditRiskOnly || auditRiskFlags(row, "upbit").length);
         const auditSearchKey = value => String(value || "").normalize("NFKC").toLocaleLowerCase("ko-KR").replace(/\s+/g, "");
         const normalizedQuery = auditSearchKey(upbitAuditQuery);
         const searchedRows = normalizedQuery
@@ -13063,6 +13095,7 @@
                 <button type="submit">검색</button>
                 ${upbitAuditQuery ? '<button type="button" data-audit-clear>초기화</button>' : ""}
               </form>
+              ${renderAuditRiskFilter("upbit", upbitAuditRiskOnly, riskCount)}
               <p class="audit-meta">총 ${formatNumber(filteredRows.length, 0)}개 · ${upbitAuditPage} / ${totalPages} 페이지</p>
             </div>
             <details class="audit-method"><summary>수량·증감 산정 기준</summary><p class="audit-note">
@@ -13108,6 +13141,7 @@
                           <td class="audit-no">${row.no ? formatNumber(row.no, 0) : "-"}</td>
                           <td class="audit-coin">
                             <button class="coin-name coin-info-trigger" type="button" data-coin-info-symbol="${escapeAttr(row.symbol)}" data-audit-coin-info aria-label="${escapeAttr(`${row.name || row.symbol} 코인 정보 보기`)}">${renderCoinIdentity(row, row.name || row.symbol || "-")}</button>
+                            ${renderAuditRiskBadges(row, "upbit")}
                             <span>${escapeHtml(row.symbol || "-")}${row.listed ? " · 현재 상장" : ""}${row.marketQuotes.length ? ` · ${escapeHtml(row.marketQuotes.join("/"))}` : ""}</span>
                             ${renderUpbitWalletNetworks(row.symbol)}
                           </td>
@@ -19471,6 +19505,8 @@
           exchangeHistoryFilter,
           upbitAuditFilter,
           auditExchange,
+          upbitAuditRiskOnly,
+          bithumbAuditRiskOnly: bithumbAuditState.riskOnly,
           bithumbAuditSort: bithumbAuditState.sort,
           upbitAuditMarketFilter,
           upbitAuditReportId,
@@ -19584,6 +19620,8 @@
         exchangeHistoryData = exchangeHistoryCache.get(exchangeHistoryExchange) || null;
         upbitAuditReportId = typeof payload.upbitAuditReportId === "string" ? payload.upbitAuditReportId : "";
         auditExchange = payload.auditExchange === "bithumb" ? "bithumb" : "upbit";
+        upbitAuditRiskOnly = payload.upbitAuditRiskOnly === true;
+        bithumbAuditState.riskOnly = payload.bithumbAuditRiskOnly === true;
         bithumbAuditState.sort = /^(quantity|share|value)-(asc|desc)$/.test(payload.bithumbAuditSort || "") ? payload.bithumbAuditSort : "value-desc";
         upbitAuditComparisonId = typeof payload.upbitAuditComparisonId === "string" ? payload.upbitAuditComparisonId : "";
         upbitAuditFilter = ["listed", "report", "low", "increase", "decrease", "unmatched"].includes(payload.upbitAuditFilter)
@@ -21494,6 +21532,14 @@
       });
 
       newsPanel.addEventListener("change", event => {
+        const riskExchange = event.target.dataset?.auditRiskOnly;
+        if (["upbit", "bithumb"].includes(riskExchange)) {
+          if (riskExchange === "upbit") { upbitAuditRiskOnly = event.target.checked; upbitAuditPage = 1; }
+          else { bithumbAuditState.riskOnly = event.target.checked; bithumbAuditState.page = 1; }
+          renderAuditPanel();
+          writeAppHistoryState(true);
+          return;
+        }
         if (event.target.id === "auditMarketSelect") {
           const market = event.target.value;
           if (!["all", "KRW", "BTC", "USDT", "other", "unknown"].includes(market)) return;

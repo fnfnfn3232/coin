@@ -39,6 +39,20 @@ class AssetNameTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 normalize_asset_names(source)
 
+    def test_warning_flags_cover_non_krw_markets_and_clear_after_release(self):
+        rows = [
+            {"market": "BTC-SHELL", "korean_name": "마이쉘", "english_name": "MyShell", "market_event": {"warning": True}},
+            {"market": "USDT-SHELL", "korean_name": "마이쉘", "english_name": "MyShell", "market_event": {"warning": False}}]
+        before = normalize_asset_names(rows)
+        self.assertEqual([flag['type'] for flag in before['SHELL']['riskFlags']], ['warning'])
+        rows[0]['market_event']['warning'] = False
+        self.assertEqual(merge_asset_names(before, normalize_asset_names(rows))['SHELL']['riskFlags'], [])
+        rows[0]['market_warning'] = 'CAUTION'
+        self.assertEqual(len(normalize_asset_names(rows)['SHELL']['riskFlags']), 1)
+        rows[0].pop('market_warning')
+        rows[0]['market_event'] = {'warning': False, 'caution': {'PRICE_FLUCTUATIONS': True}}
+        self.assertEqual(normalize_asset_names(rows)['SHELL']['riskFlags'], [], 'temporary caution events are not investment warnings')
+
 
 if __name__ == '__main__':
     unittest.main()

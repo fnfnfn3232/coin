@@ -67,6 +67,13 @@ async function main() {
   const reports = process.env.AUDIT_REPORTS_TEST_FILE ? JSON.parse(fs.readFileSync(process.env.AUDIT_REPORTS_TEST_FILE, 'utf8'))
     : [make('202610', current), make('202607', old)];
   snapshot.upbitAuditReports = reports; snapshot.upbitAudit = reports[0];
+  const warningFlag = { type: 'warning', label: '유의', detail: '거래소 유의종목', url: 'https://upbit.com/service_center/notice' };
+  for (const board of ['upbit', 'bithumb']) for (const row of snapshot.boards[board]) row.riskFlags = [];
+  snapshot.boards.upbit.find(row => row.symbol === 'BTC').riskFlags = [warningFlag];
+  snapshot.upbitAssetNames.SHELL.riskFlags = [warningFlag];
+  snapshot.upbitAssetNames.FORMER.riskFlags = [warningFlag];
+  snapshot.boards.bithumb.find(row => row.symbol === 'ETH').riskFlags = [
+    { type: 'delisting', label: '상폐예정', detail: '빗썸 거래지원 종료 예정', url: 'https://feed.bithumb.com/notice/1' }];
   const auditNow = Math.floor(Date.now() / 1000);
   snapshot.boards.bithumb.find(row => row.symbol === 'BTC').coinType = 'C0101';
   snapshot.boards.bithumb.find(row => row.symbol === 'ETH').coinType = 'C0102';
@@ -478,6 +485,16 @@ async function main() {
     const firstRequests = bithumbRequests.length;
     await page.evaluate(() => { renderAuditPanel(); renderAuditPanel(); });
     assert.equal(bithumbRequests.length, firstRequests, 'rendering does not fan out duplicate live requests');
+    assert.equal(await bithumbRow('BTC').locator('[data-audit-risk]').count(), 0, 'Upbit warnings cannot leak into Bithumb');
+    assert.match(await bithumbRow('ETH').locator('[data-audit-risk]').innerText(), /상폐예정/);
+    const bithumbRisk = page.locator('[data-audit-risk-only="bithumb"]');
+    await bithumbRisk.check();
+    assert.deepEqual(await page.locator('[data-bithumb-audit-symbol]').evaluateAll(rows => rows.map(row => row.dataset.bithumbAuditSymbol)), ['ETH']);
+    assert.match(await bithumbRow('ETH').locator('.audit-quantity strong').innerText(), /^0$/, 'risk filtering preserves real zero holdings');
+    await page.locator('#bithumbAuditSearchForm input').fill('BTC');
+    assert.match(await page.locator('.audit-empty').innerText(), /조건에 맞는 자산이 없습니다/);
+    await page.locator('#bithumbAuditSearchForm input').fill('');
+    await bithumbRisk.uncheck();
     await bithumbRow('BTC').locator('[data-audit-coin-info]').click();
     assert.equal(await page.locator('#coinInfoModal').isVisible(), true);
     await page.locator('#coinNewsTab').click();
@@ -502,12 +519,55 @@ async function main() {
     await page.evaluate(() => { bithumbAuditState.at = 0; requestBithumbAuditData(); });
     await page.waitForFunction(() => !bithumbAuditState.pending);
     assert.match(await bithumbRow('BTC').locator('.audit-quantity strong').innerText(), /50,000/);
-    await page.reload(); await page.waitForSelector('[data-bithumb-audit-symbol="BTC"]');
+    await bithumbRisk.check();
+    await page.reload(); await page.waitForSelector('[data-bithumb-audit-symbol="ETH"]');
     assert.equal(await page.locator('[data-audit-exchange="bithumb"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await bithumbRisk.isChecked(), true);
+    await bithumbRisk.uncheck();
     await page.locator('[data-audit-exchange="upbit"]').click();
     assert.equal(await page.locator('#auditReportSelect').count(), 1);
+    await page.locator('[data-audit-filter="listed"]').click();
+    await page.locator('#auditMarketSelect').selectOption('all');
+    await page.locator('#auditSearchForm input').fill('');
+    const upbitRisk = page.locator('[data-audit-risk-only="upbit"]');
+    assert.equal(await upbitRisk.isChecked(), false, 'exchange filters stay independent');
+    assert.match(await page.locator('[data-audit-symbol="BTC"] [data-audit-risk="upbit"]').innerText(), /유의/);
+    assert.equal(await page.locator('[data-audit-symbol="ETH"] [data-audit-risk]').count(), 0, 'Bithumb delistings cannot leak into Upbit');
+    await page.evaluate(() => { upbitAuditPage = 2; });
+    await upbitRisk.check();
+    assert.equal(await page.evaluate(() => upbitAuditPage), 1);
+    assert.deepEqual((await shownSymbols()).sort(), ['BTC', 'SHELL']);
+    await page.locator('#auditMarketSelect').selectOption('BTC');
+    assert.deepEqual(await shownSymbols(), ['SHELL'], 'BTC-only warnings are not lost');
+    await page.locator('#auditSearchForm input').fill('마이쉘');
+    assert.deepEqual(await shownSymbols(), ['SHELL']);
+    await page.locator('#auditSearchForm input').fill('');
+    await page.reload(); await page.waitForSelector('[data-audit-symbol="SHELL"]');
+    assert.equal(await upbitRisk.isChecked(), true);
+    await upbitRisk.focus(); await page.keyboard.press('Space');
+    assert.equal(await upbitRisk.isChecked(), false);
+    assert.equal((await shownSymbols()).length, 3);
+    await page.locator('#auditMarketSelect').selectOption('all');
+    await upbitRisk.check();
+    await page.evaluate(() => { data.boards.upbit.find(row => row.symbol === 'BTC').riskFlags = []; renderAuditPanel(); });
+    assert.deepEqual(await shownSymbols(), ['SHELL'], 'released warnings disappear after data refresh');
+    await page.evaluate(() => {
+      data.scheduledDelistings = { upbit: { ETH: { expires: '2099-12-31', detail: '종료 예정', url: 'https://upbit.com/service_center/notice' } } };
+      renderAuditPanel();
+    });
+    assert.deepEqual((await shownSymbols()).sort(), ['ETH', 'SHELL']);
+    await page.evaluate(() => { data.scheduledDelistings.upbit.ETH.expires = '2000-01-01'; renderAuditPanel(); });
+    assert.deepEqual(await shownSymbols(), ['SHELL'], 'expired scheduled notices are excluded');
+    await page.locator('[data-audit-filter="report"]').click();
+    assert.equal(await page.locator('[data-audit-symbol="FORMER"]').count(), 0, 'old delisted catalog flags are not current warnings');
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await assertAuditFits();
+      if (process.env.AUDIT_SCREENSHOT_PREFIX) await page.screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-risk-upbit-${width}.png`, fullPage: true });
+    }
     assert.deepEqual(errors, []);
-    console.log('PASS: Bithumb internal circulation, source clocks, networks, zero/missing, live reads, sorting, coin intro/news/issues and responsive layout; existing Upbit audit checks retained');
+    console.log('PASS: exchange-specific audit risk badges and filters, non-KRW warnings, search, keyboard, reload, release/expiry, holdings, networks and responsive layout; existing Upbit/Bithumb audit checks retained');
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
