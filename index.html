@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-NrK7couPJNgi4S9NiCpBoUiP4tQshsgZBUBUFOe3l2Q='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-l6ZDxI9OQXqPV58p+nKVHB/hY1Kyh7BHU5RJW004F7w='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -1808,7 +1808,7 @@
         min-width: 0;
       }
 
-      .audit-reports { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, 700px); gap: 12px; padding: 12px 0; }
+      .audit-reports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 480px); gap: 12px; padding: 12px 0; }
       .audit-reports label { display: grid; gap: 6px; min-width: 0; font-size: 13px; color: var(--muted); }
       .audit-reports select { width: 100%; min-width: 0; font-size: 13px; }
       .audit-search button { flex: 0 0 auto; white-space: nowrap; min-height: 42px; padding: 0 12px; }
@@ -1822,6 +1822,7 @@
       .audit-ledger-change { margin-top: 8px; }
       .audit-ledger-change .audit-change-value { font-size: 12px; font-weight: 600; }
       .audit-exchange-tabs { margin: 0 0 16px; }
+      .audit-market-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 14px 0; border-bottom: 1px solid var(--line); }
       .audit-risk-filter { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; color: var(--text); font-size: 13px; cursor: pointer; }
       .audit-risk-filter input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
       .audit-coin .asset-risk-badges { display: flex; flex-wrap: wrap; margin-top: 5px; }
@@ -4994,7 +4995,6 @@
         }
 
         .audit-reports { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .audit-market-selector { grid-column: 1 / -1; }
 
         .audit-source-link {
           align-self: flex-start;
@@ -9591,7 +9591,7 @@
       let upbitAuditError = "";
       let upbitAuditFilter = "listed";
       let upbitAuditRiskOnly = false;
-      let upbitAuditMarketFilter = "all";
+      let upbitAuditMarketFilter = "KRW";
       const UPBIT_AUDIT_MARKET_GROUPS = { KRW: "원화 (KRW)", BTC: "BTC (원화 미상장)", USDT: "USDT (원화·BTC 제외)", other: "기타 마켓", unknown: "미상장·미확인" };
       let upbitAuditSort = "report";
       let upbitAuditQuery = "";
@@ -13012,7 +13012,7 @@
             : ["increase", "decrease"].includes(upbitAuditFilter)
               ? fullReportRows.filter(row => row.change.state === upbitAuditFilter)
               : upbitAuditFilter === "unmatched" ? [...fullReportRows.filter(row => row.change.state === "new"), ...removedRows] : listedAuditRows;
-        const marketFilters = [["all", "전체 마켓"], ...Object.entries(UPBIT_AUDIT_MARKET_GROUPS)];
+        const marketFilters = [...Object.entries(UPBIT_AUDIT_MARKET_GROUPS), ["all", "전체 마켓"]];
         const matchesMarket = (row, market) => market === "all" || row.marketGroup === market;
         const matchedMarketRows = baseRows.filter(row => matchesMarket(row, upbitAuditMarketFilter));
         const riskCount = matchedMarketRows.filter(row => auditRiskFlags(row, "upbit").length).length;
@@ -13075,8 +13075,6 @@
                 <option value="none"${previousReport ? "" : " selected"}>비교 안 함</option>
                 ${olderReports.map(report => `<option value="${escapeAttr(report.reportId)}"${report.reportId === previousReport?.reportId ? " selected" : ""}>${escapeHtml(UpbitAuditReport.periodLabel(report))}</option>`).join("")}
               </select></label>
-              <label class="audit-market-selector">마켓 구분<select id="auditMarketSelect" title="원화 상장 → BTC → USDT → 기타 순으로 중복 없이 분류합니다.">${marketFilters.map(([key, label]) =>
-                `<option value="${key}"${upbitAuditMarketFilter === key ? " selected" : ""}>${label} · ${formatNumber(baseRows.filter(row => matchesMarket(row, key)).length, 0)}개</option>`).join("")}</select></label>
             </div>
             ${data.refreshIssues?.upbit_audit ? '<p class="audit-note" role="status">보고서 갱신이 지연되어 마지막 검증 자료를 표시합니다.</p>' : ""}
             ${data.refreshIssues?.upbit_audit_market ? '<p class="audit-note" role="status">일부 업비트 시세·발행량 갱신이 지연되어 이전 조회값을 표시합니다. 각 값의 기준 시각을 확인해 주세요.</p>' : ""}
@@ -13086,6 +13084,8 @@
               <div class="audit-summary-item"><span>보고서 전체 자산</span><strong>${formatNumber(reportRows.length, 0)}개</strong></div>
               <div class="audit-summary-item"><span>보유비율 100% 미만</span><strong>${formatNumber(lowRows.length, 0)}개</strong></div>
             </div>
+            <nav class="audit-market-tabs" aria-label="업비트 마켓 구분">${marketFilters.map(([key, label]) =>
+              `<button class="audit-filter${upbitAuditMarketFilter === key ? " active" : ""}" type="button" data-audit-market="${key}" aria-pressed="${upbitAuditMarketFilter === key}">${label} · ${formatNumber(baseRows.filter(row => matchesMarket(row, key)).length, 0)}개</button>`).join("")}</nav>
             <div class="audit-toolbar">
               <div class="audit-filters" aria-label="실사 자산 필터">
                 <button class="audit-filter${upbitAuditFilter === "listed" ? " active" : ""}" type="button" data-audit-filter="listed">현재 상장</button>
@@ -19512,6 +19512,7 @@
           bithumbAuditRiskOnly: bithumbAuditState.riskOnly,
           bithumbAuditSort: bithumbAuditState.sort,
           upbitAuditMarketFilter,
+          auditMarketTabsVersion: 1,
           upbitAuditReportId,
           upbitAuditComparisonId,
           upbitAuditSort,
@@ -19631,7 +19632,8 @@
           ? String(payload.upbitAuditFilter)
           : "listed";
         upbitAuditMarketFilter = ["all", "KRW", "BTC", "USDT", "other", "unknown"].includes(payload.upbitAuditMarketFilter)
-          ? payload.upbitAuditMarketFilter : "all";
+          ? payload.upbitAuditMarketFilter : "KRW";
+        if (upbitAuditMarketFilter === "all" && payload.auditMarketTabsVersion !== 1) upbitAuditMarketFilter = "KRW";
         upbitAuditSort = ["report", "share-desc", "share-asc", "value-desc", "value-asc", "change-desc", "change-asc"].includes(payload.upbitAuditSort)
           ? String(payload.upbitAuditSort)
           : "report";
@@ -20808,6 +20810,14 @@
           auditExchange = auditExchangeButton.dataset.auditExchange;
           renderAuditPanel(); writeAppHistoryState(true); return;
         }
+        const auditMarketButton = clickTarget.closest("[data-audit-market]");
+        if (auditMarketButton && ["all", "KRW", "BTC", "USDT", "other", "unknown"].includes(auditMarketButton.dataset.auditMarket)) {
+          upbitAuditMarketFilter = auditMarketButton.dataset.auditMarket;
+          upbitAuditPage = 1;
+          renderAuditPanel(); writeAppHistoryState(true);
+          newsPanel.querySelector(`[data-audit-market="${upbitAuditMarketFilter}"]`)?.focus({ preventScroll: true });
+          return;
+        }
         const bithumbSort = clickTarget.closest("[data-bithumb-audit-sort]");
         if (bithumbSort && ["quantity", "share", "value"].includes(bithumbSort.dataset.bithumbAuditSort)) {
           const key = bithumbSort.dataset.bithumbAuditSort;
@@ -21539,15 +21549,6 @@
         if (["upbit", "bithumb"].includes(riskExchange)) {
           if (riskExchange === "upbit") { upbitAuditRiskOnly = event.target.checked; upbitAuditPage = 1; }
           else { bithumbAuditState.riskOnly = event.target.checked; bithumbAuditState.page = 1; }
-          renderAuditPanel();
-          writeAppHistoryState(true);
-          return;
-        }
-        if (event.target.id === "auditMarketSelect") {
-          const market = event.target.value;
-          if (!["all", "KRW", "BTC", "USDT", "other", "unknown"].includes(market)) return;
-          upbitAuditMarketFilter = market;
-          upbitAuditPage = 1;
           renderAuditPanel();
           writeAppHistoryState(true);
           return;

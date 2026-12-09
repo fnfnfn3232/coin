@@ -160,6 +160,19 @@ async function main() {
     assert.equal(await page.locator('#auditComparisonSelect').inputValue(), reports[1].reportId);
     assert.equal(await page.locator('#auditReportSelect option:checked').textContent(), '2026년 3분기');
     assert.equal(await page.locator('#auditComparisonSelect option:checked').textContent(), '2026년 2분기');
+    const marketTab = value => page.locator(`[data-audit-market="${value}"]`);
+    const chooseMarket = async value => { await marketTab(value).click(); assert.equal(await marketTab(value).getAttribute('aria-pressed'), 'true'); };
+    assert.equal(await marketTab('KRW').getAttribute('aria-pressed'), 'true', 'first audit view defaults to KRW instead of mixing markets');
+    assert.equal(await page.locator('tr[data-audit-symbol="SHELL"]').count(), 0);
+    const migration = await page.evaluate(() => {
+      const current = getCurrentAppHistoryState();
+      applyAppHistoryState({ ...current, upbitAuditMarketFilter: 'all', auditMarketTabsVersion: undefined });
+      const legacy = upbitAuditMarketFilter;
+      applyAppHistoryState({ ...current, upbitAuditMarketFilter: 'all', auditMarketTabsVersion: 1 });
+      return { legacy, explicitAll: upbitAuditMarketFilter };
+    });
+    assert.deepEqual(migration, { legacy: 'KRW', explicitAll: 'all' });
+    await chooseMarket('all');
     const coinButton = symbol => page.locator(`[data-audit-symbol="${symbol}"] [data-audit-coin-info]`);
     await page.locator('#auditSearchForm input').fill('BTC');
     await coinButton('BTC').click();
@@ -267,7 +280,7 @@ async function main() {
     assert.ok(networkGuards.stale.includes('이전 확인'));
     const shownSymbols = () => page.locator('tr[data-audit-symbol]').evaluateAll(rows => rows.map(row => row.dataset.auditSymbol));
     await page.evaluate(() => { upbitAuditPage = 2; renderAuditPanel(); });
-    await page.locator('#auditMarketSelect').selectOption('KRW');
+    await chooseMarket('KRW');
     assert.equal(await page.evaluate(() => upbitAuditPage), 1);
     assert.ok((await shownSymbols()).includes('BTC'));
     assert.ok(!(await shownSymbols()).includes('OSMO'), 'a Bithumb KRW reference price cannot turn an Upbit BTC listing into a KRW listing');
@@ -278,7 +291,12 @@ async function main() {
     assert.doesNotMatch(await page.locator('tr[data-audit-symbol="MULTI"] .audit-coin').innerText(), /BTC\/KRW\/USDT|KRW\/BTC\/USDT/);
     assert.match(await page.locator('tr[data-audit-symbol="MULTI"] .audit-coin > span[title]').getAttribute('title'), /KRW \/ BTC \/ USDT/);
     await page.locator('#auditSearchForm input').fill('');
-    await page.locator('#auditMarketSelect').selectOption('BTC');
+    await chooseMarket('BTC');
+    await marketTab('KRW').focus(); await marketTab('KRW').press('Enter');
+    assert.equal(await marketTab('KRW').getAttribute('aria-pressed'), 'true');
+    await marketTab('BTC').focus(); await marketTab('BTC').press('Space');
+    assert.equal(await marketTab('BTC').getAttribute('aria-pressed'), 'true');
+    assert.equal(await marketTab('BTC').evaluate(button => document.activeElement === button), true);
     assert.deepEqual((await shownSymbols()).sort(), ['OSMO', 'SHELL']);
     assert.equal(await page.locator('tr[data-audit-symbol="MULTI"]').count(), 0, 'KRW/BTC dual-listed assets belong only to the KRW group');
     await page.locator('#auditSearchForm input').fill('마이쉘');
@@ -287,19 +305,19 @@ async function main() {
     assert.equal(await page.locator('[data-audit-networks="SHELL"] a').getAttribute('href'), 'https://upbit.com/service_center/wallet_status');
     await page.locator('#auditSearchForm input').fill('');
     assert.equal((await shownSymbols()).length, 2, 'clearing search restores the selected market, not every market');
-    await page.locator('#auditMarketSelect').selectOption('USDT');
+    await chooseMarket('USDT');
     assert.deepEqual((await shownSymbols()).sort(), ['USDTONLY']);
     await page.evaluate(() => setViewMode('ranking'));
     await page.goBack();
-    assert.equal(await page.locator('#auditMarketSelect').inputValue(), 'USDT');
+    assert.equal(await marketTab('USDT').getAttribute('aria-pressed'), 'true');
     await page.goForward();
     assert.equal(await page.evaluate(() => state.viewMode), 'ranking');
     await page.goBack();
-    await page.reload(); await page.waitForSelector('#auditMarketSelect');
-    assert.equal(await page.locator('#auditMarketSelect').inputValue(), 'USDT');
-    await page.locator('#auditMarketSelect').selectOption('other');
+    await page.reload(); await page.waitForSelector('[data-audit-market]');
+    assert.equal(await marketTab('USDT').getAttribute('aria-pressed'), 'true');
+    await chooseMarket('other');
     assert.deepEqual(await shownSymbols(), ['OTHERQUOTE']);
-    await page.locator('#auditMarketSelect').selectOption('unknown');
+    await chooseMarket('unknown');
     assert.equal((await shownSymbols()).length, 0);
     await page.locator('[data-audit-filter="report"]').click();
     if (!process.env.AUDIT_REPORTS_TEST_FILE) {
@@ -313,12 +331,12 @@ async function main() {
     assert.deepEqual(classifications, { inactive: [], suffix: ['KRW', 'BTC', 'USDT'], fallback: ['KRW'] });
     assert.deepEqual(await page.evaluate(() => [[], ['KRW'], ['BTC'], ['BTC', 'KRW', 'USDT'], ['BTC', 'USDT'], ['USDT', 'USDC'], ['USDC']].map(getUpbitAuditMarketGroup)),
       ['unknown', 'KRW', 'BTC', 'KRW', 'BTC', 'USDT', 'other']);
-    await page.locator('#auditMarketSelect').selectOption('all');
-    const allCount = await page.locator('#auditMarketSelect option').first().evaluate(option => Number(option.textContent.match(/· ([\d,]+)개/)[1].replaceAll(',', '')));
-    const counts = await page.locator('#auditMarketSelect option').evaluateAll(options => options.slice(1).map(option => Number(option.textContent.match(/· ([\d,]+)개/)[1].replaceAll(',', ''))));
+    await chooseMarket('all');
+    const allCount = await marketTab('all').evaluate(button => Number(button.textContent.match(/· ([\d,]+)개/)[1].replaceAll(',', '')));
+    const counts = await page.locator('[data-audit-market]:not([data-audit-market="all"])').evaluateAll(buttons => buttons.map(button => Number(button.textContent.match(/· ([\d,]+)개/)[1].replaceAll(',', ''))));
     assert.equal(counts.reduce((sum, count) => sum + count, 0), allCount, 'exclusive group totals sum to all report assets, including other pages');
     await page.locator('[data-audit-filter="listed"]').click();
-    await page.locator('#auditMarketSelect').selectOption('all');
+    await chooseMarket('all');
     await page.locator('#auditSearchForm input').fill('오스모시스');
     assert.match(await page.locator('[data-audit-networks="OSMO"]').innerText(), /Osmosis/);
     assert.match(await page.locator('[data-audit-price]').innerText(), /80원.*빗썸/s);
@@ -414,7 +432,7 @@ async function main() {
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
-      for (const selector of ['#auditReportSelect', '#auditComparisonSelect', '#auditMarketSelect']) {
+      for (const selector of ['#auditReportSelect', '#auditComparisonSelect', '.audit-market-tabs']) {
         const box = await page.locator(selector).boundingBox();
         assert.ok(box.x >= 0 && box.x + box.width <= width + 1);
       }
@@ -429,10 +447,10 @@ async function main() {
       if (process.env.AUDIT_SCREENSHOT_PREFIX) await page.locator('#coinInfoModal').screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-coin-info-${width}.png` });
       await page.locator('#coinInfoCloseBtn').click();
       if (process.env.AUDIT_SCREENSHOT_PREFIX) {
-        await page.locator('#auditMarketSelect').selectOption('BTC');
+        await chooseMarket('BTC');
         await page.locator('#auditSearchForm input').fill('오스모시스');
         await page.screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-${width}.png`, fullPage: true });
-        await page.locator('#auditMarketSelect').selectOption('all');
+        await chooseMarket('all');
         await page.locator('#auditSearchForm input').fill('BTC');
       }
     }
@@ -466,6 +484,7 @@ async function main() {
     assert.equal(await page.locator('.audit-source-link').getAttribute('href'), reports[1].sourceUrl);
     await page.reload(); await page.waitForSelector('#auditReportSelect');
     assert.equal(await page.locator('#auditReportSelect').inputValue(), reports[1].reportId);
+    assert.equal(await marketTab('all').getAttribute('aria-pressed'), 'true', 'an explicit new All selection survives reload');
     await page.locator('#auditReportSelect').selectOption(reports[0].reportId);
     await page.locator('#auditComparisonSelect').selectOption('none');
     assert.equal(await page.locator('[data-audit-change]').count(), 0);
@@ -537,7 +556,7 @@ async function main() {
     await page.locator('[data-audit-exchange="upbit"]').click();
     assert.equal(await page.locator('#auditReportSelect').count(), 1);
     await page.locator('[data-audit-filter="listed"]').click();
-    await page.locator('#auditMarketSelect').selectOption('all');
+    await chooseMarket('all');
     await page.locator('#auditSearchForm input').fill('');
     const upbitRisk = page.locator('[data-audit-risk-only="upbit"]');
     assert.equal(await upbitRisk.isChecked(), false, 'exchange filters stay independent');
@@ -547,7 +566,7 @@ async function main() {
     await upbitRisk.check();
     assert.equal(await page.evaluate(() => upbitAuditPage), 1);
     assert.deepEqual((await shownSymbols()).sort(), ['BTC', 'SHELL']);
-    await page.locator('#auditMarketSelect').selectOption('BTC');
+    await chooseMarket('BTC');
     assert.deepEqual(await shownSymbols(), ['SHELL'], 'BTC-only warnings are not lost');
     await page.locator('#auditSearchForm input').fill('마이쉘');
     assert.deepEqual(await shownSymbols(), ['SHELL']);
@@ -557,7 +576,7 @@ async function main() {
     await upbitRisk.focus(); await page.keyboard.press('Space');
     assert.equal(await upbitRisk.isChecked(), false);
     assert.equal((await shownSymbols()).length, 2);
-    await page.locator('#auditMarketSelect').selectOption('all');
+    await chooseMarket('all');
     await upbitRisk.check();
     await page.evaluate(() => { data.boards.upbit.find(row => row.symbol === 'BTC').riskFlags = []; renderAuditPanel(); });
     assert.deepEqual(await shownSymbols(), ['SHELL'], 'released warnings disappear after data refresh');
