@@ -273,18 +273,22 @@ async function main() {
     assert.ok(!(await shownSymbols()).includes('OSMO'), 'a Bithumb KRW reference price cannot turn an Upbit BTC listing into a KRW listing');
     await page.locator('#auditSearchForm input').fill('MULTI');
     assert.deepEqual(await shownSymbols(), ['MULTI']);
+    assert.equal(await page.locator('tr[data-audit-symbol="MULTI"]').getAttribute('data-audit-market-group'), 'KRW');
+    assert.match(await page.locator('tr[data-audit-symbol="MULTI"] .audit-coin').innerText(), /원화 \(KRW\)/);
+    assert.doesNotMatch(await page.locator('tr[data-audit-symbol="MULTI"] .audit-coin').innerText(), /BTC\/KRW\/USDT|KRW\/BTC\/USDT/);
+    assert.match(await page.locator('tr[data-audit-symbol="MULTI"] .audit-coin > span[title]').getAttribute('title'), /KRW \/ BTC \/ USDT/);
     await page.locator('#auditSearchForm input').fill('');
     await page.locator('#auditMarketSelect').selectOption('BTC');
-    assert.deepEqual((await shownSymbols()).sort(), ['MULTI', 'OSMO', 'SHELL']);
-    assert.equal(await page.locator('tr[data-audit-symbol="MULTI"]').count(), 1, 'duplicate native markets never duplicate audit assets');
+    assert.deepEqual((await shownSymbols()).sort(), ['OSMO', 'SHELL']);
+    assert.equal(await page.locator('tr[data-audit-symbol="MULTI"]').count(), 0, 'KRW/BTC dual-listed assets belong only to the KRW group');
     await page.locator('#auditSearchForm input').fill('마이쉘');
     assert.deepEqual(await shownSymbols(), ['SHELL']);
     assert.match(await page.locator('[data-audit-networks="SHELL"]').innerText(), /Ethereum/);
     assert.equal(await page.locator('[data-audit-networks="SHELL"] a').getAttribute('href'), 'https://upbit.com/service_center/wallet_status');
     await page.locator('#auditSearchForm input').fill('');
-    assert.equal((await shownSymbols()).length, 3, 'clearing search restores the selected market, not every market');
+    assert.equal((await shownSymbols()).length, 2, 'clearing search restores the selected market, not every market');
     await page.locator('#auditMarketSelect').selectOption('USDT');
-    assert.deepEqual((await shownSymbols()).sort(), ['MULTI', 'SHELL', 'USDTONLY']);
+    assert.deepEqual((await shownSymbols()).sort(), ['USDTONLY']);
     await page.evaluate(() => setViewMode('ranking'));
     await page.goBack();
     assert.equal(await page.locator('#auditMarketSelect').inputValue(), 'USDT');
@@ -307,6 +311,12 @@ async function main() {
       fallback: getUpbitAuditMarketQuotes('BTC', data.boards.upbit.find(row => row.symbol === 'BTC')),
     }));
     assert.deepEqual(classifications, { inactive: [], suffix: ['KRW', 'BTC', 'USDT'], fallback: ['KRW'] });
+    assert.deepEqual(await page.evaluate(() => [[], ['KRW'], ['BTC'], ['BTC', 'KRW', 'USDT'], ['BTC', 'USDT'], ['USDT', 'USDC'], ['USDC']].map(getUpbitAuditMarketGroup)),
+      ['unknown', 'KRW', 'BTC', 'KRW', 'BTC', 'USDT', 'other']);
+    await page.locator('#auditMarketSelect').selectOption('all');
+    const allCount = await page.locator('#auditMarketSelect option').first().evaluate(option => Number(option.textContent.match(/· ([\d,]+)개/)[1].replaceAll(',', '')));
+    const counts = await page.locator('#auditMarketSelect option').evaluateAll(options => options.slice(1).map(option => Number(option.textContent.match(/· ([\d,]+)개/)[1].replaceAll(',', ''))));
+    assert.equal(counts.reduce((sum, count) => sum + count, 0), allCount, 'exclusive group totals sum to all report assets, including other pages');
     await page.locator('[data-audit-filter="listed"]').click();
     await page.locator('#auditMarketSelect').selectOption('all');
     await page.locator('#auditSearchForm input').fill('오스모시스');
@@ -546,7 +556,7 @@ async function main() {
     assert.equal(await upbitRisk.isChecked(), true);
     await upbitRisk.focus(); await page.keyboard.press('Space');
     assert.equal(await upbitRisk.isChecked(), false);
-    assert.equal((await shownSymbols()).length, 3);
+    assert.equal((await shownSymbols()).length, 2);
     await page.locator('#auditMarketSelect').selectOption('all');
     await upbitRisk.check();
     await page.evaluate(() => { data.boards.upbit.find(row => row.symbol === 'BTC').riskFlags = []; renderAuditPanel(); });
