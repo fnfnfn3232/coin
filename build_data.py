@@ -4924,6 +4924,14 @@ def make_payload(previous_payload: dict | None = None) -> dict:
         refresh_issues["upbit_asset_names"] = "official_name_catalog_refresh_failed"
     elif any(item is None for item in UPBIT_ASSET_NAMES.values()):
         refresh_issues["upbit_asset_names"] = "official_name_catalog_conflict"
+    listing_coverage = {}
+    upbit_starts = spot_listings.get("upbit") or {}
+    for quote in ("KRW", "BTC", "USDT"):
+        pairs = {f"{symbol}/{quote}" for symbol, item in UPBIT_ASSET_NAMES.items()
+                 if isinstance(item, dict) and f"{quote}-{symbol}" in item.get("markets", [])}
+        listing_coverage[quote] = {"listed": len(pairs), "dated": sum(pair in upbit_starts for pair in pairs),
+                                   "announcementOnly": sum(upbit_starts.get(pair, {}).get("basis") == "announcement" for pair in pairs)}
+    print("Upbit listing date coverage:", json.dumps(listing_coverage, separators=(",", ":")))
     audit_market, audit_market_error = collect_upbit_audit_market(
         UPBIT_ASSET_NAMES, UPBIT_AUDIT_DETAILS, (previous_payload or {}).get("upbitAuditMarket"),
         fetch_upbit_details, fetch_json)

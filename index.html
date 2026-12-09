@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-AudaVjXqpfVo0kRORn87RcGSvlzYb1Ervc5CXg2T97w='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-p2g0S9D2O2T39/o24B1SrkRt4KgPepmAMlEAZJmqXhQ='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -2096,6 +2096,9 @@
         width: 11%;
         font-variant-numeric: tabular-nums;
       }
+
+      .audit-listing-date a { display: inline-block; }
+      .audit-listing-date time { white-space: nowrap; }
 
       .audit-ratio {
         width: 10%;
@@ -13183,6 +13186,7 @@
                             <button class="coin-name coin-info-trigger" type="button" data-coin-info-symbol="${escapeAttr(row.symbol)}" data-audit-coin-info aria-label="${escapeAttr(`${row.name || row.symbol} 코인 정보 보기`)}">${renderCoinIdentity(row, row.name || row.symbol || "-")}</button>
                             ${renderAuditRiskBadges(row, "upbit")}
                             <span title="${escapeAttr(row.marketQuotes.length ? `업비트 상장 페어: ${row.marketQuotes.join(" / ")}` : "현재 업비트 상장 페어 미확인")}">${escapeHtml(row.symbol || "-")}${row.listed ? " · 현재 상장" : ""} · ${escapeHtml(UPBIT_AUDIT_MARKET_GROUPS[row.marketGroup])}</span>
+                            ${renderUpbitAuditListingDates(row)}
                             ${renderUpbitWalletNetworks(row.symbol)}
                           </td>
                           <td class="audit-quantity"><strong>${escapeHtml(row.ledgerQuantity)}</strong><span>전산원장</span>${previousReport ? `<div class="audit-ledger-change">${renderAuditChange(row.ledgerChange)}</div>` : ""}</td>
@@ -20051,13 +20055,31 @@
       }
     }
 
+      function renderUpbitAuditListingDates(row) {
+        const quotes = row.marketQuotes.filter(quote => ["KRW", "BTC", "USDT"].includes(quote));
+        if (!row.listed || !quotes.length) return '<span class="audit-listing-date">상장일 미확인</span>';
+        return quotes.map(quote => {
+          const label = quote === "KRW" ? "원화" : quote;
+          const entry = spotListingDate({ pair: `${row.symbol}/${quote}` }, "upbit");
+          const url = String(entry?.url || "");
+          if (!entry || !/^https:\/\/(?:www\.)?upbit\.com\/service_center\/notice\?id=\d+$/.test(url)) {
+            return `<span class="audit-listing-date">${label} 상장일 미확인</span>`;
+          }
+          const basis = entry.basis === "announcement" ? "상장 공지일" : "상장일";
+          return `<span class="audit-listing-date" data-audit-listing-pair="${escapeAttr(`${row.symbol}/${quote}`)}">${label} ${basis} <a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" title="업비트 공식 공지 · 한국시간"><time datetime="${entry.date}">${entry.date}</time></a></span>`;
+        }).join("");
+      }
+
       function spotListingDate(row, board) {
         if (!row) return null;
         const entry = row.spotListingDate ? { date: row.spotListingDate,
           url: board === "kucoin" ? "https://www.kucoin.com/docs-new/rest/spot-trading/market-data/get-all-symbols"
             : board === "gateio" ? "https://www.gate.com/docs/developers/apiv4/en/spot/" : "https://www.bitget.com/docs/catalog/market-market-data/market-instruments" } : data.spotListings?.[board]?.[row.pair];
         const date = String(entry?.date || "");
-        if (!/^20\d{2}-\d{2}-\d{2}$/.test(date) || Number(entry.at || 0) * 1000 > Date.now()) return null;
+        const day = new Date(`${date}T00:00:00Z`);
+        const todayKst = new Date(Date.now() + 32400000).toISOString().slice(0, 10);
+        if (!/^20\d{2}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date
+          || date > todayKst || (entry.at != null && (!Number.isFinite(Number(entry.at)) || Number(entry.at) * 1000 > Date.now()))) return null;
         return entry;
       }
 
@@ -20070,7 +20092,7 @@
         const entry = spotListingDate(row, board);
         const prefix = showBoard ? `${escapeHtml(boardShortLabel(board))} ` : "";
         if (!entry) return `${prefix}<span class="muted" title="공식 거래 시작일 미확인">-</span>`;
-        const date = `<time datetime="${entry.date}">${entry.date}</time>`;
+        const date = `${entry.basis === "announcement" ? "공지 " : ""}<time datetime="${entry.date}">${entry.date}</time>`;
         const url = String(entry.url || "");
         return prefix + (/^https:\/\//.test(url) ? `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" title="거래소 공식 출처 · 한국시간">${date}</a>` : date);
       }

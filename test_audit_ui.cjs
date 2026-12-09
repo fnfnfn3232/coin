@@ -35,6 +35,12 @@ async function main() {
       price: { market: 'BTC-SHELL', quote: 'BTC', value: 0.000001, priceKrw: 100, conversionMarket: 'KRW-BTC',
         conversionPrice: 100000000, checkedAt: 1793422000, tradeAt: 1793421999000, conversionTradeAt: 1793421998000 } },
   };
+  snapshot.spotListings = { upbit: {
+    'BTC/KRW': { date: '2020-01-02', url: 'https://www.upbit.com/service_center/notice?id=123' },
+    'SHELL/KRW': { date: '2020-03-04', url: 'https://www.upbit.com/service_center/notice?id=124' },
+    'SHELL/BTC': { date: '2021-04-05', url: 'https://www.upbit.com/service_center/notice?id=125' },
+    'SHELL/USDT': { date: '2022-05-06', url: 'https://www.upbit.com/service_center/notice?id=126', basis: 'announcement' },
+  } };
   if (process.env.UPBIT_AUDIT_MARKET_TEST_FILE) Object.assign(snapshot.upbitAuditMarket,
     JSON.parse(fs.readFileSync(process.env.UPBIT_AUDIT_MARKET_TEST_FILE, 'utf8')));
   snapshot.upbitAuditMarket.OSMO ||= { symbol: 'OSMO', source: 'upbit_audit_market', supply: { value: 973272894 },
@@ -176,6 +182,33 @@ async function main() {
     await chooseMarket('all');
     const coinButton = symbol => page.locator(`[data-audit-symbol="${symbol}"] [data-audit-coin-info]`);
     await page.locator('#auditSearchForm input').fill('BTC');
+    const btcDate = page.locator('[data-audit-listing-pair="BTC/KRW"]');
+    assert.match(await btcDate.textContent(), /원화 상장일 2020-01-02/);
+    assert.equal(await btcDate.locator('a').getAttribute('href'), snapshot.spotListings.upbit['BTC/KRW'].url);
+    assert.equal(await btcDate.locator('a').getAttribute('rel'), 'noopener noreferrer');
+    const dateGuards = await page.evaluate(() => {
+      const saved = data.spotListings;
+      const render = () => renderUpbitAuditListingDates({ symbol: 'TEST', listed: true, marketQuotes: ['BTC'] });
+      const results = {};
+      try {
+        for (const [key, entry] of Object.entries({
+          future: { date: '2099-01-01' }, invalid: { date: '2026-02-30' },
+          badTime: { date: '2020-01-01', at: 'invalid' }, futureTime: { date: '2020-01-01', at: Date.now() / 1000 + 3600 },
+          badSource: { date: '2020-01-01', url: 'https://attacker.example/notice?id=1' },
+        })) {
+          data.spotListings = { upbit: { 'TEST/BTC': { url: 'https://www.upbit.com/service_center/notice?id=123', ...entry } } };
+          results[key] = render();
+        }
+        data.spotListings = { upbit: { 'TEST/KRW': { date: '2020-01-01', url: 'https://www.upbit.com/service_center/notice?id=123' } } };
+        results.otherQuote = render();
+        results.inactive = renderUpbitAuditListingDates({ symbol: 'TEST', listed: false, marketQuotes: ['KRW'] });
+      } finally { data.spotListings = saved; }
+      return results;
+    });
+    for (const [key, value] of Object.entries(dateGuards)) {
+      assert.match(value, /미확인/, key);
+      assert.doesNotMatch(value, /<a|<time/, key);
+    }
     await coinButton('BTC').click();
     assert.equal(await page.locator('#coinInfoModal').isVisible(), true);
     assert.match(await page.locator('#coinInfoBody').textContent(), /비트코인 소개 테스트/);
@@ -203,6 +236,9 @@ async function main() {
     assert.equal(coinRequests.some(item => item.asset === 'AI:sleeplessai'), false);
     await page.locator('#coinInfoCloseBtn').click();
     await page.locator('#auditSearchForm input').fill('SHELL');
+    const shellDates = await page.locator('[data-audit-symbol="SHELL"] .audit-listing-date').allTextContents();
+    assert.deepEqual(shellDates, ['BTC 상장일 2021-04-05', 'USDT 상장 공지일 2022-05-06']);
+    assert.equal(await page.locator('[data-audit-listing-pair="SHELL/KRW"]').count(), 0, 'do not show a quote that is not currently listed');
     await coinButton('SHELL').focus();
     await coinButton('SHELL').press('Space');
     assert.match(await page.locator('#coinInfoTitle').textContent(), /마이쉘/);

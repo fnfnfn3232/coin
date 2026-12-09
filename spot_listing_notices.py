@@ -5,6 +5,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
+from upbit_listing_dates import archived_upbit_dates, parse_upbit_listing
 
 KST = timezone(timedelta(hours=9))
 PAIR = r"[A-Z0-9]{1,30}"
@@ -193,30 +194,6 @@ def bybit_records(fetch_html, category, now, history_page=7):
     return output
 
 
-def parse_upbit_listing(body, published, url):
-    result = {}
-    for line in NoticeBlocks(body).blocks:
-        cells = [cell.strip() for cell in line.strip(" |").split("|")]
-        if len(cells) != 5:
-            continue
-        base = re.search(rf"\(({PAIR})\)$", cells[0])
-        date = re.fullmatch(r"(\d{1,2})월\s*(\d{1,2})일\s*(\d{1,2})시(?:\s*(\d{1,2})분)?\s*(?:예정)?", cells[4])
-        quotes = re.split(r"\s*,\s*", cells[1])
-        if not base or not date or any(quote not in ("KRW", "BTC", "USDT") for quote in quotes):
-            continue
-        month, day, hour, minute = [int(part or 0) for part in date.groups()]
-        try:
-            year = published.year + (published.month == 12 and month == 1)
-            at = int(datetime(year, month, day, hour, minute, tzinfo=KST).timestamp())
-        except ValueError:
-            continue
-        if not published - timedelta(days=1) <= datetime.fromtimestamp(at, KST).replace(tzinfo=published.tzinfo) <= published + timedelta(days=30):
-            continue
-        for quote in quotes:
-            result[f"{base[1]}/{quote}"] = trading_date(at, url)
-    return result
-
-
 def upbit_dates(fetch):
     last_error = None
     for endpoint in (UPBIT, UPBIT_BACKUP):
@@ -234,14 +211,17 @@ def upbit_dates_from_endpoint(fetch, endpoint):
     if not notices:
         raise ValueError("empty_upbit_listing_feed")
     output = {}
-    eligible = [item for item in notices if "신규 거래지원" in item.get("title", "")]
+    eligible = [item for item in notices if re.search(r"신규 거래지원|마켓 디지털 자산 추가", item.get("title", ""))]
     for item in eligible[:12]:
         id_ = str(item.get("id") or "")
-        if not id_.isdigit() or not (at := iso_timestamp(item.get("listed_at"))):
+        if not id_.isdigit():
             continue
         detail = fetch(f"{endpoint}/{id_}?os=web")["data"]
+        at = iso_timestamp(detail.get("first_listed_at") or item.get("first_listed_at") or item.get("listed_at"))
+        if not at:
+            continue
         url = f"https://www.upbit.com/service_center/notice?id={id_}"
-        for pair, entry in parse_upbit_listing(detail.get("body") or "", datetime.fromtimestamp(at, KST), url).items():
+        for pair, entry in parse_upbit_listing(detail.get("body") or "", datetime.fromtimestamp(at, KST), url, detail.get("title") or item.get("title") or "").items():
             output.setdefault(pair, entry)
     return output
 
@@ -408,7 +388,11 @@ def collect_listing_notices(fetch, fetch_html, previous, now):
         for notice, at, symbols, quotes in UPBIT_REVIEWED_STARTS
         for symbol in symbols.split() for quote in quotes.split()
     }
-    listings["upbit"] = {**reviewed_upbit, **listings["upbit"]}
+    upbit_archive = archived_upbit_dates()
+    for pair, entry in {**reviewed_upbit, **listings["upbit"]}.items():
+        if entry["date"] >= upbit_archive.get(pair, {}).get("date", ""):
+            upbit_archive[pair] = entry
+    listings["upbit"] = upbit_archive
     for exchange, seeds in REVIEWED_DATES.items():
         reviewed = {pair: {"date": day, "url": url} for day, url, pairs in seeds for pair in pairs}
         listings[exchange] = {**reviewed, **listings.get(exchange, {})}
