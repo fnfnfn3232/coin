@@ -9,6 +9,10 @@ async function main() {
   const snapshot = require('./test_market_fixture.cjs')();
   snapshot.coinInfo.BTC = { koreanName: '비트코인', englishName: 'Bitcoin', sources: { bithumb: { description: '비트코인 소개 테스트' } }, listings: {} };
   snapshot.coinInfo.AI = { koreanName: '슬리플리스', englishName: 'Sleepless AI', sources: { bithumb: { description: '다른 코인의 소개' } }, listings: {} };
+  snapshot.coinInfo.JOE = { symbol: 'JOE', koreanName: '트레이더조', englishName: 'JOE',
+    sources: { bithumb: { description: 'JOE 소개 연결 테스트' } }, listings: {} };
+  snapshot.coinInfo.STAMP = { symbol: 'STAMP', koreanName: '스탬프', englishName: 'STAMP',
+    sources: { bithumb: { description: '거래소 문맥 소개 테스트' } }, listings: {} };
   snapshot.upbitWalletNetworks = { source: 'upbit_wallet_status', sourceUrl: 'https://upbit.com/service_center/wallet_status',
     checkedAt: Math.floor(Date.now() / 1000), stale: false, assets: {
       BTC: [{ netType: 'BTC', name: 'Bitcoin' }],
@@ -130,6 +134,8 @@ async function main() {
     });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     const coinRequests = [];
+    const introductionRequests = [];
+    let introductionFailure = false;
     const bithumbRequests = [];
     let bithumbFailure = false;
     const coinPosts = [
@@ -156,9 +162,12 @@ async function main() {
           items: rows.map(({ body, ...post }) => post), includedPosts: rows, total: rows.length, page: 1,
         }, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' } });
       }
-      if (url.pathname === '/api/coin-info') return route.fulfill({ json: {
-        symbol: url.searchParams.get('symbol'), info: snapshot.coinInfo[url.searchParams.get('symbol')], generatedAt: snapshot.generatedAt,
-      }, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' } });
+      if (url.pathname === '/api/coin-info') {
+        const symbol = url.searchParams.get('symbol'); introductionRequests.push(symbol);
+        return route.fulfill({ status: introductionFailure ? 503 : 200, json: introductionFailure ? { error: 'unavailable' } : {
+          symbol, info: snapshot.coinInfo[symbol], generatedAt: snapshot.generatedAt,
+        }, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' } });
+      }
       const data = url.pathname === '/api/session' ? { authenticated: true, role: 'admin' }
         : url.pathname === '/api/market-data' ? snapshot : url.pathname === '/api/news' ? { items: [] }
           : url.pathname === '/api/board/posts' ? { posts: [] } : url.pathname === '/api/board/categories' ? { categories: [] } : {};
@@ -233,6 +242,53 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('#coinInfoBody').textContent.includes('비트코인 소개 테스트'));
     await page.locator('#coinInfoCloseBtn').click();
     await page.evaluate(() => { data.detailsPartial = false; });
+    await page.evaluate(() => {
+      data.detailsPartial = true;
+      data.coinInfo.JOE = { symbol: 'JOE', koreanName: '트레이더조', englishName: 'JOE', identityOnly: true };
+      data.upbitAssetNames.JOE = { symbol: 'JOE', koreanName: '조', englishName: 'Joe', source: 'upbit_market_all',
+        active: true, markets: ['BTC-JOE', 'USDT-JOE'] };
+      data.upbitAuditReports[0].rows.push([9999, 'JOE', '100', '101', '101%']);
+      state.board = 'binance';
+    });
+    assert.equal(await page.evaluate(() => window.BlockscopeCoinDetailCache.write('intro:JOE', comparisonCacheOwner(),
+      { symbol: 'JOE', generatedAt: data.snapshotVersion || data.generatedAt, info: { englishName: 'Unrelated Project' } },
+      Date.now(), Date.now() + 3600000, () => true)), true);
+    await page.locator('#auditSearchForm input').fill('JOE');
+    await coinButton('JOE').click();
+    await page.waitForFunction(() => document.querySelector('#coinInfoBody').textContent.includes('JOE 소개 연결 테스트'), null, { timeout: 5000 });
+    assert.equal(introductionRequests.filter(symbol => symbol === 'JOE').length, 1, 'an invalid cached identity falls back to one per-coin request');
+    assert.match(await page.locator('#coinInfoTitle').textContent(), /조/);
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      assert.equal(await page.locator('#coinInfoModal').evaluate(modal => modal.scrollWidth <= modal.clientWidth + 1), true);
+      if (process.env.AUDIT_SCREENSHOT_PREFIX) await page.locator('#coinInfoModal').screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-joe-${width}.png` });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator('#coinInfoCloseBtn').click();
+    await coinButton('JOE').click();
+    assert.match(await page.locator('#coinInfoBody').textContent(), /JOE 소개 연결 테스트/, 'a verified introduction reopens immediately');
+    await page.locator('#coinInfoCloseBtn').click();
+    await page.waitForFunction(() => !coinIntroductionRequests.has('JOE'));
+    introductionFailure = true;
+    await page.evaluate(async () => {
+      await window.BlockscopeCoinDetailCache.removePrefix(comparisonCacheOwner(), 'intro:JOE');
+      data.coinInfo.JOE = { symbol: 'JOE', englishName: 'JOE', koreanName: '트레이더조', identityOnly: true };
+    });
+    await coinButton('JOE').click();
+    await page.locator('[data-coin-intro-retry]').waitFor();
+    introductionFailure = false;
+    await page.locator('[data-coin-intro-retry]').click();
+    await page.waitForFunction(() => document.querySelector('#coinInfoBody').textContent.includes('JOE 소개 연결 테스트'), null, { timeout: 5000 });
+    await page.locator('#coinInfoCloseBtn').click();
+    await page.evaluate(() => openCoinInfo('STAMP', { symbol: 'STAMP', englishName: 'STAMP', koreanName: '스탬프',
+      exchange: 'upbit', coinInfoContext: 'audit' }));
+    await page.waitForFunction(() => document.querySelector('#coinInfoBody').textContent.includes('거래소 문맥 소개 테스트'), null, { timeout: 5000 });
+    await page.locator('#coinInfoCloseBtn').click();
+    await page.evaluate(() => {
+      delete data.upbitAssetNames.JOE;
+      data.upbitAuditReports[0].rows = data.upbitAuditReports[0].rows.filter(row => row[1] !== 'JOE');
+      data.detailsPartial = false;
+    });
     await page.locator('#auditSearchForm input').fill('AI');
     await coinButton('AI').click();
     assert.match(await page.locator('#coinInfoTitle').textContent(), /젠신/);

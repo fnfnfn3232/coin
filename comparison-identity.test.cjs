@@ -39,6 +39,23 @@ test('official ticker-shaped project names work independently of cap/supply veri
   assert.equal(identity.matches(domestic('B3'), gate('B3', 'B3 Base'), context), true);
 });
 
+test('reviewed introduction names do not relax price identity or contradictory contract guards', () => {
+  const row = { symbol: 'JOE', englishName: 'Joe', koreanName: '조' };
+  const info = { symbol: 'JOE', englishName: 'JOE', koreanName: '트레이더조' };
+  assert.equal(identity.matchesIntroduction(row, info, { baseBoard: 'upbit' }), true);
+  assert.equal(identity.matchesIntroduction(row, { ...info, englishName: 'Trader Joe' }, { baseBoard: 'upbit' }), true);
+  assert.equal(identity.matches(row, info, { baseBoard: 'upbit' }), false);
+  assert.equal(identity.matchesIntroduction(row, { ...info, englishName: 'Unrelated Joe' }), false);
+  assert.equal(identity.matchesIntroduction(row, { ...info, symbol: 'OTHER' }), false);
+  assert.equal(identity.matchesIntroduction({ ...row, assetIdentityConflict: true }, info), false);
+  assert.equal(identity.matchesIntroduction({ ...row, coingeckoId: 'joe', marketIdentityVerified: true },
+    { ...info, coingeckoId: 'other', marketIdentityVerified: true }), false);
+  const contracts = address => ({ contracts: [['ETH', '0x' + address.repeat(40)]] });
+  assert.equal(identity.matchesIntroduction({ ...row, comparisonIdentity: contracts('a') },
+    { ...info, comparisonIdentity: contracts('b') }), false);
+  assert.equal(identity.matchesIntroduction({ symbol: 'AI', englishName: 'Gensyn' }, { symbol: 'AI', englishName: 'Sleepless AI' }), false);
+});
+
 test('gaming BEAM maps to exchange-specific BEAMX, never privacy BEAM', () => {
   const row = domestic('BEAM', 'Beam');
   assert.equal(identity.symbol(gate('BEAMX', 'Beam'), 'gateio'), 'BEAM');

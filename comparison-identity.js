@@ -40,6 +40,7 @@
     SKL: ["skale", "skalenetwork"], SNX: ["synthetix", "synthetixnetworktoken"], SSV: ["ssvtoken", "ssvnetwork"],
     STRK: ["starknet", "starknettoken"], SUSHI: ["sushi", "sushiswap"], TRB: ["tellor", "tellortributes"],
     USDC: ["usdc", "usdcoin"], USDE: ["usdethena", "ethenausde"],
+    JOE: ["joe", "traderjoe"],
     VIRTUAL: ["virtualprotocol", "virtualsprotocol"],
     WLFI: ["worldlibertyfinancial", "월리파", "월드파이"],
     // Confirmed branding-only changes; see the official sources in server-auth/README.md.
@@ -94,6 +95,23 @@
     const key = String(row?.symbol || "").toUpperCase();
     const matched = canonical?.englishName && matches(row, { ...canonical, symbol: key }, context);
     return nativeContentAsset(key, matched ? canonical.englishName : row?.englishName || key);
+  }
+
+  function matchesIntroduction(row, candidate, context = {}) {
+    if (matches(row, candidate, context)) return true;
+    const key = symbol(row, context.baseBoard);
+    if (!key || key !== symbol(candidate, context.referenceBoard)
+      || row.assetIdentityConflict === true || candidate.assetIdentityConflict === true) return false;
+    if (row.marketIdentityVerified === true && candidate.marketIdentityVerified === true
+      && row.coingeckoId && candidate.coingeckoId && row.coingeckoId !== candidate.coingeckoId) return false;
+    const own = contracts(row, context.info, context.baseBoard);
+    const foreign = contracts(candidate, context.referenceInfo, context.referenceBoard);
+    for (const chain of new Set(own.map(item => item[0]))) {
+      const other = foreign.filter(item => item[0] === chain);
+      if (other.length && !own.some(item => item[0] === chain && other.some(value => value[1] === item[1]))) return false;
+    }
+    // Reviewed project names apply to text only, never to exchange price identity.
+    return contentAliases(row).includes(contentNameKey(candidate.englishName));
   }
 
   function symbol(row, board) {
@@ -216,7 +234,7 @@
       .map(key => [key, [...new Set([...(aliases[key] || []), ...(contentNames[key] || []), ...(listingNames[key] || [])])].sort()]));
   }
 
-  const api = Object.freeze({ matches, symbol, contracts, uniqueCatalog, contentAsset, contentAliases, contentTarget, listingNameAliases });
+  const api = Object.freeze({ matches, matchesIntroduction, symbol, contracts, uniqueCatalog, contentAsset, contentAliases, contentTarget, listingNameAliases });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BlockscopeComparisonIdentity = api;
 })(globalThis);

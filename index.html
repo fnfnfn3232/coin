@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-stVnuIbzWA10kTvzSfgKW2bppCqRB08pTEBmJ2ZJDaY='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-ZbsAUWRwJyMEOtQUGxCDUT+8rDukmITTiMqFCGzqc6o='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -7650,7 +7650,7 @@
     @media(max-width: 640px) { .coin-issues-panel { padding: 18px 14px; } .coin-info-tabs { padding: 0 14px; } }
   </style>
   <script src="./vendor/js-md5.min.js"></script>
-  <script src="./comparison-identity.js?v=493f9469cd03"></script>
+  <script src="./comparison-identity.js?v=46274cbb1493"></script>
   <script src="./app-update.js?v=20261031-1"></script>
   <script src="./audit-report.js?v=20261031-2"></script>
   <script src="./coin-detail-cache.js?v=1"></script>
@@ -15837,7 +15837,8 @@
         const info = data.coinInfo?.[key] || {};
         if (fallbackRow?.coinInfoContext === "audit") {
           const matches = Boolean(fallbackRow.englishName && info.englishName
-            && window.BlockscopeComparisonIdentity.matches({ ...fallbackRow, symbol: key }, { ...info, symbol: key }, { baseBoard: fallbackRow.exchange === "bithumb" ? "bithumb" : "upbit" }));
+            && window.BlockscopeComparisonIdentity.matchesIntroduction({ ...fallbackRow, symbol: key }, { ...info, symbol: key },
+              { baseBoard: fallbackRow.exchange === "bithumb" ? "bithumb" : "upbit", referenceInfo: info }));
           return { symbol: key, koreanName: fallbackRow.koreanName || fallbackRow.name || key,
             englishName: fallbackRow.englishName || key, sources: matches ? info.sources || {} : {},
             listings: matches ? info.listings || {} : {} };
@@ -15999,18 +16000,23 @@
         const pending = Promise.resolve().then(async () => {
           const saved = await window.BlockscopeCoinDetailCache?.read("intro:" + symbol, access.owner, 86400000, access.allowed);
           if (!access.allowed()) return;
-          const payload = saved?.payload || await fetchServerAuth(`/api/coin-info?symbol=${encodeURIComponent(symbol)}`, { method: "GET", timeoutMs: 12000 });
+          const expected = fallbackRow || getCoinInfo(symbol);
+          const context = { baseBoard: fallbackRow?.exchange || state.board };
+          const valid = payload => payload?.symbol === symbol && Number(payload.generatedAt) > 0
+            && (!payload.info || window.BlockscopeComparisonIdentity?.matchesIntroduction(
+              { ...expected, symbol }, { ...payload.info, symbol }, { ...context, referenceInfo: payload.info }));
+          const cached = saved && valid(saved.payload);
+          const payload = cached ? saved.payload : await fetchServerAuth(`/api/coin-info?symbol=${encodeURIComponent(symbol)}`, { method: "GET", timeoutMs: 12000 });
           if (!access.allowed() || !needsCoinIntroduction(symbol)) return;
-          const expected = getCoinInfo(symbol, fallbackRow), info = payload.info;
-          if (payload.symbol !== symbol || !(Number(payload.generatedAt) > 0)
-            || (info && !window.BlockscopeComparisonIdentity?.matches({ ...info, symbol }, expected, { baseBoard: state.board }))) throw new Error("coin_introduction_identity_unconfirmed");
+          const info = payload.info;
+          if (!valid(payload)) throw new Error("coin_introduction_identity_unconfirmed");
           data.coinInfo[symbol] = { ...(info || data.coinInfo[symbol] || expected), identityOnly: false, _introVersion: payload.generatedAt };
           coinLogoIndex = null;
           refreshOpenCoinInfo();
-          if (!saved) window.BlockscopeCoinDetailCache?.write("intro:" + symbol, access.owner, payload, Date.now(), getServerAuthTokenExpiry(), access.allowed);
+          if (!cached) window.BlockscopeCoinDetailCache?.write("intro:" + symbol, access.owner, payload, Date.now(), getServerAuthTokenExpiry(), access.allowed);
         }).catch(() => {
           if (access.allowed() && needsCoinIntroduction(symbol) && (!data.coinInfo?.[symbol] || data.coinInfo[symbol].identityOnly)
-            && coinIssuesView?.symbol === symbol) coinInfoBody.innerHTML = '<p class="muted" role="status">소개 자료 연결이 지연되고 있습니다. 다시 열면 재시도합니다.</p>';
+            && coinIssuesView?.symbol === symbol) coinInfoBody.innerHTML = '<p class="muted" role="status">소개 자료를 불러오지 못했습니다.</p><button type="button" data-coin-intro-retry>다시 시도</button>';
         }).finally(() => { if (coinIntroductionRequests.get(symbol) === pending) coinIntroductionRequests.delete(symbol); });
         coinIntroductionRequests.set(symbol, pending);
         return pending;
@@ -16334,6 +16340,11 @@
       }
 
       document.getElementById("coinIntroTab").addEventListener("click", () => setCoinInfoTab(false));
+      coinInfoBody.addEventListener("click", event => {
+        if (!event.target.closest("[data-coin-intro-retry]") || !coinIssuesView) return;
+        coinInfoBody.innerHTML = '<p class="muted" role="status">코인 소개를 불러오는 중입니다.</p>';
+        requestCoinIntroduction(coinIssuesView.symbol, coinIssuesView.fallbackRow);
+      });
       window.addEventListener("beforeunload", event => {
         if (!coinIssueDraftChanged() && !coinIssuesView?.busy) return;
         event.preventDefault();
