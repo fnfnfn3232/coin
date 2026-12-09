@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-ZbsAUWRwJyMEOtQUGxCDUT+8rDukmITTiMqFCGzqc6o='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-7x5tAyrnuvzVVlWOxRLof0oizO/xKhsWc7GgwVXqjbA='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -13071,7 +13071,8 @@
               ? fullReportRows.filter(row => row.change.state === upbitAuditFilter)
               : upbitAuditFilter === "unmatched" ? [...fullReportRows.filter(row => row.change.state === "new"), ...removedRows] : listedAuditRows;
         const marketFilters = [...Object.entries(UPBIT_AUDIT_MARKET_GROUPS), ["all", "전체 마켓"]];
-        const showBtcListing = upbitAuditMarketFilter === "BTC";
+        const listingQuote = ["KRW", "BTC"].includes(upbitAuditMarketFilter) ? upbitAuditMarketFilter : "";
+        const listingLabel = listingQuote === "KRW" ? "원화" : "BTC";
         const matchesMarket = (row, market) => market === "all" || row.marketGroup === market;
         const matchedMarketRows = baseRows.filter(row => matchesMarket(row, upbitAuditMarketFilter));
         const riskCount = matchedMarketRows.filter(row => auditRiskFlags(row, "upbit").length).length;
@@ -13084,7 +13085,7 @@
             ))
           : marketRows;
         const filteredRows = searchedRows.map((row, index) => ({ row, index,
-          listingDate: upbitAuditSort.startsWith("listing-") ? upbitAuditBtcListing(row)?.date || null : null })).sort((a, b) => {
+          listingDate: upbitAuditSort.startsWith("listing-") ? upbitAuditListing(row, listingQuote)?.date || null : null })).sort((a, b) => {
           if (upbitAuditSort === "report") return a.index - b.index;
           if (upbitAuditSort.startsWith("change-")) {
             if (a.row.change.delta === null || b.row.change.delta === null) return UpbitAuditReport.compareDelta(a.row.change, b.row.change) || a.index - b.index;
@@ -13165,7 +13166,7 @@
                 ${upbitAuditQuery ? '<button type="button" data-audit-clear>초기화</button>' : ""}
               </form>
               ${renderAuditRiskFilter("upbit", upbitAuditRiskOnly, riskCount)}
-              ${showBtcListing ? `<select class="audit-listing-mobile-sort" id="auditListingSortSelect" aria-label="BTC 상장일 정렬">${[["report", "상장일 정렬"], ["listing-desc", "최근 상장순"], ["listing-asc", "오래된 상장순"]].map(([key, label]) => `<option value="${key}"${(upbitAuditSort.startsWith("listing-") ? upbitAuditSort : "report") === key ? " selected" : ""}>${label}</option>`).join("")}</select>` : ""}
+              ${listingQuote ? `<select class="audit-listing-mobile-sort" id="auditListingSortSelect" aria-label="${listingLabel} 상장일 정렬">${[["report", "상장일 정렬"], ["listing-desc", "최근 상장순"], ["listing-asc", "오래된 상장순"]].map(([key, label]) => `<option value="${key}"${(upbitAuditSort.startsWith("listing-") ? upbitAuditSort : "report") === key ? " selected" : ""}>${label}</option>`).join("")}</select>` : ""}
               <p class="audit-meta">총 ${formatNumber(filteredRows.length, 0)}개 · ${upbitAuditPage} / ${totalPages} 페이지</p>
             </div>
             <details class="audit-method"><summary>수량·증감 산정 기준</summary><p class="audit-note">
@@ -13180,12 +13181,12 @@
             </p></details>
             ${visibleRows.length ? `
               <div class="audit-table-wrap">
-                <table class="audit-table${previousReport ? " audit-table-compare" : ""}${showBtcListing ? " audit-table-listing" : ""}">
+                <table class="audit-table${previousReport ? " audit-table-compare" : ""}${listingQuote ? " audit-table-listing" : ""}">
                   <thead>
                     <tr>
                       <th class="audit-no" title="보고서 번호">번호</th>
                       <th class="audit-coin">코인</th>
-                      ${showBtcListing ? `<th class="audit-listing" aria-sort="${upbitAuditSort === "listing-asc" ? "ascending" : upbitAuditSort === "listing-desc" ? "descending" : "none"}"><button class="audit-column-sort${upbitAuditSort.startsWith("listing-") ? " is-active" : ""}" type="button" data-audit-sort="listing" title="${upbitAuditSort === "listing-desc" ? "오래된 상장일 순으로 정렬" : "최근 상장일 순으로 정렬"}">상장일${upbitAuditSort === "listing-asc" ? " ↑" : upbitAuditSort === "listing-desc" ? " ↓" : ""}</button></th>` : ""}
+                      ${listingQuote ? `<th class="audit-listing" aria-sort="${upbitAuditSort === "listing-asc" ? "ascending" : upbitAuditSort === "listing-desc" ? "descending" : "none"}"><button class="audit-column-sort${upbitAuditSort.startsWith("listing-") ? " is-active" : ""}" type="button" data-audit-sort="listing" title="${listingLabel} 마켓 · ${upbitAuditSort === "listing-desc" ? "오래된 상장일 순으로 정렬" : "최근 상장일 순으로 정렬"}">상장일${upbitAuditSort === "listing-asc" ? " ↑" : upbitAuditSort === "listing-desc" ? " ↓" : ""}</button></th>` : ""}
                       <th class="audit-quantity">전산원장 수량 (A)</th>
                       <th class="audit-quantity">분산원장 수량 (B)</th>
                       ${previousReport ? `<th class="audit-change" aria-sort="${upbitAuditSort === "change-asc" ? "ascending" : upbitAuditSort === "change-desc" ? "descending" : "none"}"><button class="audit-column-sort" type="button" data-audit-sort="change">보유량 증감 (B)${upbitAuditSort === "change-asc" ? " ↑" : upbitAuditSort === "change-desc" ? " ↓" : ""}</button></th>` : ""}
@@ -13215,10 +13216,10 @@
                             <button class="coin-name coin-info-trigger" type="button" data-coin-info-symbol="${escapeAttr(row.symbol)}" data-audit-coin-info aria-label="${escapeAttr(`${row.name || row.symbol} 코인 정보 보기`)}">${renderCoinIdentity(row, row.name || row.symbol || "-")}</button>
                             ${renderAuditRiskBadges(row, "upbit")}
                             <span title="${escapeAttr(row.marketQuotes.length ? `업비트 상장 페어: ${row.marketQuotes.join(" / ")}` : "현재 업비트 상장 페어 미확인")}">${escapeHtml(row.symbol || "-")}${row.listed ? " · 현재 상장" : ""} · ${escapeHtml(UPBIT_AUDIT_MARKET_GROUPS[row.marketGroup])}</span>
-                            ${showBtcListing ? "" : renderUpbitAuditListingDates(row)}
+                            ${listingQuote ? "" : renderUpbitAuditListingDates(row)}
                             ${renderUpbitWalletNetworks(row.symbol)}
                           </td>
-                          ${showBtcListing ? `<td class="audit-listing" data-audit-listing><span class="audit-listing-label">BTC 상장일</span>${upbitAuditBtcListing(row) ? renderSpotListingDate({ pair: `${row.symbol}/BTC` }, "upbit", false) : '<span class="muted">미확인</span>'}</td>` : ""}
+                          ${listingQuote ? `<td class="audit-listing" data-audit-listing><span class="audit-listing-label">${listingLabel} 상장일</span>${upbitAuditListing(row, listingQuote) ? renderSpotListingDate({ pair: `${row.symbol}/${listingQuote}` }, "upbit", false) : '<span class="muted">미확인</span>'}</td>` : ""}
                           <td class="audit-quantity"><strong>${escapeHtml(row.ledgerQuantity)}</strong><span>전산원장</span>${previousReport ? `<div class="audit-ledger-change">${renderAuditChange(row.ledgerChange)}</div>` : ""}</td>
                           <td class="audit-quantity"><strong>${escapeHtml(row.blockchainQuantity)}</strong><span>분산원장</span></td>
                           ${previousReport ? `<td class="audit-change" data-audit-change="${escapeAttr(row.symbol)}"><span class="audit-change-label">보유량 증감 (B)</span>${renderAuditChange(row.change)}</td>` : ""}
@@ -19734,7 +19735,7 @@
         upbitAuditSort = ["report", "share-desc", "share-asc", "value-desc", "value-asc", "change-desc", "change-asc", "cap-desc", "cap-asc", "listing-desc", "listing-asc"].includes(payload.upbitAuditSort)
           ? String(payload.upbitAuditSort)
           : "report";
-        if (upbitAuditMarketFilter !== "BTC" && upbitAuditSort.startsWith("listing-")) upbitAuditSort = "report";
+        if (!["KRW", "BTC"].includes(upbitAuditMarketFilter) && upbitAuditSort.startsWith("listing-")) upbitAuditSort = "report";
         upbitAuditQuery = "";
         upbitAuditPage = 1;
         setViewMode(payload.viewMode, { writeHistory: false });
@@ -20097,8 +20098,9 @@
       }
     }
 
-      function upbitAuditBtcListing(row) {
-        return row.listed && row.marketQuotes.includes("BTC") ? spotListingDate({ pair: `${row.symbol}/BTC` }, "upbit") : null;
+      function upbitAuditListing(row, quote) {
+        return row.listed && ["KRW", "BTC"].includes(quote) && row.marketQuotes.includes(quote)
+          ? spotListingDate({ pair: `${row.symbol}/${quote}` }, "upbit") : null;
       }
 
       function renderUpbitAuditListingDates(row) {
@@ -20956,7 +20958,7 @@
         const auditMarketButton = clickTarget.closest("[data-audit-market]");
         if (auditMarketButton && ["all", "KRW", "BTC", "USDT", "other", "unknown"].includes(auditMarketButton.dataset.auditMarket)) {
           upbitAuditMarketFilter = auditMarketButton.dataset.auditMarket;
-          if (upbitAuditMarketFilter !== "BTC" && upbitAuditSort.startsWith("listing-")) upbitAuditSort = "report";
+          if (!["KRW", "BTC"].includes(upbitAuditMarketFilter) && upbitAuditSort.startsWith("listing-")) upbitAuditSort = "report";
           upbitAuditPage = 1;
           renderAuditPanel(); writeAppHistoryState(true);
           newsPanel.querySelector(`[data-audit-market="${upbitAuditMarketFilter}"]`)?.focus({ preventScroll: true });

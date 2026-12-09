@@ -41,6 +41,10 @@ async function main() {
   };
   snapshot.spotListings = { upbit: {
     'BTC/KRW': { date: '2020-01-02', url: 'https://www.upbit.com/service_center/notice?id=123' },
+    'BTC/USDT': { date: '2025-01-02', url: 'https://www.upbit.com/service_center/notice?id=128' },
+    'ETH/KRW': { date: '2023-06-07', url: 'https://www.upbit.com/service_center/notice?id=129' },
+    'ETH/BTC': { date: '2019-01-02', url: 'https://www.upbit.com/service_center/notice?id=130' },
+    'SOL/BTC': { date: '2024-01-02', url: 'https://www.upbit.com/service_center/notice?id=131' },
     'SHELL/KRW': { date: '2020-03-04', url: 'https://www.upbit.com/service_center/notice?id=124' },
     'SHELL/BTC': { date: '2021-04-05', url: 'https://www.upbit.com/service_center/notice?id=125' },
     'OSMO/BTC': { date: '2020-04-05', url: 'https://www.upbit.com/service_center/notice?id=127' },
@@ -685,6 +689,47 @@ async function main() {
       }
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await chooseMarket('KRW');
+    assert.deepEqual((await shownSymbols()).slice(0, 2), ['BTC', 'ETH'], 'ascending KRW dates do not reuse earlier BTC listings');
+    assert.match(await dateSort.getAttribute('title'), /원화 마켓/);
+    assert.equal(await page.locator('.audit-table thead th').nth(2).textContent(), '상장일 ↑');
+    assert.equal(await page.locator('[data-audit-symbol="BTC"] [data-audit-listing] time').textContent(), '2020-01-02');
+    assert.equal(await page.locator('[data-audit-symbol="ETH"] [data-audit-listing] time').textContent(), '2023-06-07');
+    assert.equal(await page.locator('[data-audit-symbol="ETH"] [data-audit-listing] a').getAttribute('href'), snapshot.spotListings.upbit['ETH/KRW'].url);
+    assert.equal(await page.locator('[data-audit-symbol="SOL"] [data-audit-listing] time').count(), 0, 'a BTC listing never fills a missing KRW date');
+    assert.equal(await page.locator('[data-audit-symbol="BTC"] .audit-coin .audit-listing-date').count(), 0);
+    await dateSort.click();
+    assert.deepEqual((await shownSymbols()).slice(0, 2), ['ETH', 'BTC'], 'latest KRW listing first, unknown dates last');
+    await page.reload(); await page.waitForSelector('[data-audit-listing]');
+    assert.equal(await page.evaluate(() => upbitAuditMarketFilter), 'KRW');
+    assert.equal(await page.evaluate(() => upbitAuditSort), 'listing-desc');
+    assert.deepEqual((await shownSymbols()).slice(0, 2), ['ETH', 'BTC']);
+    await page.locator('[data-audit-page="2"]').click();
+    await dateSort.click();
+    assert.equal(await page.evaluate(() => upbitAuditPage), 1);
+    assert.deepEqual((await shownSymbols()).slice(0, 2), ['BTC', 'ETH']);
+    for (const comparison of [reports[1].reportId, 'none']) {
+      await page.locator('#auditComparisonSelect').selectOption(comparison);
+      for (const width of [2182, 1440, 1280, 1024, 821, 820, 390, 320]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await assertAuditFits();
+        if (width <= 820) {
+          assert.equal(await page.locator('#auditListingSortSelect').getAttribute('aria-label'), '원화 상장일 정렬');
+          await page.locator('#auditListingSortSelect').selectOption('listing-desc');
+          assert.deepEqual((await shownSymbols()).slice(0, 2), ['ETH', 'BTC']);
+          await page.locator('#auditListingSortSelect').selectOption('listing-asc');
+          assert.deepEqual((await shownSymbols()).slice(0, 2), ['BTC', 'ETH']);
+        }
+        if (process.env.AUDIT_SCREENSHOT_PREFIX && [1280, 390].includes(width)) {
+          await page.screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-krw-listing-${comparison === 'none' ? 'single' : 'compare'}-${width}.png`, fullPage: true });
+        }
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await chooseMarket('USDT');
+    assert.equal(await page.evaluate(() => upbitAuditSort), 'report', 'hidden listing sorts do not remain active on other markets');
+    assert.equal(await dateSort.count(), 0);
+    await chooseMarket('BTC');
     await page.locator('#auditComparisonSelect').selectOption(reports[1].reportId);
     await page.locator('[data-audit-exchange="bithumb"]').click();
     const bithumbRow = symbol => page.locator(`[data-bithumb-audit-symbol="${symbol}"]`);
