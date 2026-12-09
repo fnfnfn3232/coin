@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-l6ZDxI9OQXqPV58p+nKVHB/hY1Kyh7BHU5RJW004F7w='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-MDy22UYBmY+ikfZ31Eg72pxT+sLn4LDdmuwUl+atBXY='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -1831,26 +1831,31 @@
       .bithumb-audit-table { table-layout: fixed; }
       .bithumb-audit-table th, .bithumb-audit-table td { overflow-wrap: anywhere; white-space: normal; }
       .bithumb-audit-table .audit-no { width: 4%; }
-      .bithumb-audit-table .audit-coin { width: 16%; }
-      .bithumb-audit-table .audit-quantity { width: 17%; }
-      .bithumb-audit-table .audit-market { width: 12%; }
+      .bithumb-audit-table .audit-coin { width: 14%; }
+      .bithumb-audit-table .audit-quantity { width: 15%; }
+      .bithumb-audit-table .audit-market { width: 10.4%; }
       .bithumb-audit-table .audit-networks { width: 15%; }
       .bithumb-audit-network, .bithumb-audit-network small { display: block; }
       .bithumb-audit-network + .bithumb-audit-network { margin-top: 6px; }
       .bithumb-audit-network small { color: var(--muted); font-size: 11px; line-height: 1.5; }
       .bithumb-audit-table .bithumb-audit-label { display: none; }
+      .audit-table .audit-cap-label { display: none; }
       .audit-table.audit-table-compare { min-width: 0; }
       .audit-table-compare .audit-no { width: 4%; }
       .audit-table-compare .audit-coin { width: 12%; }
-      .audit-table-compare .audit-quantity { width: 11%; }
-      .audit-table-compare .audit-change { width: 13%; }
-      .audit-table-compare .audit-market { width: 9.5%; }
-      .audit-table-compare .audit-ratio { width: 11%; }
+      .audit-table-compare .audit-quantity { width: 10%; }
+      .audit-table-compare .audit-change { width: 12%; }
+      .audit-table-compare .audit-market { width: 8.6%; }
+      .audit-table-compare .audit-ratio { width: 9%; }
+      @media (min-width: 821px) {
+        .audit-table .audit-market { padding-inline: 8px; }
+      }
       @media (max-width: 820px) {
         .bithumb-audit-table td { width: auto !important; min-width: 0; }
         .bithumb-audit-table .audit-no { width: 28px !important; }
         .bithumb-audit-table .audit-networks { grid-column: 1 / -1; }
         .bithumb-audit-table .bithumb-audit-label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+        .audit-table .audit-cap-label { display: block; font-size: 11px; margin-bottom: 3px; }
         .audit-table.audit-table-compare { min-width: 0; }
         .audit-table td { display: block !important; }
         .audit-table td::before { display: none !important; }
@@ -2050,7 +2055,7 @@
       }
 
       .audit-no {
-        width: 5%;
+        width: 4%;
         color: var(--muted);
         font-weight: 800;
       }
@@ -2088,17 +2093,17 @@
       }
 
       .audit-quantity {
-        width: 12%;
+        width: 11%;
         font-variant-numeric: tabular-nums;
       }
 
       .audit-ratio {
-        width: 13%;
+        width: 10%;
         font-variant-numeric: tabular-nums;
       }
 
       .audit-market {
-        width: 11%;
+        width: 10%;
         font-variant-numeric: tabular-nums;
       }
 
@@ -12644,6 +12649,33 @@
         return `<strong>${row.priceKrw !== null ? escapeHtml(formatKrwPrice(row.priceKrw)) : "-"}</strong><span>${escapeHtml(row.priceLabel)}</span>${row.priceTime ? `<span>${escapeHtml(row.priceTime)}</span>` : ""}`;
       }
 
+      function auditReferenceMarketCap(identity) {
+        const fx = toPositiveNumber(data.fxUsdKrw);
+        for (const { exchange, row } of auditMarketReferences(identity)) {
+          const usd = toPositiveNumber(row.marketCapUsd), krw = toPositiveNumber(row.marketCapKrw);
+          if (usd === null && krw === null) continue;
+          const approximate = ["spot_coinmarketcap_reported", "spot_launch_supply_estimate"].includes(row.capSource);
+          const stale = Boolean(row.capStale || data.refreshIssues?.[exchange] || Date.now() / 1000 - Number(data.generatedAt || 0) > 1800);
+          return { marketCapUsd: usd ?? (fx !== null ? toPositiveNumber(krw / fx) : null), marketCapKrw: krw ?? (fx !== null ? toPositiveNumber(usd * fx) : null),
+            marketCapSortValue: usd ?? (fx !== null ? toPositiveNumber(krw / fx) : null), marketCapApproximate: approximate, marketCapStale: stale,
+            marketCapDetail: `${boardLabel(exchange)} · ${sourceLabel(row.capSource)}\n${sourceDetailLabel(row.capSourceDetail)}\n자료 기준: ${formatDateTime(data.generatedAt)}${approximate ? "\n자체 신고·공개 유통량 기반 참고 시총" : ""}${stale ? "\n갱신 지연 · 마지막 확인값" : ""}` };
+        }
+        return { marketCapUsd: null, marketCapKrw: null, marketCapSortValue: null, marketCapDetail: "동일 자산으로 확인된 시총 데이터 없음" };
+      }
+
+      function renderAuditMarketCap(row) {
+        const main = row.marketCapKrw !== null ? formatKrwShort(row.marketCapKrw)
+          : row.marketCapUsd !== null ? formatUsdShort(row.marketCapUsd) : "미확인";
+        const detail = [row.marketCapKrw !== null && row.marketCapUsd !== null ? formatUsdShort(row.marketCapUsd) : "",
+          row.marketCapApproximate ? "참고 시총" : "", row.marketCapStale ? "이전 확인" : ""].filter(Boolean).join(" · ");
+        return `<span class="audit-cap-label">시총</span><strong>${row.marketCapApproximate ? "약 " : ""}${escapeHtml(main)}</strong>${detail ? `<span>${escapeHtml(detail)}</span>` : ""}`;
+      }
+
+      function refreshAuditMarketCapCell(element, row) {
+        const cell = element.querySelector("[data-audit-cap]");
+        if (cell) { cell.innerHTML = renderAuditMarketCap(row); cell.title = row.marketCapDetail; }
+      }
+
       function refreshAuditPriceCells() {
         if (state.viewMode !== "audit" || isSiteLocked()) return;
         if (auditExchange === "bithumb") {
@@ -12651,6 +12683,7 @@
             const row = enrichBithumbAuditRow(model);
             const element = newsPanel.querySelector(`tr[data-bithumb-audit-symbol="${model.symbol}"]`);
             if (!element) continue;
+            refreshAuditMarketCapCell(element, row);
             const price = element.querySelector("[data-audit-price]");
             if (price) { price.innerHTML = `<span class="bithumb-audit-label">현재 가격</span>${renderAuditPrice(row)}`; price.title = row.priceDetail; }
             const value = element.querySelector("[data-audit-value] strong");
@@ -12663,6 +12696,7 @@
           const model = models.get(element.dataset.auditSymbol);
           if (!model) return;
           const row = enrichUpbitAuditRow(model);
+          refreshAuditMarketCapCell(element, row);
           const price = element.querySelector("[data-audit-price]");
           const value = element.querySelector("[data-audit-value] strong");
           if (price) { price.innerHTML = renderAuditPrice(row); price.title = row.priceDetail; }
@@ -12692,6 +12726,7 @@
         return {
           ...row,
           riskFlags: row.listed ? getAssetRiskFlags(marketRow, "upbit") : [],
+          ...auditReferenceMarketCap(row),
           totalSupply,
           priceKrw,
           holdingQuantity,
@@ -12847,7 +12882,7 @@
         const reference = auditReferencePrice({ ...market, exchange: "bithumb" });
         const priceKrw = reference?.priceKrw ?? toPositiveNumber(market.priceKrw);
         const circulatingSupply = toPositiveNumber(market.circulatingSupply);
-        return { ...market, exchange: "bithumb", internalInfo: info, holdingQuantity, priceKrw,
+        return { ...market, ...auditReferenceMarketCap({ ...market, exchange: "bithumb" }), exchange: "bithumb", internalInfo: info, holdingQuantity, priceKrw,
           priceLabel: reference?.priceLabel || `${market.priceStale ? "이전 시세 · " : ""}빗썸 KRW`, priceTime: reference?.priceTime || formatDateTime(data.generatedAt), priceDetail: reference?.priceDetail || "빗썸 원화 시세",
           supplyShare: holdingQuantity !== null && circulatingSupply !== null ? holdingQuantity / circulatingSupply * 100 : null,
           holdingValueKrw: holdingQuantity !== null && priceKrw !== null ? holdingQuantity * priceKrw : null };
@@ -12892,7 +12927,7 @@
         const rows = allRows.filter(row => !bithumbAuditState.riskOnly || auditRiskFlags(row, "bithumb").length)
           .filter(row => !query || [row.symbol, row.name, row.englishName, row.koreanName]
             .some(value => String(value || "").toLocaleLowerCase("ko-KR").replace(/\s+/g, "").includes(query)));
-        const field = ({ quantity: "holdingQuantity", share: "supplyShare", value: "holdingValueKrw" })[bithumbAuditState.sort.split("-")[0]];
+        const field = ({ quantity: "holdingQuantity", share: "supplyShare", value: "holdingValueKrw", cap: "marketCapSortValue" })[bithumbAuditState.sort.split("-")[0]];
         const direction = bithumbAuditState.sort.endsWith("-asc") ? 1 : -1;
         rows.sort((a, b) => Number.isFinite(a[field]) && Number.isFinite(b[field]) ? direction * (a[field] - b[field]) || a.symbol.localeCompare(b.symbol)
           : Number.isFinite(a[field]) ? -1 : Number.isFinite(b[field]) ? 1 : a.symbol.localeCompare(b.symbol));
@@ -12905,12 +12940,12 @@
           <div class="audit-head"><h2 class="audit-title">빗썸 내부 유통량</h2><a class="audit-source-link" href="https://www.bithumb.com/react/trade/order/BTC-KRW" target="_blank" rel="noopener noreferrer">빗썸 정보 보기</a></div>
           <div class="audit-toolbar"><form class="audit-search" id="bithumbAuditSearchForm"><input name="query" type="search" autocomplete="off" placeholder="코인명·심볼 검색" value="${escapeAttr(bithumbAuditState.query)}" maxlength="80"><button type="submit">검색</button></form>${renderAuditRiskFilter("bithumb", bithumbAuditState.riskOnly, riskCount)}<p class="audit-meta">총 ${formatNumber(rows.length, 0)}개 · ${bithumbAuditState.page} / ${pages} 페이지</p></div>
           <details class="audit-method"><summary>수량·기준 시각</summary><p class="audit-note">빗썸이 공개하는 내부 유통량으로, 분기 실사 보고서의 온체인 보유 수량과 구분합니다. 내부 유통량은 표시된 원본 기준 시각의 수량이며 이 화면을 보는 동안 1분마다 조회합니다. 조회 실패 시 마지막 확인값과 기준 시각을 유지합니다. 유통량 대비 비중은 전체 유통량을 기준으로 합니다. 입출금 전 빗썸의 최신 지원 체인과 중지 여부를 확인해야 합니다.</p></details>
-          ${rows.length ? `<div class="audit-table-wrap"><table class="audit-table bithumb-audit-table"><thead><tr><th class="audit-no">번호</th><th class="audit-coin">코인</th><th class="audit-quantity">${sortHeader("quantity", "빗썸 내부 유통량")}</th><th class="audit-market">${sortHeader("share", "유통량 대비 비중")}</th><th class="audit-market">총발행량</th><th class="audit-market">현재 가격</th><th class="audit-market">${sortHeader("value", "내부 보유가치")}</th><th class="audit-networks">지원 체인</th></tr></thead><tbody>${bithumbAuditState.visible.map((row, index) => {
+          ${rows.length ? `<div class="audit-table-wrap"><table class="audit-table bithumb-audit-table"><thead><tr><th class="audit-no">번호</th><th class="audit-coin">코인</th><th class="audit-quantity">${sortHeader("quantity", "빗썸 내부 유통량")}</th><th class="audit-market">${sortHeader("share", "유통량 대비 비중")}</th><th class="audit-market">총발행량</th><th class="audit-market">현재 가격</th><th class="audit-market" aria-sort="${bithumbAuditState.sort === "cap-asc" ? "ascending" : bithumbAuditState.sort === "cap-desc" ? "descending" : "none"}">${sortHeader("cap", "시총")}</th><th class="audit-market">${sortHeader("value", "내부 보유가치")}</th><th class="audit-networks">지원 체인</th></tr></thead><tbody>${bithumbAuditState.visible.map((row, index) => {
             const info = row.internalInfo, stale = info.quantityError || !info.sourceAt || Date.now() / 1000 - info.sourceAt > 600;
             return `<tr data-bithumb-audit-symbol="${escapeAttr(row.symbol)}"><td class="audit-no">${offset + index + 1}</td><td class="audit-coin"><button class="coin-name coin-info-trigger" type="button" data-coin-info-symbol="${escapeAttr(row.symbol)}" data-audit-coin-info>${renderCoinIdentity(row, row.name || row.symbol)}</button>${renderAuditRiskBadges(row, "bithumb")}<span>${escapeHtml(row.symbol)} · 빗썸 KRW</span></td>
               <td class="audit-quantity" title="${escapeAttr(`빗썸 내부 유통량 ${info.quantity ?? "미확인"} ${row.symbol}\n원본 기준 ${info.sourceAt ? formatDateTime(info.sourceAt) : "미확인"}\n조회 ${info.checkedAt ? formatDateTime(info.checkedAt) : "미확인"}`)}"><span class="bithumb-audit-label">내부 유통량</span><strong>${row.holdingQuantity === null ? "미확인" : formatNumber(row.holdingQuantity, 8)}${stale && row.holdingQuantity !== null ? '<small> · 이전 확인</small>' : ""}</strong><span>${info.changeRate != null ? `전일 대비 ${escapeHtml(info.changeRate)}%` : "전일 대비 미확인"}</span></td>
               <td class="audit-market"><span class="bithumb-audit-label">유통량 대비 비중</span><strong>${formatAuditSupplyShare(row.supplyShare)}</strong><span>유통량 ${toPositiveNumber(row.circulatingSupply) === null ? "미확인" : escapeHtml(formatTokenAmount(row.circulatingSupply))}</span></td>
-              <td class="audit-market"><span class="bithumb-audit-label">총발행량</span><strong>${toPositiveNumber(row.totalSupply) === null ? "미확인" : escapeHtml(formatTokenAmount(row.totalSupply))}</strong></td><td class="audit-market" data-audit-price title="${escapeAttr(row.priceDetail)}"><span class="bithumb-audit-label">현재 가격</span>${renderAuditPrice(row)}</td><td class="audit-market" data-audit-value><span class="bithumb-audit-label">내부 보유가치</span><strong>${row.holdingValueKrw === null ? "-" : formatKrwShort(row.holdingValueKrw)}</strong></td><td class="audit-networks"><span class="bithumb-audit-label">지원 체인</span>${renderBithumbAuditNetworks(row)}</td></tr>`;
+              <td class="audit-market"><span class="bithumb-audit-label">총발행량</span><strong>${toPositiveNumber(row.totalSupply) === null ? "미확인" : escapeHtml(formatTokenAmount(row.totalSupply))}</strong></td><td class="audit-market" data-audit-price title="${escapeAttr(row.priceDetail)}"><span class="bithumb-audit-label">현재 가격</span>${renderAuditPrice(row)}</td><td class="audit-market" data-audit-cap title="${escapeAttr(row.marketCapDetail)}">${renderAuditMarketCap(row)}</td><td class="audit-market" data-audit-value><span class="bithumb-audit-label">내부 보유가치</span><strong>${row.holdingValueKrw === null ? "-" : formatKrwShort(row.holdingValueKrw)}</strong></td><td class="audit-networks"><span class="bithumb-audit-label">지원 체인</span>${renderBithumbAuditNetworks(row)}</td></tr>`;
           }).join("")}</tbody></table></div>${pages > 1 ? `<div class="audit-pages">${Array.from({ length: pages }, (_, index) => `<button type="button" class="${index + 1 === bithumbAuditState.page ? "active" : ""}" data-bithumb-audit-page="${index + 1}">${index + 1}</button>`).join("")}</div>` : ""}` : '<p class="audit-empty">조건에 맞는 자산이 없습니다.</p>'}</div>`);
         syncLivePriceStream();
         requestBithumbAuditData();
@@ -13030,7 +13065,7 @@
             if (a.row.change.delta === null || b.row.change.delta === null) return UpbitAuditReport.compareDelta(a.row.change, b.row.change) || a.index - b.index;
             return UpbitAuditReport.compareDelta(a.row.change, b.row.change) * (upbitAuditSort === "change-desc" ? -1 : 1) || a.index - b.index;
           }
-          const sortField = upbitAuditSort.startsWith("share-") ? "supplyShare" : "holdingValueKrw";
+          const sortField = upbitAuditSort.startsWith("cap-") ? "marketCapSortValue" : upbitAuditSort.startsWith("share-") ? "supplyShare" : "holdingValueKrw";
           const aValue = a.row[sortField];
           const bValue = b.row[sortField];
           const aValid = Number.isFinite(aValue);
@@ -13128,6 +13163,7 @@
                         </button>
                       </th>
                       <th class="audit-market">현재 가격</th>
+                      <th class="audit-market" aria-sort="${upbitAuditSort === "cap-asc" ? "ascending" : upbitAuditSort === "cap-desc" ? "descending" : "none"}"><button class="audit-column-sort${upbitAuditSort.startsWith("cap-") ? " is-active" : ""}" type="button" data-audit-sort="cap">시총${upbitAuditSort === "cap-asc" ? " ↑" : upbitAuditSort === "cap-desc" ? " ↓" : ""}</button></th>
                       <th class="audit-market" aria-sort="${upbitAuditSort === "value-asc" ? "ascending" : upbitAuditSort === "value-desc" ? "descending" : "none"}">
                         <button class="audit-column-sort${upbitAuditSort.startsWith("value-") ? " is-active" : ""}" type="button" data-audit-sort="value" title="${upbitAuditSort === "value-desc" ? "클릭하면 낮은 순으로 정렬" : "클릭하면 높은 순으로 정렬"}">
                           업비트 보유가치${upbitAuditSort === "value-asc" ? " ↑" : upbitAuditSort === "value-desc" ? " ↓" : ""}
@@ -13154,6 +13190,7 @@
                           <td class="audit-market" title="${escapeAttr(row.supplyDetail)}"><strong>${row.totalSupply !== null ? escapeHtml(formatTokenAmount(row.totalSupply)) : "-"}</strong><span>${row.supplyError ? "이전 기발행수량" : "업비트 기발행수량"}</span></td>
                           <td class="audit-market"><strong>${escapeHtml(formatAuditSupplyShare(row.supplyShare))}</strong><span>분산원장 ÷ 총발행량</span></td>
                           <td class="audit-market" data-audit-price title="${escapeAttr(row.priceDetail)}">${renderAuditPrice(row)}</td>
+                          <td class="audit-market" data-audit-cap title="${escapeAttr(row.marketCapDetail)}">${renderAuditMarketCap(row)}</td>
                           <td class="audit-market" data-audit-value><strong>${row.holdingValueKrw !== null ? escapeHtml(formatKrwShort(row.holdingValueKrw)) : "-"}</strong><span>분산원장 × 참조 가격</span></td>
                           <td class="audit-ratio${low ? " is-low" : ""}">
                             <strong>${escapeHtml(row.reported ? row.ratio : "보고서 없음")}</strong>
@@ -19626,7 +19663,7 @@
         auditExchange = payload.auditExchange === "bithumb" ? "bithumb" : "upbit";
         upbitAuditRiskOnly = payload.upbitAuditRiskOnly === true;
         bithumbAuditState.riskOnly = payload.bithumbAuditRiskOnly === true;
-        bithumbAuditState.sort = /^(quantity|share|value)-(asc|desc)$/.test(payload.bithumbAuditSort || "") ? payload.bithumbAuditSort : "value-desc";
+        bithumbAuditState.sort = /^(quantity|share|value|cap)-(asc|desc)$/.test(payload.bithumbAuditSort || "") ? payload.bithumbAuditSort : "value-desc";
         upbitAuditComparisonId = typeof payload.upbitAuditComparisonId === "string" ? payload.upbitAuditComparisonId : "";
         upbitAuditFilter = ["listed", "report", "low", "increase", "decrease", "unmatched"].includes(payload.upbitAuditFilter)
           ? String(payload.upbitAuditFilter)
@@ -19634,7 +19671,7 @@
         upbitAuditMarketFilter = ["all", "KRW", "BTC", "USDT", "other", "unknown"].includes(payload.upbitAuditMarketFilter)
           ? payload.upbitAuditMarketFilter : "KRW";
         if (upbitAuditMarketFilter === "all" && payload.auditMarketTabsVersion !== 1) upbitAuditMarketFilter = "KRW";
-        upbitAuditSort = ["report", "share-desc", "share-asc", "value-desc", "value-asc", "change-desc", "change-asc"].includes(payload.upbitAuditSort)
+        upbitAuditSort = ["report", "share-desc", "share-asc", "value-desc", "value-asc", "change-desc", "change-asc", "cap-desc", "cap-asc"].includes(payload.upbitAuditSort)
           ? String(payload.upbitAuditSort)
           : "report";
         upbitAuditQuery = "";
@@ -20819,7 +20856,7 @@
           return;
         }
         const bithumbSort = clickTarget.closest("[data-bithumb-audit-sort]");
-        if (bithumbSort && ["quantity", "share", "value"].includes(bithumbSort.dataset.bithumbAuditSort)) {
+        if (bithumbSort && ["quantity", "share", "value", "cap"].includes(bithumbSort.dataset.bithumbAuditSort)) {
           const key = bithumbSort.dataset.bithumbAuditSort;
           bithumbAuditState.sort = bithumbAuditState.sort === `${key}-desc` ? `${key}-asc` : `${key}-desc`;
           bithumbAuditState.page = 1; renderAuditPanel(); writeAppHistoryState(true); return;
@@ -20892,7 +20929,7 @@
         const auditSortButton = clickTarget.closest("[data-audit-sort]");
         if (auditSortButton) {
           const sortField = String(auditSortButton.dataset.auditSort || "");
-          if (["share", "value", "change"].includes(sortField)) {
+          if (["share", "value", "change", "cap"].includes(sortField)) {
             const descendingSort = `${sortField}-desc`;
             upbitAuditSort = upbitAuditSort === descendingSort ? `${sortField}-asc` : descendingSort;
             upbitAuditPage = 1;

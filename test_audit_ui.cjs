@@ -44,6 +44,7 @@ async function main() {
     exchange, symbol: 'OSMO', koreanName: '오스모시스', englishName: 'Osmosis', name: '오스모시스',
     pair: `OSMO/${exchange === 'bithumb' ? 'KRW' : exchange === 'coinbase' ? 'USD' : 'USDT'}`,
     priceKrw: exchange === 'bithumb' ? 80 : null, priceUsd: exchange === 'coinbase' ? 0.05 : 0.04,
+    marketCapUsd: 25000000, marketCapKrw: 33750000000, capSource: 'synthetic_test',
     comparisonPriceAt: Date.now(),
   });
   if (process.env.UPBIT_ASSET_NAMES_TEST_FILE) Object.assign(snapshot.upbitAssetNames,
@@ -385,6 +386,35 @@ async function main() {
     assert.match(selections[5].label, /코인베이스/, 'ambiguous duplicate identities are rejected');
     assert.equal(selections[6].price, 82); assert.match(selections[6].label, /업비트/);
     assert.match(selections[7].label, /갱신 지연/, 'old values must not be promoted to live quotes');
+    const capGuards = await page.evaluate(() => {
+      const identity = { symbol: 'OSMO', englishName: 'Osmosis', koreanName: '오스모시스' };
+      const native = auditReferenceMarketCap(identity);
+      const source = data.boards.bithumb.find(row => row.symbol === 'OSMO');
+      const previous = { ...source };
+      source.capSource = 'spot_coinmarketcap_reported';
+      const approximate = renderAuditMarketCap(auditReferenceMarketCap(identity));
+      source.marketCapKrw = null;
+      const usdOnly = auditReferenceMarketCap(identity);
+      source.marketCapUsd = null;
+      const missing = auditReferenceMarketCap({ symbol: 'SHELL', englishName: 'MyShell' });
+      Object.assign(source, previous);
+      data.boards.bithumb.push({ ...source, symbol: 'SHELL', pair: 'SHELL/KRW', englishName: 'Unrelated Shell' }); resetComparisonIdentityCache();
+      const collision = auditReferenceMarketCap({ symbol: 'SHELL', englishName: 'MyShell' });
+      data.boards.bithumb.pop(); resetComparisonIdentityCache();
+      const before = data.generatedAt;
+      data.generatedAt = Math.floor(Date.now() / 1000) - 3600;
+      const stale = auditReferenceMarketCap(identity);
+      data.generatedAt = before;
+      return { native, approximate, usdOnly, missing, collision, stale };
+    });
+    assert.equal(capGuards.native.marketCapKrw, 33750000000, 'use the existing circulating market cap, never issued supply times reference price');
+    assert.match(capGuards.native.marketCapDetail, /빗썸/);
+    assert.match(capGuards.approximate, /약 .*참고 시총/s);
+    assert.equal(capGuards.usdOnly.marketCapKrw, 33750000000);
+    assert.equal(capGuards.missing.marketCapKrw, null);
+    assert.equal(capGuards.collision.marketCapKrw, null, 'matching only a ticker cannot transfer another asset market cap');
+    assert.equal(capGuards.stale.marketCapKrw, 33750000000, 'stale source caps stay visible');
+    assert.equal(capGuards.stale.marketCapStale, true);
     assert.ok(await page.evaluate(() => ['bithumb', 'coinbase', 'binance'].every(exchange => priceDifferenceSockets.has(exchange))));
     await page.locator('#auditSearchForm input').fill('');
     const mapped = await page.evaluate(() => {
@@ -502,6 +532,23 @@ async function main() {
     assert.equal(await page.evaluate(() => [...window.__auditSockets].filter(socket => socket.readyState === 1).length), 0, 'audit subscriptions stop on navigation');
     await page.locator('#resourcesMenuBtn').click();
     await page.locator('[data-resource-view="audit"]').first().click();
+    await page.locator('[data-audit-filter="listed"]').click();
+    await chooseMarket('all');
+    await page.locator('#auditSearchForm input').fill('');
+    await page.locator('[data-audit-sort="cap"]').click();
+    assert.equal(await page.locator('tr[data-audit-symbol]').first().getAttribute('data-audit-symbol'), 'BTC');
+    assert.equal(await page.locator('[data-audit-sort="cap"]').locator('..').getAttribute('aria-sort'), 'descending');
+    await page.locator('[data-audit-sort="cap"]').click();
+    assert.equal(await page.locator('tr[data-audit-symbol]').first().getAttribute('data-audit-symbol'), 'OSMO');
+    assert.equal(await page.locator('[data-audit-sort="cap"]').locator('..').getAttribute('aria-sort'), 'ascending');
+    await page.locator('[data-audit-page="2"]').click();
+    assert.equal(await page.locator('tr[data-audit-symbol] [data-audit-cap] strong').last().innerText(), '미확인');
+    await page.reload(); await page.waitForSelector('[data-audit-sort="cap"]');
+    assert.equal(await page.evaluate(() => upbitAuditSort), 'cap-asc');
+    await chooseMarket('BTC');
+    assert.deepEqual(await shownSymbols(), ['OSMO', 'SHELL']);
+    assert.match(await page.locator('[data-audit-symbol="OSMO"] [data-audit-cap]').innerText(), /337\.5억원/);
+    assert.match(await page.locator('[data-audit-symbol="SHELL"] [data-audit-cap]').innerText(), /미확인/);
     await page.locator('[data-audit-exchange="bithumb"]').click();
     const bithumbRow = symbol => page.locator(`[data-bithumb-audit-symbol="${symbol}"]`);
     assert.match(await bithumbRow('BTC').locator('.audit-quantity strong').innerText(), /49,491/);
@@ -511,6 +558,16 @@ async function main() {
     assert.match(await bithumbRow('ETH').locator('.audit-networks').innerText(), /Ethereum.*출금 중지/s);
     assert.match(await bithumbRow('USDT').locator('.audit-networks').innerText(), /Tron.*Ethereum.*Kaia.*Aptos/s);
     assert.match(await bithumbRow('BTC').locator('.audit-quantity').getAttribute('title'), /원본 기준/);
+    assert.match(await bithumbRow('BTC').locator('[data-audit-cap]').innerText(), /1,?350조원.*\$1T/s);
+    assert.match(await bithumbRow('USDT').locator('[data-audit-cap]').innerText(), /미확인/, 'global supply without a sourced cap is not silently used as market cap');
+    await page.locator('[data-bithumb-audit-sort="cap"]').click();
+    assert.equal(await page.locator('[data-bithumb-audit-symbol]').first().getAttribute('data-bithumb-audit-symbol'), 'BTC');
+    await page.locator('[data-bithumb-audit-sort="cap"]').click();
+    assert.equal(await page.locator('[data-bithumb-audit-symbol]').first().getAttribute('data-bithumb-audit-symbol'), 'ETH');
+    assert.equal(await page.locator('[data-bithumb-audit-symbol]').last().getAttribute('data-bithumb-audit-symbol'), 'USDT');
+    await page.evaluate(() => { data.boards.bithumb.find(row => row.symbol === 'BTC').marketCapKrw = 1000000000; refreshAuditPriceCells(); });
+    assert.equal(await bithumbRow('BTC').locator('[data-audit-cap] strong').innerText(), '10억원');
+    await page.evaluate(() => { data.boards.bithumb.find(row => row.symbol === 'BTC').marketCapKrw = 1350000000000000; refreshAuditPriceCells(); });
     const firstRequests = bithumbRequests.length;
     await page.evaluate(() => { renderAuditPanel(); renderAuditPanel(); });
     assert.equal(bithumbRequests.length, firstRequests, 'rendering does not fan out duplicate live requests');
@@ -548,13 +605,18 @@ async function main() {
     await page.evaluate(() => { bithumbAuditState.at = 0; requestBithumbAuditData(); });
     await page.waitForFunction(() => !bithumbAuditState.pending);
     assert.match(await bithumbRow('BTC').locator('.audit-quantity strong').innerText(), /50,000/);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator('[data-bithumb-audit-sort="cap"]').click();
+    await page.locator('[data-bithumb-audit-sort="cap"]').click();
     await bithumbRisk.check();
     await page.reload(); await page.waitForSelector('[data-bithumb-audit-symbol="ETH"]');
     assert.equal(await page.locator('[data-audit-exchange="bithumb"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await bithumbRisk.isChecked(), true);
+    assert.equal(await page.evaluate(() => bithumbAuditState.sort), 'cap-asc');
     await bithumbRisk.uncheck();
     await page.locator('[data-audit-exchange="upbit"]').click();
     assert.equal(await page.locator('#auditReportSelect').count(), 1);
+    await page.locator('[data-audit-sort="cap"]').click();
     await page.locator('[data-audit-filter="listed"]').click();
     await chooseMarket('all');
     await page.locator('#auditSearchForm input').fill('');
@@ -596,7 +658,7 @@ async function main() {
       if (process.env.AUDIT_SCREENSHOT_PREFIX) await page.screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-risk-upbit-${width}.png`, fullPage: true });
     }
     assert.deepEqual(errors, []);
-    console.log('PASS: exchange-specific audit risk badges and filters, non-KRW warnings, search, keyboard, reload, release/expiry, holdings, networks and responsive layout; existing Upbit/Bithumb audit checks retained');
+    console.log('PASS: sourced audit market caps, identity guards, unknown/stale values, numeric cap sorting and reload, market/risk filters, holdings, networks and responsive layout; existing Upbit/Bithumb audit checks retained');
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
