@@ -162,6 +162,8 @@ def parse_upbit_listing(body, published, url, title=""):
     lines = [re.sub(r"^[\s>*#\-]+", "", line).strip("*~ ") for line in body.splitlines()]
     legacy = set()
     for line in lines:
+        if re.match(r"거래\s*가능\s*마켓\s*[:：]", line):
+            legacy.update(f"{base}/{quote}" for base, quote in re.findall(rf"\b({SYMBOL})/(KRW|BTC|USDT)\b", line))
         match = re.fullmatch(r"(KRW|BTC|USDT|원화)\s*마켓\s*[:：]\s*([A-Z0-9,\s]+)", line)
         if match:
             legacy.update(f"{base}/{'KRW' if match[1] == '원화' else match[1]}" for base in re.split(r"[,\s]+", match[2])
@@ -172,6 +174,20 @@ def parse_upbit_listing(body, published, url, title=""):
         legacy.update(f"{base}/{quote}" for base, quote in re.findall(rf"\b({SYMBOL})/(KRW|BTC|USDT)\b", early_markets[1]))
     if not declared:
         declared = legacy or title_pairs(title)
+    if not declared:
+        section = re.search(r"\[(?:추가|신규)\s*(?:코인|디지털 자산)\](.*?)(?=\n\s*\[[^\]]+\]|\Z)", body, re.S)
+        if section:
+            bases = set()
+            for line in section[1].splitlines():
+                line = line.strip(' >*~\r')
+                if len(line) > 160:
+                    continue
+                for match in re.finditer(rf"(?:^|,\s*)({SYMBOL})\s*\([^()]+\)|^[A-Za-z][A-Za-z ]*\([^()]*\b({SYMBOL})\)", line):
+                    bases.add(match[1] or match[2])
+            quotes = {quote for quote in QUOTES if re.search(rf"\b{quote}\b[^()\n]{{0,20}}마켓", title)}
+            if re.search(r"원화\s*마켓", title):
+                quotes.add('KRW')
+            declared = {f"{base}/{quote}" for base in bases for quote in quotes}
     if not declared:
         return result
     starts = []
@@ -239,6 +255,20 @@ def parse_upbit_listing(body, published, url, title=""):
         intro = body[:early_markets.start()]
         if re.search(r"마켓.{0,150}오픈\s*되었습니다|마켓.{0,150}오픈 소식을 전해", intro):
             result = {pair: {"date": published.date().isoformat(), "url": url, "basis": "announcement"} for pair in declared}
+    if not result and re.search(r"신규\s*상장", title) and not re.search(r"예정|예고", title):
+        if any(re.search(r"업비트.{0,40}마켓\s*오픈", line) and not re.search(r"예정|예고|내일", line) for line in lines[:12]):
+            result = {pair: {"date": published.date().isoformat(), "url": url, "basis": "announcement"} for pair in declared}
+    if not result and re.search(r"마켓.*(?:오픈|상장).*이벤트", title) and not re.search(r"주년", title):
+        if any(re.search(r"업비트.{0,100}마켓.{0,10}(?:오픈합니다|추가되었습니다|오픈되었습니다)", line)
+               and not re.search(r"예정|예고|내일", line) for line in lines):
+            result = {pair: {"date": published.date().isoformat(), "url": url, "basis": "announcement"} for pair in declared}
+    if not result and re.search(r"마켓.*오픈\s*기념.*이벤트", title) and not re.search(r"주년", title):
+        result = {pair: {"date": published.date().isoformat(), "url": url, "basis": "announcement"} for pair in declared}
+    if not result and re.search(r"마켓", title):
+        if any(re.search(r"(?:원화|KRW|BTC|USDT)\s*마켓\s*거래\s*지원(?:을)?\s*개시합니다", line) for line in lines):
+            result = {pair: {"date": published.date().isoformat(), "url": url, "basis": "announcement"} for pair in declared}
+        elif any(re.search(r"업비트.{0,30}마켓에.{0,90}추가됩니다", line) and not re.search(r"예정|내일", line) for line in lines):
+            result = {pair: {"date": published.date().isoformat(), "url": url, "basis": "announcement"} for pair in declared}
     # Updates are newest first; never substitute a deposit or buy-order start.
     targets, revised = set(), set()
     for line in lines:
@@ -271,6 +301,11 @@ def archived_upbit_dates():
             continue
         if not re.fullmatch(r"https://www\.upbit\.com/service_center/notice\?id=\d+", str(entry.get("url", ""))):
             continue
+        if entry.get("originSymbol") is not None:
+            links = entry.get("migrationUrls")
+            if (not re.fullmatch(SYMBOL, str(entry["originSymbol"])) or not isinstance(links, list) or not 1 <= len(links) <= 4
+                    or any(not re.fullmatch(r"https://www\.upbit\.com/service_center/notice\?id=\d+", str(url)) for url in links)):
+                continue
         try:
             if entry.get("at") is not None and datetime.fromtimestamp(entry["at"], KST).date().isoformat() != day:
                 continue

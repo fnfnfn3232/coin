@@ -39,6 +39,7 @@ async function main() {
     'BTC/KRW': { date: '2020-01-02', url: 'https://www.upbit.com/service_center/notice?id=123' },
     'SHELL/KRW': { date: '2020-03-04', url: 'https://www.upbit.com/service_center/notice?id=124' },
     'SHELL/BTC': { date: '2021-04-05', url: 'https://www.upbit.com/service_center/notice?id=125' },
+    'OSMO/BTC': { date: '2020-04-05', url: 'https://www.upbit.com/service_center/notice?id=127' },
     'SHELL/USDT': { date: '2022-05-06', url: 'https://www.upbit.com/service_center/notice?id=126', basis: 'announcement' },
   } };
   if (process.env.UPBIT_AUDIT_MARKET_TEST_FILE) Object.assign(snapshot.upbitAuditMarket,
@@ -591,6 +592,44 @@ async function main() {
     assert.deepEqual(await shownSymbols(), ['OSMO', 'SHELL']);
     assert.match(await page.locator('[data-audit-symbol="OSMO"] [data-audit-cap]').innerText(), /337\.5억원/);
     assert.match(await page.locator('[data-audit-symbol="SHELL"] [data-audit-cap]').innerText(), /미확인/);
+    const dateSort = page.locator('[data-audit-sort="listing"]');
+    assert.equal(await dateSort.locator('..').locator('..').locator('th').nth(2).textContent(), '상장일', 'listing column follows coin');
+    assert.equal(await page.locator('[data-audit-symbol="SHELL"] [data-audit-listing] time').textContent(), '2021-04-05');
+    assert.equal(await page.locator('[data-audit-symbol="SHELL"] .audit-coin .audit-listing-date').count(), 0, 'avoid duplicating the date below the coin');
+    await dateSort.click();
+    assert.deepEqual(await shownSymbols(), ['SHELL', 'OSMO']);
+    assert.equal(await dateSort.locator('..').getAttribute('aria-sort'), 'descending');
+    await dateSort.press('Enter');
+    assert.deepEqual(await shownSymbols(), ['OSMO', 'SHELL']);
+    assert.equal(await dateSort.locator('..').getAttribute('aria-sort'), 'ascending');
+    await page.reload(); await page.waitForSelector('[data-audit-listing]');
+    assert.equal(await page.evaluate(() => upbitAuditSort), 'listing-asc');
+    await page.evaluate(() => { window.__savedOsmoDate = data.spotListings.upbit['OSMO/BTC']; delete data.spotListings.upbit['OSMO/BTC']; renderAuditPanel(); });
+    assert.deepEqual(await shownSymbols(), ['SHELL', 'OSMO'], 'missing dates stay last in ascending order');
+    await dateSort.click();
+    assert.deepEqual(await shownSymbols(), ['SHELL', 'OSMO'], 'missing dates stay last in descending order');
+    await page.evaluate(() => { data.spotListings.upbit['OSMO/BTC'] = window.__savedOsmoDate; delete window.__savedOsmoDate; upbitAuditPage = 2; });
+    await dateSort.click();
+    assert.equal(await page.evaluate(() => upbitAuditPage), 1, 'a new date sort resets pagination');
+    for (const comparison of [reports[1].reportId, 'none']) {
+      await page.locator('#auditComparisonSelect').selectOption(comparison);
+      for (const width of [2182, 1440, 1280, 1024, 821, 820, 390, 320]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await assertAuditFits();
+        if (width <= 820) {
+          assert.equal(await page.locator('#auditListingSortSelect').isVisible(), true);
+          await page.locator('#auditListingSortSelect').selectOption('listing-desc');
+          assert.deepEqual(await shownSymbols(), ['SHELL', 'OSMO']);
+          await page.locator('#auditListingSortSelect').selectOption('listing-asc');
+          assert.deepEqual(await shownSymbols(), ['OSMO', 'SHELL']);
+        }
+        if (process.env.AUDIT_SCREENSHOT_PREFIX && [1280, 390].includes(width)) {
+          await page.screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-listing-${comparison === 'none' ? 'single' : 'compare'}-${width}.png`, fullPage: true });
+        }
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator('#auditComparisonSelect').selectOption(reports[1].reportId);
     await page.locator('[data-audit-exchange="bithumb"]').click();
     const bithumbRow = symbol => page.locator(`[data-bithumb-audit-symbol="${symbol}"]`);
     assert.match(await bithumbRow('BTC').locator('.audit-listing-date').textContent(), /원화 상장일 2020-01-02/);

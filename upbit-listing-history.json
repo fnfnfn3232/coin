@@ -40,6 +40,22 @@
       "at": 1759410000,
       "url": "https://www.upbit.com/service_center/notice?id=5606"
     },
+    "A/BTC": {
+      "date": "2019-07-04",
+      "url": "https://www.upbit.com/service_center/notice?id=899",
+      "originSymbol": "EOS",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=5181"
+      ]
+    },
+    "A/KRW": {
+      "date": "2018-03-22",
+      "url": "https://www.upbit.com/service_center/notice?id=289",
+      "originSymbol": "EOS",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=5181"
+      ]
+    },
     "AAVE/BTC": {
       "date": "2021-10-27",
       "url": "https://www.upbit.com/service_center/notice?id=2239"
@@ -89,6 +105,10 @@
     "AERGO/BTC": {
       "date": "2019-04-10",
       "url": "https://www.upbit.com/service_center/notice?id=796"
+    },
+    "AERGO/KRW": {
+      "date": "2019-04-26",
+      "url": "https://www.upbit.com/service_center/notice?id=822"
     },
     "AERO/BTC": {
       "date": "2025-08-22",
@@ -239,6 +259,10 @@
       "date": "2019-03-06",
       "url": "https://www.upbit.com/service_center/notice?id=743"
     },
+    "ANKR/KRW": {
+      "date": "2019-04-01",
+      "url": "https://www.upbit.com/service_center/notice?id=781"
+    },
     "APE/BTC": {
       "date": "2022-05-17",
       "at": 1652774400,
@@ -272,6 +296,10 @@
     "AQT/BTC": {
       "date": "2020-11-05",
       "url": "https://www.upbit.com/service_center/notice?id=1568"
+    },
+    "AQT/KRW": {
+      "date": "2020-11-17",
+      "url": "https://www.upbit.com/service_center/notice?id=1596"
     },
     "ARB/BTC": {
       "date": "2023-03-30",
@@ -367,6 +395,11 @@
       "date": "2019-06-07",
       "url": "https://www.upbit.com/service_center/notice?id=867"
     },
+    "ATOM/KRW": {
+      "date": "2019-05-03",
+      "url": "https://www.upbit.com/service_center/notice?id=831",
+      "basis": "announcement"
+    },
     "AUCTION/BTC": {
       "date": "2021-03-18",
       "url": "https://www.upbit.com/service_center/notice?id=1844"
@@ -404,6 +437,22 @@
       "date": "2025-09-15",
       "at": 1757912400,
       "url": "https://www.upbit.com/service_center/notice?id=5519"
+    },
+    "AWE/BTC": {
+      "date": "2019-06-12",
+      "url": "https://www.upbit.com/service_center/notice?id=870",
+      "originSymbol": "STPT",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=5025"
+      ]
+    },
+    "AWE/KRW": {
+      "date": "2020-03-24",
+      "url": "https://www.upbit.com/service_center/notice?id=1199",
+      "originSymbol": "STPT",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=5025"
+      ]
     },
     "AXIS/BTC": {
       "date": "2026-10-21",
@@ -519,6 +568,25 @@
     "BCC/KRW": {
       "date": "2017-11-10",
       "url": "https://www.upbit.com/service_center/notice?id=51",
+      "basis": "announcement"
+    },
+    "BCH/KRW": {
+      "date": "2017-11-10",
+      "url": "https://www.upbit.com/service_center/notice?id=51",
+      "basis": "announcement",
+      "originSymbol": "BCC",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=408"
+      ]
+    },
+    "BCHA/BTC": {
+      "date": "2020-11-19",
+      "url": "https://www.upbit.com/service_center/notice?id=1598",
+      "basis": "announcement"
+    },
+    "BCHA/KRW": {
+      "date": "2020-11-19",
+      "url": "https://www.upbit.com/service_center/notice?id=1599",
       "basis": "announcement"
     },
     "BCPT/BTC": {
@@ -711,6 +779,23 @@
       "date": "2020-08-05",
       "url": "https://www.upbit.com/service_center/notice?id=1415"
     },
+    "BOUNTY/BTC": {
+      "date": "2018-09-05",
+      "url": "https://www.upbit.com/service_center/notice?id=525",
+      "originSymbol": "UPP",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4596"
+      ]
+    },
+    "BOUNTY/KRW": {
+      "date": "2018-10-12",
+      "url": "https://www.upbit.com/service_center/notice?id=575",
+      "basis": "announcement",
+      "originSymbol": "UPP",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4596"
+      ]
+    },
     "BOXX/BTC": {
       "date": "2018-09-28",
       "url": "https://www.upbit.com/service_center/notice?id=557"
@@ -758,6 +843,11 @@
       "date": "2018-11-16",
       "url": "https://www.upbit.com/service_center/notice?id=622"
     },
+    "BTC/KRW": {
+      "date": "2017-10-24",
+      "url": "https://www.upbit.com/service_center/notice?id=25",
+      "basis": "announcement"
+    },
     "BTG/BTC": {
       "date": "2017-11-21",
       "url": "https://www.upbit.com/service_center/notice?id=83",
@@ -779,6 +869,10 @@
     "BTT/BTC": {
       "date": "2019-02-07",
       "url": "https://www.upbit.com/service_center/notice?id=704"
+    },
+    "BTT/KRW": {
+      "date": "2019-01-31",
+      "url": "https://www.upbit.com/service_center/notice?id=699"
     },
     "BTU/BTC": {
       "date": "2019-02-11",
@@ -847,6 +941,10 @@
     "CBK/BTC": {
       "date": "2020-12-22",
       "url": "https://www.upbit.com/service_center/notice?id=1689"
+    },
+    "CBK/KRW": {
+      "date": "2020-12-24",
+      "url": "https://www.upbit.com/service_center/notice?id=1696"
     },
     "CC/BTC": {
       "date": "2026-04-14",
@@ -925,6 +1023,10 @@
       "date": "2020-04-03",
       "url": "https://www.upbit.com/service_center/notice?id=1217"
     },
+    "CHZ/KRW": {
+      "date": "2020-04-17",
+      "url": "https://www.upbit.com/service_center/notice?id=1239"
+    },
     "CITY/BTC": {
       "date": "2023-01-05",
       "at": 1672905600,
@@ -961,6 +1063,10 @@
     "COSM/BTC": {
       "date": "2019-06-07",
       "url": "https://www.upbit.com/service_center/notice?id=867"
+    },
+    "COSM/KRW": {
+      "date": "2019-03-08",
+      "url": "https://www.upbit.com/service_center/notice?id=745"
     },
     "COW/BTC": {
       "date": "2025-02-25",
@@ -1010,6 +1116,18 @@
     "CPT/BTC": {
       "date": "2019-06-25",
       "url": "https://www.upbit.com/service_center/notice?id=889"
+    },
+    "CPT/KRW": {
+      "date": "2019-01-25",
+      "url": "https://www.upbit.com/service_center/notice?id=691"
+    },
+    "CRE/KRW": {
+      "date": "2019-05-17",
+      "url": "https://www.upbit.com/service_center/notice?id=847"
+    },
+    "CRO/KRW": {
+      "date": "2020-08-21",
+      "url": "https://www.upbit.com/service_center/notice?id=1446"
     },
     "CRV/BTC": {
       "date": "2020-08-28",
@@ -1113,6 +1231,33 @@
       "date": "2017-11-13",
       "at": 1510549200,
       "url": "https://www.upbit.com/service_center/notice?id=54"
+    },
+    "DATA/BTC": {
+      "date": "2025-08-08",
+      "at": 1754625600,
+      "url": "https://www.upbit.com/service_center/notice?id=5397",
+      "originSymbol": "IP",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=6347"
+      ]
+    },
+    "DATA/KRW": {
+      "date": "2025-08-08",
+      "at": 1754625600,
+      "url": "https://www.upbit.com/service_center/notice?id=5397",
+      "originSymbol": "IP",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=6347"
+      ]
+    },
+    "DATA/USDT": {
+      "date": "2025-08-08",
+      "at": 1754625600,
+      "url": "https://www.upbit.com/service_center/notice?id=5397",
+      "originSymbol": "IP",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=6347"
+      ]
     },
     "DAWN/BTC": {
       "date": "2021-03-18",
@@ -1286,6 +1431,10 @@
       "date": "2018-09-26",
       "url": "https://www.upbit.com/service_center/notice?id=556"
     },
+    "EDR/KRW": {
+      "date": "2018-12-26",
+      "url": "https://www.upbit.com/service_center/notice?id=666"
+    },
     "EGLD/BTC": {
       "date": "2023-04-27",
       "at": 1682578800,
@@ -1358,6 +1507,10 @@
     "ENJ/BTC": {
       "date": "2018-09-07",
       "url": "https://www.upbit.com/service_center/notice?id=526"
+    },
+    "ENJ/KRW": {
+      "date": "2019-03-18",
+      "url": "https://www.upbit.com/service_center/notice?id=758"
     },
     "ENS/BTC": {
       "date": "2022-05-03",
@@ -1496,6 +1649,10 @@
       "date": "2020-11-25",
       "url": "https://www.upbit.com/service_center/notice?id=1616"
     },
+    "FCT2/KRW": {
+      "date": "2020-12-08",
+      "url": "https://www.upbit.com/service_center/notice?id=1650"
+    },
     "FDUSD/BTC": {
       "date": "2026-12-04",
       "at": 1796367600,
@@ -1616,6 +1773,24 @@
       "date": "2020-04-10",
       "url": "https://www.upbit.com/service_center/notice?id=1232"
     },
+    "G/BTC": {
+      "date": "2023-01-18",
+      "at": 1674028800,
+      "url": "https://www.upbit.com/service_center/notice?id=3266",
+      "originSymbol": "GAL",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4353"
+      ]
+    },
+    "G/KRW": {
+      "date": "2024-07-11",
+      "at": 1720666800,
+      "url": "https://www.upbit.com/service_center/notice?id=4363",
+      "originSymbol": "GAL",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4353"
+      ]
+    },
     "GAL/BTC": {
       "date": "2023-01-18",
       "at": 1674028800,
@@ -1630,6 +1805,14 @@
       "date": "2024-06-17",
       "at": 1718622000,
       "url": "https://www.upbit.com/service_center/notice?id=4296"
+    },
+    "GAME2/KRW": {
+      "date": "2019-05-17",
+      "url": "https://www.upbit.com/service_center/notice?id=847",
+      "originSymbol": "CRE",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4200"
+      ]
     },
     "GAS/BTC": {
       "date": "2024-06-17",
@@ -1659,6 +1842,14 @@
       "date": "2026-07-27",
       "at": 1785142800,
       "url": "https://www.upbit.com/service_center/notice?id=6415"
+    },
+    "GLM/KRW": {
+      "date": "2018-04-13",
+      "url": "https://www.upbit.com/service_center/notice?id=324",
+      "originSymbol": "GNT",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=1605"
+      ]
     },
     "GLMR/BTC": {
       "date": "2023-09-25",
@@ -1835,6 +2026,25 @@
       "date": "2026-08-04",
       "at": 1785830400,
       "url": "https://www.upbit.com/service_center/notice?id=6437"
+    },
+    "HP/BTC": {
+      "date": "2021-01-06",
+      "url": "https://www.upbit.com/service_center/notice?id=1719",
+      "originSymbol": "HUM",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=3533",
+        "https://www.upbit.com/service_center/notice?id=5067"
+      ]
+    },
+    "HP/KRW": {
+      "date": "2021-01-27",
+      "url": "https://www.upbit.com/service_center/notice?id=1747",
+      "basis": "announcement",
+      "originSymbol": "HUM",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=3533",
+        "https://www.upbit.com/service_center/notice?id=5067"
+      ]
     },
     "HST/BTC": {
       "date": "2019-04-09",
@@ -2035,6 +2245,16 @@
       "date": "2019-02-08",
       "url": "https://www.upbit.com/service_center/notice?id=706"
     },
+    "IOTX/KRW": {
+      "date": "2026-12-09",
+      "at": 1796817600,
+      "url": "https://www.upbit.com/service_center/notice?id=6879"
+    },
+    "IOTX/USDT": {
+      "date": "2026-12-09",
+      "at": 1796817600,
+      "url": "https://www.upbit.com/service_center/notice?id=6879"
+    },
     "IP/BTC": {
       "date": "2025-08-08",
       "at": 1754625600,
@@ -2153,6 +2373,10 @@
       "date": "2024-07-04",
       "at": 1720083600,
       "url": "https://www.upbit.com/service_center/notice?id=4346"
+    },
+    "JUV/BTC": {
+      "date": "2020-12-21",
+      "url": "https://www.upbit.com/service_center/notice?id=1686"
     },
     "KAIA/BTC": {
       "date": "2026-10-09",
@@ -2390,6 +2614,10 @@
       "at": 1748592000,
       "url": "https://www.upbit.com/service_center/notice?id=5183"
     },
+    "LRC/BTC": {
+      "date": "2018-03-09",
+      "url": "https://www.upbit.com/service_center/notice?id=277"
+    },
     "LSK/KRW": {
       "date": "2017-11-15",
       "at": 1510729200,
@@ -2414,10 +2642,23 @@
       "at": 1731483000,
       "url": "https://www.upbit.com/service_center/notice?id=4640"
     },
+    "LWP/BTC": {
+      "date": "2020-08-27",
+      "url": "https://www.upbit.com/service_center/notice?id=1461",
+      "originSymbol": "ONIT",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4206",
+        "https://www.upbit.com/service_center/notice?id=6283"
+      ]
+    },
     "MAGIC/BTC": {
       "date": "2023-03-21",
       "at": 1679382000,
       "url": "https://www.upbit.com/service_center/notice?id=3396"
+    },
+    "MANA/KRW": {
+      "date": "2019-03-28",
+      "url": "https://www.upbit.com/service_center/notice?id=772"
     },
     "MASK/BTC": {
       "date": "2021-10-27",
@@ -2435,6 +2676,10 @@
     "MATIC/KRW": {
       "date": "2021-10-15",
       "url": "https://www.upbit.com/service_center/notice?id=2217"
+    },
+    "MBL/KRW": {
+      "date": "2019-06-20",
+      "url": "https://www.upbit.com/service_center/notice?id=885"
     },
     "MCO/KRW": {
       "date": "2018-04-19",
@@ -2455,9 +2700,21 @@
       "at": 1733880600,
       "url": "https://www.upbit.com/service_center/notice?id=4713"
     },
+    "MED/KRW": {
+      "date": "2018-10-05",
+      "url": "https://www.upbit.com/service_center/notice?id=568",
+      "originSymbol": "MEDX",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=1019"
+      ]
+    },
     "MEDX/BTC": {
       "date": "2018-11-14",
       "url": "https://www.upbit.com/service_center/notice?id=620"
+    },
+    "MEDX/KRW": {
+      "date": "2018-10-05",
+      "url": "https://www.upbit.com/service_center/notice?id=568"
     },
     "MEGA/BTC": {
       "date": "2026-04-30",
@@ -2483,6 +2740,14 @@
       "date": "2026-12-02",
       "at": 1796209200,
       "url": "https://www.upbit.com/service_center/notice?id=6853"
+    },
+    "MER/BTC": {
+      "date": "2017-11-14",
+      "url": "https://www.upbit.com/service_center/notice?id=58"
+    },
+    "MER/KRW": {
+      "date": "2017-11-14",
+      "url": "https://www.upbit.com/service_center/notice?id=58"
     },
     "MET/BTC": {
       "date": "2018-09-11",
@@ -2579,6 +2844,11 @@
       "date": "2020-02-20",
       "url": "https://www.upbit.com/service_center/notice?id=1156"
     },
+    "MLK/KRW": {
+      "date": "2020-02-21",
+      "url": "https://www.upbit.com/service_center/notice?id=1159",
+      "basis": "announcement"
+    },
     "MMT/BTC": {
       "date": "2025-11-04",
       "at": 1762259400,
@@ -2616,6 +2886,10 @@
     "MOC/BTC": {
       "date": "2018-11-09",
       "url": "https://www.upbit.com/service_center/notice?id=617"
+    },
+    "MOC/KRW": {
+      "date": "2019-02-21",
+      "url": "https://www.upbit.com/service_center/notice?id=725"
     },
     "MOCA/BTC": {
       "date": "2024-12-16",
@@ -2719,6 +2993,10 @@
     "MVL/BTC": {
       "date": "2020-10-14",
       "url": "https://www.upbit.com/service_center/notice?id=1533"
+    },
+    "MVL/KRW": {
+      "date": "2020-10-21",
+      "url": "https://www.upbit.com/service_center/notice?id=1543"
     },
     "NAP/BTC": {
       "date": "2023-01-05",
@@ -2833,6 +3111,10 @@
     "NPXS/BTC": {
       "date": "2018-11-09",
       "url": "https://www.upbit.com/service_center/notice?id=617"
+    },
+    "NPXS/KRW": {
+      "date": "2019-04-05",
+      "url": "https://www.upbit.com/service_center/notice?id=791"
     },
     "NU/BTC": {
       "date": "2021-10-15",
@@ -3038,6 +3320,10 @@
       "date": "2019-04-03",
       "url": "https://www.upbit.com/service_center/notice?id=787"
     },
+    "ORBS/KRW": {
+      "date": "2020-03-31",
+      "url": "https://www.upbit.com/service_center/notice?id=1214"
+    },
     "ORCA/BTC": {
       "date": "2025-03-21",
       "at": 1742544000,
@@ -3213,6 +3499,10 @@
       "date": "2020-09-10",
       "url": "https://www.upbit.com/service_center/notice?id=1484"
     },
+    "PLA/KRW": {
+      "date": "2020-09-29",
+      "url": "https://www.upbit.com/service_center/notice?id=1518"
+    },
     "PLUME/BTC": {
       "date": "2025-09-17",
       "at": 1758088800,
@@ -3262,6 +3552,22 @@
       "at": 1711526400,
       "url": "https://www.upbit.com/service_center/notice?id=4133"
     },
+    "POL/BTC": {
+      "date": "2021-10-15",
+      "url": "https://www.upbit.com/service_center/notice?id=2217",
+      "originSymbol": "MATIC",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4462"
+      ]
+    },
+    "POL/KRW": {
+      "date": "2021-10-15",
+      "url": "https://www.upbit.com/service_center/notice?id=2217",
+      "originSymbol": "MATIC",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4462"
+      ]
+    },
     "POLY/BTC": {
       "date": "2018-04-10",
       "url": "https://www.upbit.com/service_center/notice?id=314",
@@ -3270,6 +3576,14 @@
     "POLY/KRW": {
       "date": "2018-05-30",
       "url": "https://www.upbit.com/service_center/notice?id=387"
+    },
+    "POLYX/KRW": {
+      "date": "2018-05-30",
+      "url": "https://www.upbit.com/service_center/notice?id=387",
+      "originSymbol": "POLY",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=3179"
+      ]
     },
     "PONS/BTC": {
       "date": "2026-10-08",
@@ -3285,6 +3599,14 @@
       "date": "2026-10-08",
       "at": 1791435600,
       "url": "https://www.upbit.com/service_center/notice?id=6644"
+    },
+    "POWR/BTC": {
+      "date": "2017-11-14",
+      "url": "https://www.upbit.com/service_center/notice?id=58"
+    },
+    "POWR/KRW": {
+      "date": "2017-11-14",
+      "url": "https://www.upbit.com/service_center/notice?id=58"
     },
     "PRL/BTC": {
       "date": "2026-04-27",
@@ -3349,6 +3671,10 @@
       "at": 1754460000,
       "url": "https://www.upbit.com/service_center/notice?id=5394"
     },
+    "PSG/BTC": {
+      "date": "2020-12-21",
+      "url": "https://www.upbit.com/service_center/notice?id=1686"
+    },
     "PUFFER/BTC": {
       "date": "2024-12-05",
       "at": 1733378400,
@@ -3374,9 +3700,21 @@
       "at": 1757595600,
       "url": "https://www.upbit.com/service_center/notice?id=5509"
     },
+    "PUNDIX/KRW": {
+      "date": "2019-04-05",
+      "url": "https://www.upbit.com/service_center/notice?id=791",
+      "originSymbol": "NPXS",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=1862"
+      ]
+    },
     "PXL/BTC": {
       "date": "2020-03-12",
       "url": "https://www.upbit.com/service_center/notice?id=1178"
+    },
+    "PXL/KRW": {
+      "date": "2020-04-21",
+      "url": "https://www.upbit.com/service_center/notice?id=1246"
     },
     "PYTH/BTC": {
       "date": "2024-02-27",
@@ -3403,6 +3741,10 @@
       "at": 1789614000,
       "url": "https://www.upbit.com/service_center/notice?id=6580"
     },
+    "QKC/KRW": {
+      "date": "2019-01-15",
+      "url": "https://www.upbit.com/service_center/notice?id=679"
+    },
     "QNT/BTC": {
       "date": "2019-02-14",
       "url": "https://www.upbit.com/service_center/notice?id=715"
@@ -3410,6 +3752,10 @@
     "QTCON/BTC": {
       "date": "2020-10-13",
       "url": "https://www.upbit.com/service_center/notice?id=1529"
+    },
+    "QTCON/KRW": {
+      "date": "2020-11-23",
+      "url": "https://www.upbit.com/service_center/notice?id=1608"
     },
     "QTCON/USDT": {
       "date": "2025-05-21",
@@ -3461,6 +3807,10 @@
       "at": 1750302000,
       "url": "https://www.upbit.com/service_center/notice?id=5248"
     },
+    "RCN/BTC": {
+      "date": "2017-11-07",
+      "url": "https://www.upbit.com/service_center/notice?id=43"
+    },
     "RE/BTC": {
       "date": "2026-06-19",
       "at": 1781870400,
@@ -3490,6 +3840,14 @@
       "date": "2025-05-27",
       "at": 1748340000,
       "url": "https://www.upbit.com/service_center/notice?id=5170"
+    },
+    "REI/BTC": {
+      "date": "2020-10-29",
+      "url": "https://www.upbit.com/service_center/notice?id=1554",
+      "originSymbol": "GXC",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=2513"
+      ]
     },
     "RENDER/KRW": {
       "date": "2024-12-05",
@@ -3690,6 +4048,10 @@
       "at": 1796635800,
       "url": "https://www.upbit.com/service_center/notice?id=6870"
     },
+    "SBD/BTC": {
+      "date": "2017-10-27",
+      "url": "https://www.upbit.com/service_center/notice?id=28"
+    },
     "SBD/KRW": {
       "date": "2017-11-22",
       "at": 1511330400,
@@ -3782,6 +4144,14 @@
       "date": "2026-02-24",
       "at": 1771916400,
       "url": "https://www.upbit.com/service_center/notice?id=6037"
+    },
+    "SKY/BTC": {
+      "date": "2019-08-09",
+      "url": "https://www.upbit.com/service_center/notice?id=947",
+      "originSymbol": "MKR",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4530"
+      ]
     },
     "SKY/KRW": {
       "date": "2026-03-31",
@@ -3949,6 +4319,10 @@
       "date": "2020-10-07",
       "url": "https://www.upbit.com/service_center/notice?id=1524"
     },
+    "SRM/KRW": {
+      "date": "2020-10-15",
+      "url": "https://www.upbit.com/service_center/notice?id=1536"
+    },
     "SRN/BTC": {
       "date": "2018-02-14",
       "url": "https://www.upbit.com/service_center/notice?id=256"
@@ -3960,6 +4334,10 @@
     "SSX/BTC": {
       "date": "2020-11-27",
       "url": "https://www.upbit.com/service_center/notice?id=1623"
+    },
+    "SSX/KRW": {
+      "date": "2020-11-30",
+      "url": "https://www.upbit.com/service_center/notice?id=1632"
     },
     "STABLE/BTC": {
       "date": "2026-12-04",
@@ -4008,10 +4386,23 @@
       "date": "2019-06-12",
       "url": "https://www.upbit.com/service_center/notice?id=870"
     },
+    "STPT/KRW": {
+      "date": "2020-03-24",
+      "url": "https://www.upbit.com/service_center/notice?id=1199"
+    },
     "STRAT/KRW": {
       "date": "2017-11-18",
       "at": 1510995600,
       "url": "https://www.upbit.com/service_center/notice?id=71"
+    },
+    "STRAX/KRW": {
+      "date": "2017-11-18",
+      "at": 1510995600,
+      "url": "https://www.upbit.com/service_center/notice?id=71",
+      "originSymbol": "STRAT",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=1588"
+      ]
     },
     "STRK/BTC": {
       "date": "2026-11-19",
@@ -4100,6 +4491,10 @@
       "date": "2020-08-24",
       "url": "https://www.upbit.com/service_center/notice?id=1453"
     },
+    "SXP/KRW": {
+      "date": "2020-09-04",
+      "url": "https://www.upbit.com/service_center/notice?id=1478"
+    },
     "SXT/BTC": {
       "date": "2026-12-02",
       "at": 1796216400,
@@ -4184,14 +4579,38 @@
       "at": 1746698400,
       "url": "https://www.upbit.com/service_center/notice?id=5100"
     },
+    "TIX/BTC": {
+      "date": "2017-10-27",
+      "url": "https://www.upbit.com/service_center/notice?id=28"
+    },
     "TIX/KRW": {
       "date": "2017-11-25",
       "url": "https://www.upbit.com/service_center/notice?id=96",
       "basis": "announcement"
     },
+    "TOKAMAK/BTC": {
+      "date": "2020-08-13",
+      "url": "https://www.upbit.com/service_center/notice?id=1430",
+      "originSymbol": "TON",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4728"
+      ]
+    },
+    "TOKAMAK/KRW": {
+      "date": "2020-08-25",
+      "url": "https://www.upbit.com/service_center/notice?id=1455",
+      "originSymbol": "TON",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4728"
+      ]
+    },
     "TON/BTC": {
       "date": "2020-08-13",
       "url": "https://www.upbit.com/service_center/notice?id=1430"
+    },
+    "TON/KRW": {
+      "date": "2020-08-25",
+      "url": "https://www.upbit.com/service_center/notice?id=1455"
     },
     "TOSHI/KRW": {
       "date": "2025-09-17",
@@ -4302,9 +4721,17 @@
       "date": "2019-03-29",
       "url": "https://www.upbit.com/service_center/notice?id=777"
     },
+    "TTC/KRW": {
+      "date": "2019-04-11",
+      "url": "https://www.upbit.com/service_center/notice?id=800"
+    },
     "TUBE/BTC": {
       "date": "2018-06-05",
       "url": "https://www.upbit.com/service_center/notice?id=389"
+    },
+    "TUSD/BTC": {
+      "date": "2018-03-06",
+      "url": "https://www.upbit.com/service_center/notice?id=273"
     },
     "UNI/BTC": {
       "date": "2020-12-14",
@@ -4342,6 +4769,11 @@
     "UPP/BTC": {
       "date": "2018-09-05",
       "url": "https://www.upbit.com/service_center/notice?id=525"
+    },
+    "UPP/KRW": {
+      "date": "2018-10-12",
+      "url": "https://www.upbit.com/service_center/notice?id=575",
+      "basis": "announcement"
     },
     "US/BTC": {
       "date": "2026-11-19",
@@ -4413,6 +4845,22 @@
       "at": 1785409200,
       "url": "https://www.upbit.com/service_center/notice?id=6424"
     },
+    "USDP/BTC": {
+      "date": "2018-11-01",
+      "url": "https://www.upbit.com/service_center/notice?id=611",
+      "originSymbol": "PAX",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=2171"
+      ]
+    },
+    "USDS/BTC": {
+      "date": "2019-08-09",
+      "url": "https://www.upbit.com/service_center/notice?id=947",
+      "originSymbol": "DAI",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=4530"
+      ]
+    },
     "USDS/KRW": {
       "date": "2026-03-31",
       "at": 1774929600,
@@ -4456,6 +4904,12 @@
       "at": 1725368400,
       "url": "https://www.upbit.com/service_center/notice?id=4477"
     },
+    "VAL/BTC": {
+      "date": "2020-12-21",
+      "at": 1608532200,
+      "url": "https://www.upbit.com/service_center/notice?id=1674",
+      "basis": "symbol_start"
+    },
     "VANA/BTC": {
       "date": "2024-12-17",
       "at": 1734397200,
@@ -4492,6 +4946,14 @@
     "VET/BTC": {
       "date": "2020-03-27",
       "url": "https://www.upbit.com/service_center/notice?id=1205"
+    },
+    "VET/KRW": {
+      "date": "2020-04-07",
+      "url": "https://www.upbit.com/service_center/notice?id=1229"
+    },
+    "VIB/BTC": {
+      "date": "2017-11-09",
+      "url": "https://www.upbit.com/service_center/notice?id=45"
     },
     "VIRTUAL/BTC": {
       "date": "2025-01-31",
@@ -4580,6 +5042,14 @@
     "WAX/BTC": {
       "date": "2018-02-15",
       "url": "https://www.upbit.com/service_center/notice?id=257"
+    },
+    "WAXP/BTC": {
+      "date": "2018-02-15",
+      "url": "https://www.upbit.com/service_center/notice?id=257",
+      "originSymbol": "WAX",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=964"
+      ]
     },
     "WCT/BTC": {
       "date": "2025-04-16",
@@ -4698,6 +5168,24 @@
       "date": "2026-04-27",
       "at": 1777273200,
       "url": "https://www.upbit.com/service_center/notice?id=6171"
+    },
+    "XEC/BTC": {
+      "date": "2020-11-19",
+      "url": "https://www.upbit.com/service_center/notice?id=1598",
+      "basis": "announcement",
+      "originSymbol": "BCHA",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=2174"
+      ]
+    },
+    "XEC/KRW": {
+      "date": "2020-11-19",
+      "url": "https://www.upbit.com/service_center/notice?id=1599",
+      "basis": "announcement",
+      "originSymbol": "BCHA",
+      "migrationUrls": [
+        "https://www.upbit.com/service_center/notice?id=2174"
+      ]
     },
     "XEM/KRW": {
       "date": "2017-11-10",

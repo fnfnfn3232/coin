@@ -91,6 +91,23 @@ class SpotListingNoticeTests(unittest.TestCase):
             return {"data": data}
         self.assertEqual(upbit_dates(fetch)["AAA/KRW"]["date"], "2025-12-01")
 
+    def test_upbit_combined_listing_event_is_included_once_from_all_category(self):
+        details = []
+        def fetch(url):
+            if '/1686?' in url:
+                details.append(url)
+                return {'data': {'title': '유벤투스(JUV), 파리 생제르맹(PSG) BTC 마켓 오픈 이벤트',
+                                 'first_listed_at': '2020-12-21T17:43:37+09:00', 'listed_at': '2021-01-04T14:00:00+09:00',
+                                 'body': '오늘 (12/21) 유벤투스(JUV), 파리생제르맹(PSG)이 업비트 BTC 마켓에 추가됩니다.'}}
+            if 'category=all' in url:
+                return {'data': {'notices': [{'id': 1686, 'title': '유벤투스(JUV), 파리 생제르맹(PSG) BTC 마켓 오픈 이벤트',
+                                             'listed_at': '2021-01-04T14:00:00+09:00'}]}}
+            return {'data': {'notices': [{'id': 1, 'title': '일반 거래 안내', 'listed_at': '2020-12-21T10:00:00+09:00'}]}}
+        result = upbit_dates(fetch)
+        self.assertEqual(set(result), {'JUV/BTC', 'PSG/BTC'})
+        self.assertEqual(result['JUV/BTC']['date'], '2020-12-21')
+        self.assertEqual(len(details), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -211,10 +211,17 @@ def upbit_dates_from_endpoint(fetch, endpoint):
     notices = []
     for page in (1, 2, 3):
         notices.extend(fetch(f"{endpoint}?os=web&page={page}&per_page=20&category=trade")["data"]["notices"])
+    try:
+        notices.extend(fetch(f"{endpoint}?os=web&page=1&per_page=20&category=all")["data"]["notices"])
+    except Exception:  # A secondary category outage must not discard the trading feed.
+        pass
+    notices = sorted({item.get("id"): item for item in notices}.values(),
+                     key=lambda item: iso_timestamp(item.get("first_listed_at") or item.get("listed_at")) or 0, reverse=True)
     if not notices:
         raise ValueError("empty_upbit_listing_feed")
     output = {}
-    eligible = [item for item in notices if re.search(r"신규 거래지원|마켓 디지털 자산 추가", item.get("title", ""))]
+    eligible = [item for item in notices if re.search(r"신규 거래지원|마켓 디지털 자산 추가|마켓 오픈 이벤트", item.get("title", ""))
+                and not re.search(r"주년", item.get("title", ""))]
     for item in eligible[:12]:
         id_ = str(item.get("id") or "")
         if not id_.isdigit():

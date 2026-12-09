@@ -100,6 +100,38 @@ class UpbitListingDateTests(unittest.TestCase):
         self.assertEqual(result['AAA/KRW']['date'], '2026-12-03')
         self.assertNotIn('basis', result['AAA/KRW'])
 
+    def test_symbol_in_asset_section_and_combined_listing_event(self):
+        body = '12월 2일 부로 비트렉스에서 거래 개시된 다음의 코인이 업비트의 BTC 마켓에 추가됩니다.\n[추가 코인]\nTrueUSD (트루USD TUSD)\n설명입니다.\n[대상 마켓]\nBTC 마켓'
+        self.assertEqual(parse_upbit_listing(body, PUBLISHED, URL, 'BTC 마켓 코인 추가 (트루USD TrueUSD)')['TUSD/BTC']['date'], '2026-12-02')
+        title = '유벤투스(JUV), 파리 생제르맹(PSG) BTC 마켓 오픈 이벤트 : 입금 이벤트 (당첨 안내)'
+        body = '입금 이벤트 당첨 안내입니다.\n오늘 (12/2) 유벤투스(JUV), 파리생제르맹(PSG)이 업비트 BTC 마켓에 추가됩니다.'
+        self.assertEqual(set(parse_upbit_listing(body, PUBLISHED, URL, title)), {'JUV/BTC', 'PSG/BTC'})
+
+    def test_verified_predecessors_and_current_symbol_date_stay_distinct(self):
+        entries = archived_upbit_dates()
+        self.assertEqual(entries['REI/BTC']['date'], '2020-10-29')
+        self.assertEqual(entries['REI/BTC']['originSymbol'], 'GXC')
+        self.assertTrue(entries['REI/BTC']['migrationUrls'][0].endswith('id=2513'))
+        self.assertEqual(entries['USDP/BTC']['date'], '2018-11-01')
+        self.assertEqual(entries['LWP/BTC']['date'], '2020-08-27')
+        self.assertEqual(entries['VAL/BTC']['basis'], 'symbol_start')
+        self.assertEqual(entries['JUV/BTC']['date'], '2020-12-21')
+        self.assertEqual(entries['TUSD/BTC']['date'], '2018-03-06')
+        self.assertEqual(entries['MED/KRW']['date'], '2018-10-05')
+        self.assertNotIn('MED/BTC', entries, 'a KRW-only rename must not create a BTC listing date')
+        self.assertEqual(entries['TOKAMAK/KRW']['date'], '2020-08-25')
+        self.assertEqual(entries['TOKAMAK/BTC']['date'], '2020-08-13')
+        self.assertEqual(entries['POL/KRW']['originSymbol'], 'MATIC')
+
+    def test_old_market_declarations_and_publication_only_precision(self):
+        body = '오늘 업비트에 두 코인이 상장 되었습니다.\n- 거래 가능 마켓: AAA/BTC, AAA/KRW\n- 거래 가능 마켓: BBB/BTC'
+        result = parse_upbit_listing(body, PUBLISHED, URL, '예시(AAA), 다른예시(BBB) 상장 안내')
+        self.assertEqual(set(result), {'AAA/BTC', 'AAA/KRW', 'BBB/BTC'})
+        body = '밀크(MLK) 원화마켓 거래지원을 개시합니다.\n어제 (12/1) MLK/BTC 거래 지원 후 가격을 참고합니다.'
+        result = parse_upbit_listing(body, PUBLISHED, URL, '밀크(MLK) 원화마켓 오픈 이벤트 : 거래 이벤트')
+        self.assertEqual(set(result), {'MLK/KRW'})
+        self.assertEqual(result['MLK/KRW'], {'date': '2026-12-02', 'url': URL, 'basis': 'announcement'})
+
     def test_official_history_is_valid_and_pair_scoped(self):
         entries = archived_upbit_dates()
         self.assertGreater(len(entries), 800)
