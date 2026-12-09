@@ -15,7 +15,7 @@ async function main() {
   fixture.defillamaRankings.padding = 'R'.repeat(500000);
   const fullBytes = Buffer.byteLength(JSON.stringify(fixture));
   const requests = [], errors = [];
-  let infoCalls = 0, corruptDelta = false;
+  let infoCalls = 0, corruptDelta = false, auditNotModifiedReplies = 0, auditFailures = 0;
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH
     || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined) });
   try {
@@ -23,7 +23,7 @@ async function main() {
     await context.addInitScript(() => { window.WebSocket = class { constructor() { this.readyState = 0; } close() {} send() {} }; });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
-    await context.route('https://**/*', async route => {
+    const routeRequest = async route => {
       const url = new URL(route.request().url());
       if (url.hostname === 'fnfnfn3232.github.io') {
         const file = path.resolve(__dirname, url.pathname.slice('/coin/'.length) || 'index.html');
@@ -39,8 +39,17 @@ async function main() {
         const scope = url.searchParams.get('scope'), since = Number(url.searchParams.get('since'));
         payload = since === fixture.generatedAt ? { notModified: true, generatedAt: fixture.generatedAt }
           : marketDataForScope(fixture, scope, Number(url.searchParams.get('baseSince')) === fixture.generatedAt);
+        if (scope === 'audit' && auditNotModifiedReplies > 0) {
+          auditNotModifiedReplies--;
+          payload = { notModified: true, generatedAt: fixture.generatedAt };
+        }
         if (corruptDelta) payload = { sectionOnly: true, snapshotVersion: fixture.generatedAt - 1, generatedAt: fixture.generatedAt - 1, dataScope: scope };
         requests.push({ scope, since, bytes: Buffer.byteLength(JSON.stringify(payload)) });
+        if (scope === 'audit' && auditFailures > 0) {
+          auditFailures--;
+          return route.fulfill({ status: 503, json: { error: 'temporary_unavailable' }, headers: {
+            'Access-Control-Allow-Origin': 'https://fnfnfn3232.github.io', 'Access-Control-Allow-Credentials': 'true' } });
+        }
         await new Promise(resolve => setTimeout(resolve, Math.min(1500, requests.at(-1).bytes / 1000)));
       } else if (url.pathname === '/api/coin-info') {
         infoCalls++;
@@ -49,7 +58,8 @@ async function main() {
       } else if (url.pathname === '/api/coin-issues') payload = { items: [], includedPosts: [], total: 0 };
       else if (url.pathname === '/api/live-prices') payload = { prices: {}, caps: {} };
       return route.fulfill({ json: payload, headers: { 'Access-Control-Allow-Origin': 'https://fnfnfn3232.github.io', 'Access-Control-Allow-Credentials': 'true' } });
-    });
+    };
+    await context.route('https://**/*', routeRequest);
     await page.goto('https://fnfnfn3232.github.io/coin/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => marketDataLoadedFromServer && !marketDataLoadPromise);
     assert.deepEqual(requests.map(item => item.scope), ['market']);
@@ -110,6 +120,69 @@ async function main() {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     }
     assert.deepEqual(errors, []);
+    corruptDelta = false;
+    const compact = { generatedAt: fixture.generatedAt, snapshotVersion: fixture.generatedAt, startupOnly: true,
+      boards: fixture.boards, coinInfo: {}, stats: fixture.stats, fxUsdKrw: fixture.fxUsdKrw,
+      futures: { binance: [], coinbase: [], bybit: [] }, futuresStats: {}, notes: {}, news: { items: [] },
+      defillamaRankings: { generatedAt: 0, categories: {} } };
+    const poisoned = { ...marketDataForScope(fixture, 'market'), availableScopes: ['market', 'audit'] };
+    const bithumbOnly = { ...poisoned, bithumbAudit: { source: 'bithumb_internal_supply', assets: { BTC: { coinType: 'C0101', quantity: '12' } } } };
+    for (const [scenario, seed] of [['compact', compact], ['legacy incomplete scope markers', poisoned], ['Bithumb data without Upbit report', bithumbOnly]]) {
+    const recovery = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await recovery.addInitScript(seed => {
+      localStorage.setItem('fdv_last_good_data_v5', JSON.stringify(seed));
+      localStorage.setItem('fdv_lock_until_server_v1', String(Date.now() + 3600000));
+      window.WebSocket = class { constructor() { this.readyState = 0; } close() {} send() {} };
+    }, seed);
+    await recovery.route('https://**/*', routeRequest);
+    const recoveryPage = await recovery.newPage();
+    await recoveryPage.goto('https://fnfnfn3232.github.io/coin/', { waitUntil: 'domcontentloaded' });
+    await recoveryPage.waitForFunction(() => marketDataLoadedFromServer && !marketDataLoadPromise);
+    await recoveryPage.evaluate(() => setViewMode('audit'));
+    await recoveryPage.waitForFunction(() => upbitAuditError || document.querySelector('.audit-table tbody tr'));
+    const recovered = await recoveryPage.evaluate(() => ({ error: upbitAuditError, reports: getAvailableAuditReports().length,
+      rows: document.querySelectorAll('.audit-table tbody tr').length, scopes: data.availableScopes }));
+    console.log(JSON.stringify({ test: 'same-revision cache audit recovery', scenario, ...recovered }));
+    assert.equal(recovered.error, '', 'a market-only cache cannot skip the missing audit report download');
+    assert.ok(recovered.reports > 0 && recovered.rows > 0);
+    const clearReports = () => recoveryPage.evaluate(() => {
+      delete data.upbitAudit; delete data.upbitAuditReports; delete data.bithumbAudit;
+      data.availableScopes = ['market', 'audit']; upbitAuditData = null; upbitAuditError = '';
+      state.viewMode = 'news';
+    });
+    await clearReports();
+    const beforeWrongView = requests.length;
+    await recoveryPage.evaluate(() => loadUpbitAuditData());
+    assert.deepEqual(requests.slice(beforeWrongView).map(item => item.scope), ['audit'], 'the audit loader requests its own scope even after navigation changes');
+    assert.equal(requests.at(-1).since, 0, 'an absent report never sends an unchanged-revision shortcut');
+    assert.equal(await recoveryPage.evaluate(() => state.viewMode), 'news', 'late audit loads do not switch the active view');
+    await clearReports();
+    auditNotModifiedReplies = 1;
+    const beforeIncomplete = requests.length;
+    await recoveryPage.evaluate(() => loadUpbitAuditData());
+    assert.equal(requests.length - beforeIncomplete, 2, 'an unusable unchanged reply gets exactly one fresh section retry');
+    assert.equal(await recoveryPage.evaluate(() => getAvailableAuditReports().length), 1);
+    await clearReports();
+    auditNotModifiedReplies = 2;
+    const beforeRepeatedIncomplete = requests.length;
+    await recoveryPage.evaluate(async () => { state.viewMode = 'audit'; try { await loadUpbitAuditData(); } catch (_) {} });
+    await recoveryPage.waitForSelector('[data-audit-retry]');
+    assert.equal(requests.length - beforeRepeatedIncomplete, 2, 'repeated unusable replies stop after one recovery attempt, not an infinite request loop');
+    await recoveryPage.locator('[data-audit-retry]').click();
+    await recoveryPage.waitForSelector('.audit-table tbody tr');
+    await clearReports();
+    auditFailures = 1;
+    await recoveryPage.evaluate(async () => { state.viewMode = 'audit'; try { await loadUpbitAuditData(); } catch (_) {} });
+    await recoveryPage.waitForSelector('[data-audit-retry]');
+    assert.match(await recoveryPage.locator('.audit-shell').innerText(), /실사 보고서 데이터를 불러오지 못했습니다/);
+    await recoveryPage.locator('[data-audit-retry]').click();
+    await recoveryPage.waitForSelector('.audit-table tbody tr');
+    assert.equal(requests.at(-1).scope, 'audit');
+    assert.equal(requests.at(-1).since, 0, 'Retry must actually fetch the report rather than repeat the invalid cache shortcut');
+    assert.equal(await recoveryPage.evaluate(() => upbitAuditError), '');
+    assert.ok(await recoveryPage.locator('[data-audit-cap]').count(), 'market cap columns remain present after recovery');
+    await recovery.close();
+    }
     console.log(JSON.stringify({ test: 'scoped delivery, independent introduction, lazy views, complete text search and unchanged reload', fullBytes, firstViewBytes: requests[0].bytes, scopes: requests.map(item => item.scope) }));
     await context.close();
   } finally { await browser.close(); }

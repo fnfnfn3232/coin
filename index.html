@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-MDy22UYBmY+ikfZ31Eg72pxT+sLn4LDdmuwUl+atBXY='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-AudaVjXqpfVo0kRORn87RcGSvlzYb1Ervc5CXg2T97w='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -12788,10 +12788,11 @@
         upbitAuditError = "";
         upbitAuditPromise = Promise.resolve()
           .then(async () => {
-            let payload = data?.upbitAudit;
-            if ((!payload || !Array.isArray(payload.rows)) && hasServerAuth() && !isLocalPreview()) {
-              await fetchLatestBoardData();
-              payload = data?.upbitAudit;
+            let payload = getAvailableAuditReports()[0] || data?.upbitAudit;
+            if ((force || !payload || !Array.isArray(payload.rows) || !payload.rows.length) && hasServerAuth() && !isLocalPreview()) {
+              const missingReport = !payload || !Array.isArray(payload.rows) || !payload.rows.length;
+              await fetchLatestBoardData({ scope: "audit", force: force || (missingReport && hasDataScope("audit")) });
+              payload = getAvailableAuditReports()[0] || data?.upbitAudit;
             }
             if ((!payload || !Array.isArray(payload.rows)) && isLocalPreview()) {
               const response = await fetch(`${UPBIT_AUDIT_DATA_URL}?v=20260701`, {
@@ -19386,8 +19387,9 @@
             if (!info.identityOnly) coinInfo[symbol] = { ...info, _introVersion: snapshot.generatedAt };
             if (info.identityOnly && existing && !existing.identityOnly && window.BlockscopeComparisonIdentity?.matches({ ...info, symbol }, { ...existing, symbol }, { baseBoard: state.board })) coinInfo[symbol] = existing;
           }
+          // A compact cache revision does not certify its omitted resource sections.
           snapshot = { ...previous, ...snapshot, coinInfo, availableScopes: [...new Set(["market", snapshot.dataScope,
-            ...(same ? data.availableScopes || (!data.detailsPartial ? ["futures", "ranking", "audit"] : []) : [])])] };
+            ...(same && !data.startupOnly ? data.availableScopes || (!data.detailsPartial ? ["futures", "ranking", "audit"] : []) : [])])] };
           delete snapshot.startupOnly;
           delete snapshot.cachedBoards;
           delete snapshot.sectionOnly;
@@ -19407,19 +19409,26 @@
         return state.viewMode === "market" && String(state.query || "").trim() ? "search" : "market";
       }
       function hasDataScope(scope = currentDataScope()) {
-        return Boolean(data.generatedAt && !data.startupOnly && (!data.availableScopes || data.availableScopes.includes(scope)));
+        if (!data.generatedAt || data.startupOnly || (data.availableScopes && !data.availableScopes.includes(scope))) return false;
+        if (scope === "audit") {
+          const reports = [...(Array.isArray(data.upbitAuditReports) ? data.upbitAuditReports : []), data.upbitAudit];
+          return reports.some(report => Array.isArray(report?.rows) && report.rows.length > 0)
+            || Boolean(data.bithumbAudit?.source === "bithumb_internal_supply" && Object.keys(data.bithumbAudit.assets || {}).length);
+        }
+        return true;
       }
 
-      async function fetchLatestBoardData() {
-        const scope = currentDataScope();
-        if (marketDataLoadPromise) return marketDataLoadPromise.then(result => hasDataScope(scope) ? result : fetchLatestBoardData());
+      async function fetchLatestBoardData(options = {}) {
+        const scope = ["market", "futures", "ranking", "audit", "search"].includes(options.scope) ? options.scope : currentDataScope();
+        const force = options.force === true;
+        if (marketDataLoadPromise) return marketDataLoadPromise.then(result => !force && hasDataScope(scope) ? result : fetchLatestBoardData({ scope, force }));
         if (hasServerAuth() && !isLocalPreview()) {
           if (isSiteLocked()) throw new Error("site_locked");
           const beforeGeneratedAt = Number(data.generatedAt) || 0;
           // Only an embedded server revision with complete requested sections
           // can skip a download; row ticks and external cache markers cannot.
           const completeCachedScope = Number(data.snapshotVersion) > 0 && !data.startupOnly && hasUsableMarketData(data) && hasDataScope(scope);
-          const snapshotGeneratedAt = (marketDataLoadedFromServer || completeCachedScope) && hasDataScope(scope)
+          const snapshotGeneratedAt = !force && (marketDataLoadedFromServer || completeCachedScope) && hasDataScope(scope)
             ? Number(data.snapshotVersion) || getMarketSnapshotGeneratedAt()
             : 0;
           const query = new URLSearchParams({ ts: String(Date.now()), scope });
@@ -19427,7 +19436,13 @@
           if (Number(data.snapshotVersion) > 0 && hasDataScope("market")) query.set("baseSince", String(data.snapshotVersion));
           marketDataLoadError = "";
           marketDataLoadPromise = fetchServerAuth(`/api/market-data?${query.toString()}`, { method: "GET", timeoutMs: 12000 })
-            .then((parsed) => {
+            .then(async (parsed) => {
+              if (parsed?.notModified && (force || !hasDataScope(scope))) {
+                const recoveryQuery = new URLSearchParams(query);
+                recoveryQuery.delete("since");
+                parsed = await fetchServerAuth(`/api/market-data?${recoveryQuery.toString()}`, { method: "GET", timeoutMs: 12000 });
+                if (parsed?.notModified) throw new Error("market_scope_incomplete");
+              }
               if (parsed?.notModified) {
                 marketDataLoaded = true;
                 marketDataLoadedFromServer = true;
@@ -19437,7 +19452,7 @@
                   generatedAt: Math.max(0, Math.floor(Number(parsed.generatedAt) || snapshotGeneratedAt)),
                 };
               }
-              if (parsed?.dataScope && (!["market", "futures", "ranking", "audit", "search"].includes(parsed.dataScope)
+              if (parsed?.dataScope && (parsed.dataScope !== scope
                 || !Number.isFinite(parsed.generatedAt) || parsed.generatedAt <= 0 || parsed.snapshotVersion !== parsed.generatedAt
                 || (!parsed.sectionOnly && !isValidBoardPayload(parsed)))) throw new Error("market_scope_invalid");
               if (parsed?.sectionOnly && !(Number(parsed.snapshotVersion) === Number(data.snapshotVersion) && hasDataScope("market"))) throw new Error("market_section_revision_mismatch");
