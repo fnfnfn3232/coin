@@ -34,6 +34,9 @@ on:
       - "upbit_listing_dates.py"
       - "upbit-listing-history.json"
       - "test_upbit_listing_dates.py"
+      - "bithumb_listing_dates.py"
+      - "bithumb-listing-history.json"
+      - "test_bithumb_listing_dates.py"
       - "test_apywa_ratings.py"
       - "mapping.json"
       - "test_coin_logos.py"
@@ -110,7 +113,7 @@ jobs:
 
       - name: Verify coin logos and USDT futures
         # The listing badges use catalog-only data, independently of futures prices.
-        run: python -m unittest test_upbit_wallet_networks.py test_upbit_audit_market.py test_upbit_asset_names.py test_upbit_audit.py test_coinbase_futures.py test_coin_logos.py test_binance_futures.py test_bybit_futures.py test_market_identity.py test_exchange_notices.py test_refresh_health.py test_apywa_ratings.py test_robinhood_market.py test_spot_market.py test_spot_listing_notices.py test_upbit_listing_dates.py
+        run: python -m unittest test_upbit_wallet_networks.py test_upbit_audit_market.py test_upbit_asset_names.py test_upbit_audit.py test_coinbase_futures.py test_coin_logos.py test_binance_futures.py test_bybit_futures.py test_market_identity.py test_exchange_notices.py test_refresh_health.py test_apywa_ratings.py test_robinhood_market.py test_spot_market.py test_spot_listing_notices.py test_upbit_listing_dates.py test_bithumb_listing_dates.py
 
       - name: Verify six-exchange futures listings
         run: |

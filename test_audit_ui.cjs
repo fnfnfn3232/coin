@@ -83,6 +83,12 @@ async function main() {
     { type: 'delisting', label: '상폐예정', detail: '빗썸 거래지원 종료 예정', url: 'https://feed.bithumb.com/notice/1' }];
   const auditNow = Math.floor(Date.now() / 1000);
   snapshot.boards.bithumb.find(row => row.symbol === 'BTC').coinType = 'C0101';
+  snapshot.spotListings.bithumb = {
+    'BTC/KRW': { date: '2020-01-02', at: 1577890800, url: 'https://gw.bithumb.com/exchange/v1/comn/intro',
+      source: 'bithumb_market_open', coinType: 'C0101', englishName: 'Bitcoin' },
+    'ETH/KRW': { date: '2021-03-04', url: 'https://feed.bithumb.com/notice/123' },
+    'USDT/KRW': { date: '2099-01-01', url: 'https://feed.bithumb.com/notice/124' },
+  };
   snapshot.boards.bithumb.find(row => row.symbol === 'ETH').coinType = 'C0102';
   snapshot.boards.bithumb.push({ symbol: 'USDT', coinType: 'C0866', pair: 'USDT/KRW', englishName: 'Tether', name: '테더',
     priceKrw: 1350, circulatingSupply: 100000000000, totalSupply: 100000000000 });
@@ -587,6 +593,11 @@ async function main() {
     assert.match(await page.locator('[data-audit-symbol="SHELL"] [data-audit-cap]').innerText(), /미확인/);
     await page.locator('[data-audit-exchange="bithumb"]').click();
     const bithumbRow = symbol => page.locator(`[data-bithumb-audit-symbol="${symbol}"]`);
+    assert.match(await bithumbRow('BTC').locator('.audit-listing-date').textContent(), /원화 상장일 2020-01-02/);
+    assert.equal(await bithumbRow('BTC').locator('.audit-listing-date a').getAttribute('href'), snapshot.spotListings.bithumb['BTC/KRW'].url);
+    assert.match(await bithumbRow('BTC').locator('.audit-listing-date a').getAttribute('title'), /공식 마켓 거래개시/);
+    assert.equal(await bithumbRow('ETH').locator('.audit-listing-date a').getAttribute('href'), 'https://feed.bithumb.com/notice/123');
+    assert.match(await bithumbRow('USDT').locator('.audit-listing-date').textContent(), /미확인/);
     assert.match(await bithumbRow('BTC').locator('.audit-quantity strong').innerText(), /49,491/);
     await page.waitForFunction(() => document.querySelector('[data-bithumb-audit-symbol="BTC"] .audit-quantity strong')?.textContent.includes('50,000'));
     assert.match(await bithumbRow('ETH').locator('.audit-quantity strong').innerText(), /^0$/);

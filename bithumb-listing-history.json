@@ -1,0 +1,1712 @@
+{
+  "version": 1,
+  "source": "bithumb_official_trading_starts",
+  "items": {
+    "0G/KRW": {
+      "date": "2025-09-22",
+      "at": 1758537000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1088",
+      "englishName": "0G"
+    },
+    "2Z/KRW": {
+      "date": "2025-10-02",
+      "at": 1759410000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1206",
+      "englishName": "DoubleZero"
+    },
+    "ACU/KRW": {
+      "date": "2026-10-15",
+      "at": 1792042200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1400",
+      "englishName": "Acurast"
+    },
+    "AEON/KRW": {
+      "date": "2026-07-29",
+      "at": 1785315600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1348",
+      "englishName": "AEON"
+    },
+    "AI/KRW": {
+      "date": "2026-05-18",
+      "at": 1779087600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1327",
+      "englishName": "Gensyn"
+    },
+    "AIA/KRW": {
+      "date": "2026-10-08",
+      "at": 1791435600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1379",
+      "englishName": "DeAgentAI"
+    },
+    "ALLO/KRW": {
+      "date": "2025-12-09",
+      "at": 1765267200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1170",
+      "englishName": "Allora"
+    },
+    "AMP/KRW": {
+      "date": "2025-04-04",
+      "at": 1743750000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1020",
+      "englishName": "Amp"
+    },
+    "ANIME/KRW": {
+      "date": "2025-01-31",
+      "at": 1738317600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1059",
+      "englishName": "Animecoin"
+    },
+    "ARX/KRW": {
+      "date": "2026-06-26",
+      "at": 1782464400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1367",
+      "englishName": "Arcium"
+    },
+    "ASTER/KRW": {
+      "date": "2025-10-10",
+      "at": 1760090400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1216",
+      "englishName": "Aster"
+    },
+    "AT/KRW": {
+      "date": "2026-10-21",
+      "at": 1792587600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1283",
+      "englishName": "APRO"
+    },
+    "AVA/KRW": {
+      "date": "2026-09-17",
+      "at": 1789621200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1341",
+      "englishName": "Travala"
+    },
+    "AVL/KRW": {
+      "date": "2025-03-07",
+      "at": 1741327200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1075",
+      "englishName": "Avalon"
+    },
+    "AVNT/KRW": {
+      "date": "2025-09-15",
+      "at": 1757910600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1175",
+      "englishName": "Veranta"
+    },
+    "AXIS/KRW": {
+      "date": "2026-10-24",
+      "at": 1792810800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1425",
+      "englishName": "Axis Robotics"
+    },
+    "AZTEC/KRW": {
+      "date": "2026-02-20",
+      "at": 1771572600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1304",
+      "englishName": "Aztec"
+    },
+    "B3/KRW": {
+      "date": "2025-05-28",
+      "at": 1748422800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1076",
+      "englishName": "B3"
+    },
+    "BABY/KRW": {
+      "date": "2025-04-11",
+      "at": 1744369200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1082",
+      "englishName": "Babylon"
+    },
+    "BANK/KRW": {
+      "date": "2026-07-27",
+      "at": 1785132000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1373",
+      "englishName": "Lorenzo Protocol"
+    },
+    "BARD/KRW": {
+      "date": "2025-09-18",
+      "at": 1758200400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1184",
+      "englishName": "Lombard"
+    },
+    "BASED/KRW": {
+      "date": "2026-04-21",
+      "at": 1776758400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1325",
+      "englishName": "Based"
+    },
+    "BERA/KRW": {
+      "date": "2025-02-06",
+      "at": 1738852200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1047",
+      "englishName": "Berachain"
+    },
+    "BILL/KRW": {
+      "date": "2026-05-28",
+      "at": 1779955200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1277",
+      "englishName": "Billions"
+    },
+    "BIO/KRW": {
+      "date": "2025-08-19",
+      "at": 1755590400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1049",
+      "englishName": "Bio Protocol"
+    },
+    "BIRB/KRW": {
+      "date": "2026-02-03",
+      "at": 1770109200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1301",
+      "englishName": "Moonbirds"
+    },
+    "BLEND/KRW": {
+      "date": "2026-04-29",
+      "at": 1777449600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1316",
+      "englishName": "Fluent"
+    },
+    "BLESS/KRW": {
+      "date": "2026-12-02",
+      "at": 1796202000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1213",
+      "englishName": "Bless"
+    },
+    "BLUE/KRW": {
+      "date": "2025-05-22",
+      "at": 1747904400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1034",
+      "englishName": "Bluefin"
+    },
+    "BMT/KRW": {
+      "date": "2025-03-18",
+      "at": 1742281200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1069",
+      "englishName": "Bubblemaps"
+    },
+    "BOB/KRW": {
+      "date": "2025-12-03",
+      "at": 1764741600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1146",
+      "englishName": "BOB"
+    },
+    "BR/KRW": {
+      "date": "2026-10-06",
+      "at": 1791280800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1095",
+      "englishName": "Bedrock"
+    },
+    "BREV/KRW": {
+      "date": "2026-01-07",
+      "at": 1767765600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1273",
+      "englishName": "Brevis"
+    },
+    "BSB/KRW": {
+      "date": "2026-08-07",
+      "at": 1786082400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1332",
+      "englishName": "Block Street"
+    },
+    "BTR/KRW": {
+      "date": "2025-09-25",
+      "at": 1758780000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1111",
+      "englishName": "Bitlayer"
+    },
+    "BTW/KRW": {
+      "date": "2026-11-27",
+      "at": 1795784400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1305",
+      "englishName": "Bitway"
+    },
+    "C/KRW": {
+      "date": "2025-07-29",
+      "at": 1753776000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1070",
+      "englishName": "Chainbase Token"
+    },
+    "CAP/KRW": {
+      "date": "2026-06-30",
+      "at": 1782795600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1369",
+      "englishName": "Cap"
+    },
+    "CARDS/KRW": {
+      "date": "2026-11-10",
+      "at": 1794301200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1437",
+      "englishName": "Collector Crypt"
+    },
+    "CASHCAT/KRW": {
+      "date": "2026-10-08",
+      "at": 1791439200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1420",
+      "englishName": "Cash Cat"
+    },
+    "CC/KRW": {
+      "date": "2026-06-23",
+      "at": 1782190800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1261",
+      "englishName": "Canton"
+    },
+    "CFG/KRW": {
+      "date": "2026-03-04",
+      "at": 1772618400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C0961",
+      "englishName": "Centrifuge"
+    },
+    "CHECK/KRW": {
+      "date": "2026-07-23",
+      "at": 1784786400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1257",
+      "englishName": "Checkmate"
+    },
+    "CHIP/KRW": {
+      "date": "2026-04-21",
+      "at": 1776776400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1331",
+      "englishName": "USD.AI"
+    },
+    "COOKIE/KRW": {
+      "date": "2025-02-10",
+      "at": 1739170800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1055",
+      "englishName": "Cookie DAO"
+    },
+    "COW/KRW": {
+      "date": "2025-03-05",
+      "at": 1741154400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1080",
+      "englishName": "CoW Protocol"
+    },
+    "CP/KRW": {
+      "date": "2026-09-08",
+      "at": 1788849000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1383",
+      "englishName": "Cluster Protocol"
+    },
+    "CPOOL/KRW": {
+      "date": "2025-10-22",
+      "at": 1761118200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1029",
+      "englishName": "Clearpool"
+    },
+    "CT/KRW": {
+      "date": "2026-10-19",
+      "at": 1792404000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1424",
+      "englishName": "Concrete"
+    },
+    "CTR/KRW": {
+      "date": "2026-06-09",
+      "at": 1780995600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1322",
+      "englishName": "Citrea"
+    },
+    "CYS/KRW": {
+      "date": "2026-03-12",
+      "at": 1773302400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1262",
+      "englishName": "Cysic"
+    },
+    "DATA/KRW": {
+      "date": "2025-02-13",
+      "at": 1739439000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1030",
+      "englishName": "Data Network"
+    },
+    "DEBIT/KRW": {
+      "date": "2026-09-10",
+      "at": 1789020000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1402",
+      "englishName": "Teller Finance"
+    },
+    "DEXE/KRW": {
+      "date": "2025-12-19",
+      "at": 1766127600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1182",
+      "englishName": "DeXe"
+    },
+    "DNA/KRW": {
+      "date": "2026-11-13",
+      "at": 1794553200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1434",
+      "englishName": "NeoSoul"
+    },
+    "DOOD/KRW": {
+      "date": "2025-10-17",
+      "at": 1760691600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1171",
+      "englishName": "Doodles"
+    },
+    "DOS/KRW": {
+      "date": "2026-08-11",
+      "at": 1786435200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1265",
+      "englishName": "DAPPOS"
+    },
+    "DRV/KRW": {
+      "date": "2026-07-14",
+      "at": 1784028600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1363",
+      "englishName": "Derive"
+    },
+    "EDEN/KRW": {
+      "date": "2025-12-16",
+      "at": 1765873800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1228",
+      "englishName": "OpenEden"
+    },
+    "EDGE/KRW": {
+      "date": "2026-03-04",
+      "at": 1772611200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1266",
+      "englishName": "Definitive"
+    },
+    "EDGEX/KRW": {
+      "date": "2026-05-07",
+      "at": 1778137200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1337",
+      "englishName": "edgeX"
+    },
+    "ELSA/KRW": {
+      "date": "2026-01-29",
+      "at": 1769677200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1299",
+      "englishName": "HeyElsa"
+    },
+    "ENA/KRW": {
+      "date": "2025-02-25",
+      "at": 1740474000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C0933",
+      "englishName": "Ethena"
+    },
+    "ENSO/KRW": {
+      "date": "2025-10-29",
+      "at": 1761724800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1231",
+      "englishName": "Enso"
+    },
+    "EPT/KRW": {
+      "date": "2025-05-08",
+      "at": 1746694800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1098",
+      "englishName": "Balance"
+    },
+    "ERA/KRW": {
+      "date": "2025-07-18",
+      "at": 1752768000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1039",
+      "englishName": "Caldera"
+    },
+    "ESP/KRW": {
+      "date": "2026-02-24",
+      "at": 1771920000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1252",
+      "englishName": "Espresso"
+    },
+    "EUL/KRW": {
+      "date": "2025-09-05",
+      "at": 1757059200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1174",
+      "englishName": "Euler"
+    },
+    "EURC/KRW": {
+      "date": "2026-08-28",
+      "at": 1787896800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1357",
+      "englishName": "EURC"
+    },
+    "FF/KRW": {
+      "date": "2025-09-29",
+      "at": 1759150800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1220",
+      "englishName": "Falcon Finance"
+    },
+    "FHE/KRW": {
+      "date": "2026-12-07",
+      "at": 1796637600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1116",
+      "englishName": "Mind Network"
+    },
+    "FIGHT/KRW": {
+      "date": "2026-12-03",
+      "at": 1796274000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1275",
+      "englishName": "Fight"
+    },
+    "FLOCK/KRW": {
+      "date": "2025-05-30",
+      "at": 1748601000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1067",
+      "englishName": "FLock.io"
+    },
+    "FLUID/KRW": {
+      "date": "2025-09-26",
+      "at": 1758880800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1225",
+      "englishName": "Fluid"
+    },
+    "FOLD/KRW": {
+      "date": "2026-08-28",
+      "at": 1787893200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1401",
+      "englishName": "The Interfold"
+    },
+    "FORT/KRW": {
+      "date": "2025-06-19",
+      "at": 1750321800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1140",
+      "englishName": "Forta"
+    },
+    "GEOD/KRW": {
+      "date": "2026-07-27",
+      "at": 1785146400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1329",
+      "englishName": "GEODNET"
+    },
+    "GNO/KRW": {
+      "date": "2025-02-19",
+      "at": 1739944800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1056",
+      "englishName": "Gnosis"
+    },
+    "GPS/KRW": {
+      "date": "2026-02-24",
+      "at": 1771927200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1065",
+      "englishName": "GoPlus"
+    },
+    "GRASS/KRW": {
+      "date": "2025-04-25",
+      "at": 1745564400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1090",
+      "englishName": "Grass"
+    },
+    "GRVT/KRW": {
+      "date": "2026-07-31",
+      "at": 1785474000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1352",
+      "englishName": "Grvt"
+    },
+    "GWEI/KRW": {
+      "date": "2026-02-26",
+      "at": 1772082000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1287",
+      "englishName": "ETHGas"
+    },
+    "HAEDAL/KRW": {
+      "date": "2025-05-02",
+      "at": 1746176400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1099",
+      "englishName": "Haedal Protocol"
+    },
+    "HEMI/KRW": {
+      "date": "2025-09-24",
+      "at": 1758709800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1120",
+      "englishName": "Hemi"
+    },
+    "HNT/KRW": {
+      "date": "2026-06-01",
+      "at": 1780290000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1143",
+      "englishName": "Helium"
+    },
+    "HOLO/KRW": {
+      "date": "2025-09-17",
+      "at": 1758092400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1211",
+      "englishName": "Holoworld AI"
+    },
+    "HOME/KRW": {
+      "date": "2025-06-24",
+      "at": 1750755600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1125",
+      "englishName": "Defi App"
+    },
+    "HPP/KRW": {
+      "date": "2026-06-10",
+      "at": 1781067600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1359",
+      "englishName": "House Party Protocol"
+    },
+    "HUMA/KRW": {
+      "date": "2025-06-19",
+      "at": 1750312800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1142",
+      "englishName": "Huma Finance"
+    },
+    "HYPE/KRW": {
+      "date": "2026-11-10",
+      "at": 1794295800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1011",
+      "englishName": "Hyperliquid"
+    },
+    "HYPER/KRW": {
+      "date": "2025-07-10",
+      "at": 1752134400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1136",
+      "englishName": "Hyperlane"
+    },
+    "ICNT/KRW": {
+      "date": "2026-07-07",
+      "at": 1783411200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1333",
+      "englishName": "Impossible Cloud Network"
+    },
+    "IN/KRW": {
+      "date": "2025-10-17",
+      "at": 1760684400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1227",
+      "englishName": "Infinit"
+    },
+    "INIT/KRW": {
+      "date": "2025-05-30",
+      "at": 1748595600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1005",
+      "englishName": "Initia"
+    },
+    "IRYS/KRW": {
+      "date": "2025-11-27",
+      "at": 1764237600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1180",
+      "englishName": "Irys"
+    },
+    "KAITO/KRW": {
+      "date": "2025-02-20",
+      "at": 1740058200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1068",
+      "englishName": "Kaito"
+    },
+    "KAT/KRW": {
+      "date": "2026-03-26",
+      "at": 1774519200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1278",
+      "englishName": "Katana"
+    },
+    "KERNEL/KRW": {
+      "date": "2025-04-16",
+      "at": 1744786800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1054",
+      "englishName": "Kernel DAO"
+    },
+    "KGEN/KRW": {
+      "date": "2026-10-12",
+      "at": 1791801000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1371",
+      "englishName": "KGeN"
+    },
+    "KITE/KRW": {
+      "date": "2025-11-03",
+      "at": 1762175700,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1243",
+      "englishName": "Kite"
+    },
+    "KMNO/KRW": {
+      "date": "2025-09-19",
+      "at": 1758272400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1096",
+      "englishName": "Kamino Finance"
+    },
+    "KNTQ/KRW": {
+      "date": "2026-11-19",
+      "at": 1795071600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1364",
+      "englishName": "Kinetiq"
+    },
+    "LA/KRW": {
+      "date": "2025-06-05",
+      "at": 1749119400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1132",
+      "englishName": "Lagrange"
+    },
+    "LAYER/KRW": {
+      "date": "2025-02-12",
+      "at": 1739320200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1064",
+      "englishName": "Solayer"
+    },
+    "LINEA/KRW": {
+      "date": "2025-09-11",
+      "at": 1757521800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1207",
+      "englishName": "Linea"
+    },
+    "LISTA/KRW": {
+      "date": "2025-07-24",
+      "at": 1753340400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C0957",
+      "englishName": "Lista DAO"
+    },
+    "LIT/KRW": {
+      "date": "2026-02-16",
+      "at": 1771236000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1291",
+      "englishName": "Lighter"
+    },
+    "MAGMA/KRW": {
+      "date": "2026-11-05",
+      "at": 1793869200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1389",
+      "englishName": "Magma Finance"
+    },
+    "MANTRA/KRW": {
+      "date": "2026-03-03",
+      "at": 1772530200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1318",
+      "englishName": "MANTRA"
+    },
+    "MEGA/KRW": {
+      "date": "2026-04-30",
+      "at": 1777546800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1323",
+      "englishName": "MegaETH"
+    },
+    "MERL/KRW": {
+      "date": "2025-07-24",
+      "at": 1753347600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C0967",
+      "englishName": "Merlin Chain"
+    },
+    "MET/KRW": {
+      "date": "2025-11-18",
+      "at": 1763452800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1240",
+      "englishName": "Meteora"
+    },
+    "META2/KRW": {
+      "date": "2026-08-04",
+      "at": 1785848400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1285",
+      "englishName": "MetaDAO"
+    },
+    "MIRA/KRW": {
+      "date": "2025-09-26",
+      "at": 1758891600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1191",
+      "englishName": "Mira"
+    },
+    "MMT/KRW": {
+      "date": "2025-11-04",
+      "at": 1762259400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1239",
+      "englishName": "Momentum"
+    },
+    "MON/KRW": {
+      "date": "2025-11-25",
+      "at": 1763996400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1222",
+      "englishName": "Monad"
+    },
+    "MPLX/KRW": {
+      "date": "2026-07-03",
+      "at": 1783058400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1212",
+      "englishName": "Metaplex"
+    },
+    "NEWT/KRW": {
+      "date": "2025-06-25",
+      "at": 1750813200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1152",
+      "englishName": "Newton Protocol"
+    },
+    "NEX/KRW": {
+      "date": "2026-07-03",
+      "at": 1783072800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1312",
+      "englishName": "Nexus"
+    },
+    "NEXO/KRW": {
+      "date": "2026-08-21",
+      "at": 1787306400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1343",
+      "englishName": "Nexo"
+    },
+    "NIL/KRW": {
+      "date": "2025-03-25",
+      "at": 1742904000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1003",
+      "englishName": "Nillion"
+    },
+    "NXPC/KRW": {
+      "date": "2025-05-15",
+      "at": 1747296000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1087",
+      "englishName": "NEXPACE"
+    },
+    "O/KRW": {
+      "date": "2026-07-28",
+      "at": 1785214800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1372",
+      "englishName": "o1.exchange"
+    },
+    "OBT/KRW": {
+      "date": "2025-03-14",
+      "at": 1741942800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1052",
+      "englishName": "Orbiter Finance"
+    },
+    "ON/KRW": {
+      "date": "2026-11-24",
+      "at": 1795500000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1403",
+      "englishName": "Orochi Network"
+    },
+    "OPEN/KRW": {
+      "date": "2025-09-10",
+      "at": 1757491200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1176",
+      "englishName": "OpenLedger"
+    },
+    "OPG/KRW": {
+      "date": "2026-05-22",
+      "at": 1779426000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1340",
+      "englishName": "OpenGradient"
+    },
+    "ORCA/KRW": {
+      "date": "2025-03-28",
+      "at": 1743145200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1093",
+      "englishName": "Orca"
+    },
+    "PARTI/KRW": {
+      "date": "2025-05-08",
+      "at": 1746691200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1102",
+      "englishName": "Particle Network"
+    },
+    "PAXG/KRW": {
+      "date": "2025-03-21",
+      "at": 1742540400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1072",
+      "englishName": "PAX Gold"
+    },
+    "PHA/KRW": {
+      "date": "2026-03-20",
+      "at": 1773986400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C0887",
+      "englishName": "Phala Network"
+    },
+    "PIEVERSE/KRW": {
+      "date": "2025-11-24",
+      "at": 1763971200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1254",
+      "englishName": "Pieverse"
+    },
+    "PLUME/KRW": {
+      "date": "2025-03-05",
+      "at": 1741154400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1051",
+      "englishName": "Plume"
+    },
+    "POD/KRW": {
+      "date": "2026-10-06",
+      "at": 1791284400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1421",
+      "englishName": "Dolphin"
+    },
+    "POKT/KRW": {
+      "date": "2025-06-10",
+      "at": 1749546000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C0929",
+      "englishName": "Pocket Network"
+    },
+    "PONS/KRW": {
+      "date": "2026-10-08",
+      "at": 1791439200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1417",
+      "englishName": "Pons"
+    },
+    "POPCAT/KRW": {
+      "date": "2025-09-25",
+      "at": 1758794400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1201",
+      "englishName": "Popcat"
+    },
+    "PRL/KRW": {
+      "date": "2026-04-27",
+      "at": 1777298400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1338",
+      "englishName": "Perle"
+    },
+    "PROM/KRW": {
+      "date": "2026-08-24",
+      "at": 1787544000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1397",
+      "englishName": "Prom"
+    },
+    "PROMPT/KRW": {
+      "date": "2025-05-20",
+      "at": 1747728000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1106",
+      "englishName": "Wayfinder"
+    },
+    "PROS/KRW": {
+      "date": "2026-05-08",
+      "at": 1778250600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1339",
+      "englishName": "Pharos"
+    },
+    "PROVE/KRW": {
+      "date": "2025-08-06",
+      "at": 1754458200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1138",
+      "englishName": "Succinct"
+    },
+    "PUMP/KRW": {
+      "date": "2025-09-11",
+      "at": 1757590200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1177",
+      "englishName": "pump.fun"
+    },
+    "PUMPBTC/KRW": {
+      "date": "2025-04-22",
+      "at": 1745312400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1097",
+      "englishName": "PUMP"
+    },
+    "PYBOBO/KRW": {
+      "date": "2026-10-21",
+      "at": 1792558800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1393",
+      "englishName": "Capybobo"
+    },
+    "PYUSD/KRW": {
+      "date": "2026-09-28",
+      "at": 1790578800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1416",
+      "englishName": "PayPal USD"
+    },
+    "Q/KRW": {
+      "date": "2026-09-28",
+      "at": 1790578800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1294",
+      "englishName": "Quack AI"
+    },
+    "QUID/KRW": {
+      "date": "2026-08-04",
+      "at": 1785852000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1370",
+      "englishName": "Squid"
+    },
+    "RE/KRW": {
+      "date": "2026-06-19",
+      "at": 1781848800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1358",
+      "englishName": "Re"
+    },
+    "RECALL/KRW": {
+      "date": "2025-10-21",
+      "at": 1761040800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1229",
+      "englishName": "Recall"
+    },
+    "RED/KRW": {
+      "date": "2025-03-25",
+      "at": 1742886000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1060",
+      "englishName": "RedStone"
+    },
+    "REZ/KRW": {
+      "date": "2025-04-01",
+      "at": 1743490800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C0931",
+      "englishName": "Renzo"
+    },
+    "RITUAL/KRW": {
+      "date": "2026-12-02",
+      "at": 1796216400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1448",
+      "englishName": "Ritual"
+    },
+    "RLUSD/KRW": {
+      "date": "2026-07-29",
+      "at": 1785313800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1347",
+      "englishName": "Ripple USD"
+    },
+    "ROBO/KRW": {
+      "date": "2026-03-18",
+      "at": 1773810000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1313",
+      "englishName": "Fabric Protocol"
+    },
+    "SAHARA/KRW": {
+      "date": "2025-06-26",
+      "at": 1750942800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1114",
+      "englishName": "Sahara AI"
+    },
+    "SANC/KRW": {
+      "date": "2026-11-24",
+      "at": 1795525200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1442",
+      "englishName": "Sanctum"
+    },
+    "SAPIEN/KRW": {
+      "date": "2025-12-05",
+      "at": 1764921600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1208",
+      "englishName": "Sapien"
+    },
+    "SD/KRW": {
+      "date": "2025-08-26",
+      "at": 1756198800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1183",
+      "englishName": "Stader"
+    },
+    "SENT/KRW": {
+      "date": "2026-01-29",
+      "at": 1769675400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1238",
+      "englishName": "Sentient"
+    },
+    "SHELL/KRW": {
+      "date": "2025-02-28",
+      "at": 1740733200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1046",
+      "englishName": "MyShell"
+    },
+    "SIGN/KRW": {
+      "date": "2025-04-30",
+      "at": 1746003600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1109",
+      "englishName": "Sign"
+    },
+    "SKR/KRW": {
+      "date": "2026-01-22",
+      "at": 1769067000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1288",
+      "englishName": "Seeker"
+    },
+    "SLX/KRW": {
+      "date": "2026-06-01",
+      "at": 1780304400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1308",
+      "englishName": "Solstice"
+    },
+    "SOL/KRW": {
+      "date": "2021-08-19",
+      "at": 1629363600,
+      "url": "https://feed.bithumb.com/notice/1642191"
+    },
+    "SOMI/KRW": {
+      "date": "2025-10-01",
+      "at": 1759300200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1221",
+      "englishName": "Somnia"
+    },
+    "SOON/KRW": {
+      "date": "2025-05-23",
+      "at": 1747998000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1071",
+      "englishName": "SOON"
+    },
+    "SPACE/KRW": {
+      "date": "2026-06-16",
+      "at": 1781586000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1268",
+      "englishName": "Spacecoin"
+    },
+    "SPK/KRW": {
+      "date": "2025-06-17",
+      "at": 1750156200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1144",
+      "englishName": "Spark"
+    },
+    "SPX/KRW": {
+      "date": "2026-06-16",
+      "at": 1781596800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1353",
+      "englishName": "SPX6900"
+    },
+    "SQD/KRW": {
+      "date": "2026-11-24",
+      "at": 1795528800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1160",
+      "englishName": "Subsquid"
+    },
+    "STABLE/KRW": {
+      "date": "2025-12-11",
+      "at": 1765440000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1234",
+      "englishName": "Stable"
+    },
+    "STRN/KRW": {
+      "date": "2026-12-09",
+      "at": 1796817600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1452",
+      "englishName": "Saturn"
+    },
+    "SUPER/KRW": {
+      "date": "2025-10-02",
+      "at": 1759392000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1226",
+      "englishName": "SuperVerse"
+    },
+    "SXT/KRW": {
+      "date": "2025-05-13",
+      "at": 1747126800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1103",
+      "englishName": "Space and Time"
+    },
+    "SYRUP/KRW": {
+      "date": "2025-06-27",
+      "at": 1751011200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1149",
+      "englishName": "Maple Finance"
+    },
+    "TAO/KRW": {
+      "date": "2025-09-18",
+      "at": 1758196800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C0909",
+      "englishName": "Bittensor"
+    },
+    "THE/KRW": {
+      "date": "2025-02-14",
+      "at": 1739516400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1019",
+      "englishName": "THENA"
+    },
+    "THQ/KRW": {
+      "date": "2025-12-23",
+      "at": 1766476800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1199",
+      "englishName": "Theoriq"
+    },
+    "TOSHI/KRW": {
+      "date": "2025-09-17",
+      "at": 1758088800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1141",
+      "englishName": "Toshi"
+    },
+    "TOWNS/KRW": {
+      "date": "2025-08-13",
+      "at": 1755064800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1186",
+      "englishName": "Towns"
+    },
+    "TRAC/KRW": {
+      "date": "2025-12-03",
+      "at": 1764748800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C0894",
+      "englishName": "OriginTrail"
+    },
+    "TRB/KRW": {
+      "date": "2026-08-12",
+      "at": 1786510800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1384",
+      "englishName": "Tellor"
+    },
+    "TREE/KRW": {
+      "date": "2025-08-08",
+      "at": 1754643600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1172",
+      "englishName": "Treehouse"
+    },
+    "TRUST/KRW": {
+      "date": "2025-11-05",
+      "at": 1762340400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1247",
+      "englishName": "Intuition"
+    },
+    "UB/KRW": {
+      "date": "2026-08-06",
+      "at": 1785988800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1302",
+      "englishName": "Unibase"
+    },
+    "UP/KRW": {
+      "date": "2026-05-13",
+      "at": 1778682600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1289",
+      "englishName": "Superform"
+    },
+    "US/KRW": {
+      "date": "2026-10-02",
+      "at": 1790920800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1246",
+      "englishName": "Talus"
+    },
+    "USD1/KRW": {
+      "date": "2025-09-01",
+      "at": 1756710000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1145",
+      "englishName": "World Liberty Financial USD"
+    },
+    "USDE/KRW": {
+      "date": "2026-01-14",
+      "at": 1768381200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1230",
+      "englishName": "Ethena USDe"
+    },
+    "USDG/KRW": {
+      "date": "2026-08-04",
+      "at": 1785848400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1388",
+      "englishName": "Global Dollar"
+    },
+    "USELESS/KRW": {
+      "date": "2026-09-08",
+      "at": 1788843600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1317",
+      "englishName": "Useless Coin"
+    },
+    "VELO/KRW": {
+      "date": "2021-08-19",
+      "at": 1629363600,
+      "url": "https://feed.bithumb.com/notice/1642191"
+    },
+    "VERONA/KRW": {
+      "date": "2025-11-26",
+      "at": 1764146100,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C0962",
+      "englishName": "Verona"
+    },
+    "VTHO/KRW": {
+      "date": "2025-01-31",
+      "at": 1738317600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1058",
+      "englishName": "VeThor Token"
+    },
+    "VVV/KRW": {
+      "date": "2026-04-01",
+      "at": 1775023200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1324",
+      "englishName": "Venice Token"
+    },
+    "WAL/KRW": {
+      "date": "2025-03-27",
+      "at": 1743076800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1081",
+      "englishName": "Walrus"
+    },
+    "WCT/KRW": {
+      "date": "2025-04-16",
+      "at": 1744797600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1066",
+      "englishName": "WalletConnect"
+    },
+    "WET/KRW": {
+      "date": "2025-12-15",
+      "at": 1765791000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1271",
+      "englishName": "HumidiFi"
+    },
+    "WIF/KRW": {
+      "date": "2025-06-10",
+      "at": 1749538800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1028",
+      "englishName": "dogwifhat"
+    },
+    "WLFI/KRW": {
+      "date": "2025-09-01",
+      "at": 1756731600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1204",
+      "englishName": "World Liberty Financial"
+    },
+    "XAN/KRW": {
+      "date": "2025-10-07",
+      "at": 1759838400,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1195",
+      "englishName": "Anoma"
+    },
+    "XAUT/KRW": {
+      "date": "2026-01-01",
+      "at": 1767250800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1073",
+      "englishName": "Tether Gold"
+    },
+    "XDP/KRW": {
+      "date": "2026-10-09",
+      "at": 1791547200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1408",
+      "englishName": "Doppler Finance"
+    },
+    "XPL/KRW": {
+      "date": "2025-09-29",
+      "at": 1759140000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1218",
+      "englishName": "Plasma"
+    },
+    "XTER/KRW": {
+      "date": "2025-05-29",
+      "at": 1748505600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1086",
+      "englishName": "Xterio"
+    },
+    "XYO/KRW": {
+      "date": "2025-04-25",
+      "at": 1745571600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1024",
+      "englishName": "XYO"
+    },
+    "YB/KRW": {
+      "date": "2025-10-17",
+      "at": 1760688000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1232",
+      "englishName": "YieldBasis"
+    },
+    "ZAMA/KRW": {
+      "date": "2026-04-14",
+      "at": 1776153600,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1286",
+      "englishName": "Zama"
+    },
+    "ZBT/KRW": {
+      "date": "2025-10-17",
+      "at": 1760706000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1235",
+      "englishName": "ZEROBASE"
+    },
+    "ZEST/KRW": {
+      "date": "2026-10-12",
+      "at": 1791781200,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1351",
+      "englishName": "Zest Protocol"
+    },
+    "ZKC/KRW": {
+      "date": "2025-09-15",
+      "at": 1757944800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1215",
+      "englishName": "Boundless"
+    },
+    "ZKP/KRW": {
+      "date": "2025-12-26",
+      "at": 1766737800,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1282",
+      "englishName": "zkPass"
+    },
+    "ZORA/KRW": {
+      "date": "2025-10-21",
+      "at": 1761039000,
+      "url": "https://gw.bithumb.com/exchange/v1/comn/intro",
+      "source": "bithumb_market_open",
+      "coinType": "C1237",
+      "englishName": "Zora"
+    }
+  }
+}

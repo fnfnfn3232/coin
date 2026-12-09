@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-p2g0S9D2O2T39/o24B1SrkRt4KgPepmAMlEAZJmqXhQ='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-1nSy9PYV5Q3BXjWm1UM5E5IvFXeOvZ1A0ZDzzUPz9qU='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -12946,7 +12946,7 @@
           <details class="audit-method"><summary>수량·기준 시각</summary><p class="audit-note">빗썸이 공개하는 내부 유통량으로, 분기 실사 보고서의 온체인 보유 수량과 구분합니다. 내부 유통량은 표시된 원본 기준 시각의 수량이며 이 화면을 보는 동안 1분마다 조회합니다. 조회 실패 시 마지막 확인값과 기준 시각을 유지합니다. 유통량 대비 비중은 전체 유통량을 기준으로 합니다. 입출금 전 빗썸의 최신 지원 체인과 중지 여부를 확인해야 합니다.</p></details>
           ${rows.length ? `<div class="audit-table-wrap"><table class="audit-table bithumb-audit-table"><thead><tr><th class="audit-no">번호</th><th class="audit-coin">코인</th><th class="audit-quantity">${sortHeader("quantity", "빗썸 내부 유통량")}</th><th class="audit-market">${sortHeader("share", "유통량 대비 비중")}</th><th class="audit-market">총발행량</th><th class="audit-market">현재 가격</th><th class="audit-market" aria-sort="${bithumbAuditState.sort === "cap-asc" ? "ascending" : bithumbAuditState.sort === "cap-desc" ? "descending" : "none"}">${sortHeader("cap", "시총")}</th><th class="audit-market">${sortHeader("value", "내부 보유가치")}</th><th class="audit-networks">지원 체인</th></tr></thead><tbody>${bithumbAuditState.visible.map((row, index) => {
             const info = row.internalInfo, stale = info.quantityError || !info.sourceAt || Date.now() / 1000 - info.sourceAt > 600;
-            return `<tr data-bithumb-audit-symbol="${escapeAttr(row.symbol)}"><td class="audit-no">${offset + index + 1}</td><td class="audit-coin"><button class="coin-name coin-info-trigger" type="button" data-coin-info-symbol="${escapeAttr(row.symbol)}" data-audit-coin-info>${renderCoinIdentity(row, row.name || row.symbol)}</button>${renderAuditRiskBadges(row, "bithumb")}<span>${escapeHtml(row.symbol)} · 빗썸 KRW</span></td>
+            return `<tr data-bithumb-audit-symbol="${escapeAttr(row.symbol)}"><td class="audit-no">${offset + index + 1}</td><td class="audit-coin"><button class="coin-name coin-info-trigger" type="button" data-coin-info-symbol="${escapeAttr(row.symbol)}" data-audit-coin-info>${renderCoinIdentity(row, row.name || row.symbol)}</button>${renderAuditRiskBadges(row, "bithumb")}<span>${escapeHtml(row.symbol)} · 빗썸 KRW</span>${renderBithumbAuditListingDate(row)}</td>
               <td class="audit-quantity" title="${escapeAttr(`빗썸 내부 유통량 ${info.quantity ?? "미확인"} ${row.symbol}\n원본 기준 ${info.sourceAt ? formatDateTime(info.sourceAt) : "미확인"}\n조회 ${info.checkedAt ? formatDateTime(info.checkedAt) : "미확인"}`)}"><span class="bithumb-audit-label">내부 유통량</span><strong>${row.holdingQuantity === null ? "미확인" : formatNumber(row.holdingQuantity, 8)}${stale && row.holdingQuantity !== null ? '<small> · 이전 확인</small>' : ""}</strong><span>${info.changeRate != null ? `전일 대비 ${escapeHtml(info.changeRate)}%` : "전일 대비 미확인"}</span></td>
               <td class="audit-market"><span class="bithumb-audit-label">유통량 대비 비중</span><strong>${formatAuditSupplyShare(row.supplyShare)}</strong><span>유통량 ${toPositiveNumber(row.circulatingSupply) === null ? "미확인" : escapeHtml(formatTokenAmount(row.circulatingSupply))}</span></td>
               <td class="audit-market"><span class="bithumb-audit-label">총발행량</span><strong>${toPositiveNumber(row.totalSupply) === null ? "미확인" : escapeHtml(formatTokenAmount(row.totalSupply))}</strong></td><td class="audit-market" data-audit-price title="${escapeAttr(row.priceDetail)}"><span class="bithumb-audit-label">현재 가격</span>${renderAuditPrice(row)}</td><td class="audit-market" data-audit-cap title="${escapeAttr(row.marketCapDetail)}">${renderAuditMarketCap(row)}</td><td class="audit-market" data-audit-value><span class="bithumb-audit-label">내부 보유가치</span><strong>${row.holdingValueKrw === null ? "-" : formatKrwShort(row.holdingValueKrw)}</strong></td><td class="audit-networks"><span class="bithumb-audit-label">지원 체인</span>${renderBithumbAuditNetworks(row)}</td></tr>`;
@@ -20070,6 +20070,13 @@
         }).join("");
       }
 
+      function renderBithumbAuditListingDate(row) {
+        const entry = spotListingDate(row, "bithumb");
+        if (!entry) return '<span class="audit-listing-date">원화 상장일 미확인</span>';
+        const basis = entry.basis === "announcement" ? "상장" : "상장일";
+        return `<span class="audit-listing-date" data-bithumb-listing-pair="${escapeAttr(row.pair)}">원화 ${basis} ${renderSpotListingDate(row, "bithumb", false)}</span>`;
+      }
+
       function spotListingDate(row, board) {
         if (!row) return null;
         const entry = row.spotListingDate ? { date: row.spotListingDate,
@@ -20080,6 +20087,17 @@
         const todayKst = new Date(Date.now() + 32400000).toISOString().slice(0, 10);
         if (!/^20\d{2}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date
           || date > todayKst || (entry.at != null && (!Number.isFinite(Number(entry.at)) || Number(entry.at) * 1000 > Date.now()))) return null;
+        if (board === "upbit" && !/^https:\/\/(?:www\.)?upbit\.com\/service_center\/notice\?id=\d+$/.test(String(entry.url || ""))) return null;
+        if (board === "bithumb") {
+          const url = String(entry.url || "");
+          const notice = /^https:\/\/feed\.bithumb\.com\/notice\/\d+$/.test(url);
+          const catalog = entry.source === "bithumb_market_open" && url === "https://gw.bithumb.com/exchange/v1/comn/intro"
+            && /^C\d{4,8}$/.test(entry.coinType || "") && Number(entry.at) > 0;
+          if ((!notice && !catalog) || !/^[A-Z0-9]+\/KRW$/.test(row.pair || "")
+            || (entry.coinType && entry.coinType !== row.coinType)
+            || (entry.englishName && String(entry.englishName).toLowerCase() !== String(row.englishName || "").toLowerCase())
+            || (entry.at != null && (!(Number(entry.at) > 0) || new Date(Number(entry.at) * 1000 + 32400000).toISOString().slice(0, 10) !== date))) return null;
+        }
         return entry;
       }
 
@@ -20091,10 +20109,12 @@
       function renderSpotListingDate(row, board, showBoard) {
         const entry = spotListingDate(row, board);
         const prefix = showBoard ? `${escapeHtml(boardShortLabel(board))} ` : "";
-        if (!entry) return `${prefix}<span class="muted" title="공식 거래 시작일 미확인">-</span>`;
+        if (!entry) return `${prefix}<span class="muted" title="공식 거래 시작일 미확인">${["upbit", "bithumb"].includes(board) ? "미확인" : "-"}</span>`;
         const date = `${entry.basis === "announcement" ? "공지 " : ""}<time datetime="${entry.date}">${entry.date}</time>`;
         const url = String(entry.url || "");
-        return prefix + (/^https:\/\//.test(url) ? `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" title="거래소 공식 출처 · 한국시간">${date}</a>` : date);
+        const sourceTitle = entry.source === "bithumb_market_open" && url.includes("gw.bithumb.com") ? "빗썸 공식 마켓 거래개시 정보"
+          : ["upbit", "bithumb"].includes(board) ? "거래소 공식 공지" : "거래소 공식 출처";
+        return prefix + (/^https:\/\//.test(url) ? `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" title="${sourceTitle} · 한국시간">${date}</a>` : date);
       }
 
       const SPOT_FUTURES_EXCHANGES = Object.freeze({

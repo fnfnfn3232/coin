@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from upbit_listing_dates import archived_upbit_dates, parse_upbit_listing
+from bithumb_listing_dates import MARKET_CATALOG as BITHUMB_MARKET_CATALOG, archived_bithumb_dates, market_starts
 
 KST = timezone(timedelta(hours=9))
 PAIR = r"[A-Z0-9]{1,30}"
@@ -23,6 +24,8 @@ RISK_INTERVAL = 600
 # Official articles with day-level precision, including Robinhood US re-listings.
 REVIEWED_DATES = {
     "bithumb": (
+        ("2026-03-20", "https://feed.bithumb.com/notice/1652367", ("PHA/KRW",)),
+        ("2025-06-10", "https://feed.bithumb.com/notice/1648786", ("WIF/KRW", "POKT/KRW")),
         ("2026-11-10", "https://feed.bithumb.com/notice/1655585", ("HYPE/KRW", "CARDS/KRW")),
         ("2026-11-05", "https://feed.bithumb.com/notice/1655524", ("MAGMA/KRW",)),
     ),
@@ -245,8 +248,16 @@ def parse_bithumb_listing(body, url):
 
 
 def bithumb_dates(fetch, fetch_html):
-    notices = fetch(BITHUMB_NOTICES)["data"]
-    output = {}
+    try:
+        output = market_starts(fetch(BITHUMB_MARKET_CATALOG))
+    except Exception:
+        output = {}
+    try:
+        notices = fetch(BITHUMB_NOTICES)["data"]
+    except Exception:
+        if output:
+            return output
+        raise
     failed = False
     for item in [row for row in notices if row.get("categoryName1") == "마켓 추가"][:8]:
         url = str(item.get("pcUrl") or "")
@@ -256,7 +267,11 @@ def bithumb_dates(fetch, fetch_html):
             continue
         try:
             for pair, entry in parse_bithumb_listing(fetch_html(url), url).items():
-                output.setdefault(pair, entry)
+                previous = output.get(pair)
+                if previous and previous["date"] == entry["date"]:
+                    output[pair] = {**previous, "url": url}
+                elif not previous or entry["date"] > previous["date"]:
+                    output[pair] = entry
         except Exception:  # Keep valid notices when the CDN rejects only some articles.
             failed = True
     if failed and not output:
@@ -393,9 +408,20 @@ def collect_listing_notices(fetch, fetch_html, previous, now):
         if entry["date"] >= upbit_archive.get(pair, {}).get("date", ""):
             upbit_archive[pair] = entry
     listings["upbit"] = upbit_archive
+    bithumb_archive = archived_bithumb_dates()
+    for pair, entry in listings.get("bithumb", {}).items():
+        old = bithumb_archive.get(pair) or {}
+        if entry["date"] >= old.get("date", "") or (entry.get("coinType") and entry.get("coinType") != old.get("coinType")):
+            bithumb_archive[pair] = {**old, **entry} if entry["date"] == old.get("date") else entry
+    listings["bithumb"] = bithumb_archive
     for exchange, seeds in REVIEWED_DATES.items():
         reviewed = {pair: {"date": day, "url": url} for day, url, pairs in seeds for pair in pairs}
         listings[exchange] = {**reviewed, **listings.get(exchange, {})}
+        if exchange == "bithumb":
+            for pair, entry in reviewed.items():
+                current = listings[exchange][pair]
+                if entry["date"] == current["date"]:
+                    listings[exchange][pair] = {**current, "url": entry["url"]}
     ends = {name[:-4]: {pair: item for pair, item in entry["items"].items() if item["at"] > now}
             for name, entry in state.items() if name.endswith("_end")}
     bitget_st = state["bitget_st"]

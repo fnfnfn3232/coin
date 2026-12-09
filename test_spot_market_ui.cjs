@@ -24,7 +24,11 @@ async function main() {
   data.boards.kucoin = [];
   data.boards.bitget = [{ ...data.boards.binance[0], ...base, exchange: 'bitget', spotListingDate: '2018-07-24' }];
   data.spotListings = { bybit: { 'BTC/USDT': { date: '2021-07-15' }, 'KOR/USDT': { date: '2026-11-04' } },
-    upbit: { 'BTC/KRW': { date: '2017-10-24' } } };
+    upbit: { 'BTC/KRW': { date: '2017-10-24', url: 'https://www.upbit.com/service_center/notice?id=123' } },
+    bithumb: { 'BTC/KRW': { date: '2020-01-02', at: 1577890800, source: 'bithumb_market_open', coinType: 'C0101',
+      englishName: 'Bitcoin', url: 'https://gw.bithumb.com/exchange/v1/comn/intro' },
+      'ETH/KRW': { date: '2021-03-04', url: 'https://feed.bithumb.com/notice/123' } } };
+  data.boards.bithumb.find(row => row.symbol === 'BTC').coinType = 'C0101';
   data.spotTradingEnds = { bybit: { 'KOR/USDT': { at: Math.floor(now / 1000) + 86400, url: 'https://announcements.bybit.com/' },
     'BTC/USDC': { at: Math.floor(now / 1000) + 86400 }, 'REUSED/USDT': { at: Math.floor(now / 1000) - 1 } } };
   data.spotSpecialTreatment = { bitget: { pairs: ['BTC/USDT'], observedAt: Math.floor(now / 1000) } };
@@ -136,6 +140,40 @@ async function main() {
     await page.waitForFunction(() => siteAuthConfirmed && data.spotMarketStatus);
     assert.deepEqual(await page.locator('#marketTable thead th').allTextContents().then(values => values.slice(-4)), ['상장일', '선물상장', '유통 정보', '시총 출처']);
     const spotRow = page.locator('#tableBody tr').filter({ has: page.locator('[data-coin-info-symbol="BTC"]') }).first();
+    const originalBoard = await page.evaluate(() => state.board);
+    await page.locator('.tab[data-board="upbit"]').click();
+    const dateCell = () => spotRow.locator('td[data-label="상장일"]');
+    assert.equal(await dateCell().locator('time').textContent(), '2017-10-24');
+    assert.equal(await dateCell().locator('a').getAttribute('href'), data.spotListings.upbit['BTC/KRW'].url);
+    await page.locator('.tab[data-board="bithumb"]').click();
+    assert.equal(await dateCell().locator('time').textContent(), '2020-01-02');
+    assert.equal(await dateCell().locator('a').getAttribute('href'), data.spotListings.bithumb['BTC/KRW'].url);
+    const domesticDateGuards = await page.evaluate(() => {
+      const saved = data.spotListings.bithumb['BTC/KRW'];
+      const row = data.boards.bithumb.find(row => row.symbol === 'BTC');
+      const results = {};
+      try {
+        for (const [key, patch] of Object.entries({
+          wrongId: { coinType: 'C9999' }, wrongName: { englishName: 'Other Coin' },
+          badSource: { url: 'https://attacker.example/date' }, future: { date: '2099-01-01' },
+          wrongClock: { at: saved.at + 86400 }, missingClock: { at: null }, negativeClock: { at: -1e100 },
+        })) {
+          data.spotListings.bithumb['BTC/KRW'] = { ...saved, ...patch };
+          results[key] = renderSpotListingDate(row, 'bithumb', false);
+        }
+        results.wrongQuote = renderSpotListingDate({ ...row, pair: 'BTC/BTC' }, 'bithumb', false);
+      } finally { data.spotListings.bithumb['BTC/KRW'] = saved; }
+      return results;
+    });
+    for (const [key, value] of Object.entries(domesticDateGuards)) {
+      assert.match(value, /미확인/, key); assert.doesNotMatch(value, /<a|<time/, key);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await dateCell().locator('time').textContent(), '2020-01-02');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (process.env.SPOT_SCREENSHOT_PREFIX) await spotRow.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-bithumb-dates-390.png' });
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await page.locator(`.tab[data-board="${originalBoard}"]`).click();
     assert.deepEqual(await spotRow.locator('[data-futures-listing]').evaluateAll(nodes => nodes.map(node => node.dataset.futuresListing)), futuresExchanges);
     for (const exchange of futuresExchanges) {
       const logo = spotRow.locator(`[data-futures-listing="${exchange}"]`);
