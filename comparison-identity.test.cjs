@@ -45,6 +45,7 @@ test('reviewed introduction names do not relax price identity or contradictory c
   assert.equal(identity.matchesIntroduction(row, info, { baseBoard: 'upbit' }), true);
   assert.equal(identity.matchesIntroduction(row, { ...info, englishName: 'Trader Joe' }, { baseBoard: 'upbit' }), true);
   assert.equal(identity.matches(row, info, { baseBoard: 'upbit' }), false);
+  assert.equal(Object.hasOwn(identity.listingNameAliases(), 'JOE'), false, 'introduction-only spellings do not alter generated futures/price aliases');
   assert.equal(identity.matchesIntroduction(row, { ...info, englishName: 'Unrelated Joe' }), false);
   assert.equal(identity.matchesIntroduction(row, { ...info, symbol: 'OTHER' }), false);
   assert.equal(identity.matchesIntroduction({ ...row, assetIdentityConflict: true }, info), false);

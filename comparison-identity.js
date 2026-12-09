@@ -40,7 +40,6 @@
     SKL: ["skale", "skalenetwork"], SNX: ["synthetix", "synthetixnetworktoken"], SSV: ["ssvtoken", "ssvnetwork"],
     STRK: ["starknet", "starknettoken"], SUSHI: ["sushi", "sushiswap"], TRB: ["tellor", "tellortributes"],
     USDC: ["usdc", "usdcoin"], USDE: ["usdethena", "ethenausde"],
-    JOE: ["joe", "traderjoe"],
     VIRTUAL: ["virtualprotocol", "virtualsprotocol"],
     WLFI: ["worldlibertyfinancial", "월리파", "월드파이"],
     // Confirmed branding-only changes; see the official sources in server-auth/README.md.
@@ -111,7 +110,8 @@
       if (other.length && !own.some(item => item[0] === chain && other.some(value => value[1] === item[1]))) return false;
     }
     // Reviewed project names apply to text only, never to exchange price identity.
-    return contentAliases(row).includes(contentNameKey(candidate.englishName));
+    const names = key === "JOE" ? ["joe", "traderjoe"] : contentAliases(row);
+    return names.includes(contentNameKey(row.englishName)) && names.includes(contentNameKey(candidate.englishName));
   }
 
   function symbol(row, board) {
