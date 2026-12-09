@@ -4,7 +4,7 @@ import urllib.parse
 from unittest.mock import Mock, patch
 
 import build_data
-from upbit_audit_market import SOURCE, SUPPLY_TTL, collect_market_data, issued_supply
+from upbit_audit_market import SOURCE, SUPPLY_TTL, CAP_TTL, collect_market_data, issued_supply
 from refresh_health import build_refresh_health
 
 NOW = 1793422000
@@ -22,7 +22,8 @@ def ticker(market, price):
 
 def detail(symbol):
     return {"auditSupply": {"value": 973272894, "field": "circulating_supply", "provider": "coin_market_cap",
-                            "baseDate": "2026-09-30"}}
+                            "baseDate": "2026-09-30"}, "marketCapKrw": 1000000000,
+            "capSource": "upbit_cmc", "capSourceDetail": "2026-10-30"}
 
 
 class AuditMarketTests(unittest.TestCase):
@@ -88,7 +89,7 @@ class AuditMarketTests(unittest.TestCase):
     def test_failures_keep_old_values_and_original_times_then_recover(self):
         old, _ = self.collect()
         rows, error = self.collect(previous=old, loader=Mock(side_effect=TimeoutError()), prices=[], now=NOW + SUPPLY_TTL + 1)
-        self.assertEqual(error, 'price,supply')
+        self.assertEqual(error, 'market_cap,price,supply')
         self.assertEqual(rows['OSMO']['price'], old['OSMO']['price'])
         self.assertEqual(rows['OSMO']['supply'], old['OSMO']['supply'])
         self.assertTrue(rows['OSMO']['priceError'])
@@ -101,9 +102,32 @@ class AuditMarketTests(unittest.TestCase):
         old, _ = self.collect()
         loader = Mock(side_effect=AssertionError('cached KRW failure must retry next run, not twice'))
         rows, error = self.collect(previous=old, details={'BTC': {'status': 'missing'}}, loader=loader)
-        self.assertEqual(error, 'supply')
+        self.assertEqual(error, 'market_cap,supply')
         self.assertTrue(rows['BTC']['supplyError'])
         self.assertEqual(loader.call_count, 0)
+
+    def test_official_caps_refresh_separately_without_reusing_total_supply_as_cap(self):
+        rows, error = self.collect()
+        self.assertFalse(error)
+        self.assertEqual(rows['OSMO']['cap']['valueKrw'], 1000000000)
+        self.assertEqual(rows['OSMO']['cap']['source'], 'upbit_cmc')
+        self.assertIn('currency=OSMO', rows['OSMO']['cap']['url'])
+        loader = Mock(side_effect=detail)
+        newer, error = self.collect(previous=rows, loader=loader, now=NOW + CAP_TTL + 1)
+        self.assertFalse(error)
+        self.assertEqual(loader.call_count, len(self.names))
+        self.assertEqual(newer['OSMO']['cap']['checkedAt'], NOW + CAP_TTL + 1)
+        failed, error = self.collect(previous=newer, loader=Mock(side_effect=TimeoutError()), now=NOW + CAP_TTL * 2 + 2)
+        self.assertEqual(error, 'market_cap')
+        self.assertEqual(failed['OSMO']['cap'], newer['OSMO']['cap'])
+        self.assertTrue(failed['OSMO']['capError'])
+        loader = Mock(side_effect=AssertionError('respect the cap retry interval'))
+        delayed, error = self.collect(previous=failed, loader=loader, now=NOW + CAP_TTL * 2 + 62)
+        self.assertEqual(error, 'market_cap', 'cached failures are not reported as recovered before a successful fetch')
+        self.assertEqual(delayed['OSMO']['cap'], failed['OSMO']['cap'])
+        self.assertEqual(loader.call_count, 0)
+        missing, _ = self.collect(loader=lambda symbol: {'auditSupply': detail(symbol)['auditSupply']})
+        self.assertNotIn('cap', missing['OSMO'], 'issued supply and price are not a sourced market cap')
 
     def test_missing_bridge_cannot_create_an_approximate_or_fake_krw_price(self):
         rows, error = self.collect(prices=[ticker('BTC-OSMO', .00000064)])

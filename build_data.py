@@ -4935,6 +4935,12 @@ def make_payload(previous_payload: dict | None = None) -> dict:
     audit_market, audit_market_error = collect_upbit_audit_market(
         UPBIT_ASSET_NAMES, UPBIT_AUDIT_DETAILS, (previous_payload or {}).get("upbitAuditMarket"),
         fetch_upbit_details, fetch_json)
+    print("Upbit audit market cap coverage:", json.dumps({
+        "assets": len(audit_market), "officialCaps": sum(to_float((item.get("cap") or {}).get("valueKrw")) is not None
+                                                        for item in audit_market.values()),
+        "missing": [symbol for symbol, item in audit_market.items() if to_float((item.get("cap") or {}).get("valueKrw")) is None],
+        "verifiedExamples": [symbol for symbol in ("JOE", "OUSD") if (audit_market.get(symbol) or {}).get("cap")],
+    }, separators=(",", ":")))
     if audit_market_error:
         refresh_issues["upbit_audit_market"] = audit_market_error
     wallet_networks, wallet_network_error = collect_wallet_networks(

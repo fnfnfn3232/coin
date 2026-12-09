@@ -251,6 +251,9 @@ async function main() {
       data.coinInfo.JOE = { symbol: 'JOE', koreanName: '트레이더조', englishName: 'JOE', identityOnly: true };
       data.upbitAssetNames.JOE = { symbol: 'JOE', koreanName: '조', englishName: 'Joe', source: 'upbit_market_all',
         active: true, markets: ['BTC-JOE', 'USDT-JOE'] };
+      data.upbitAuditMarket.JOE = { symbol: 'JOE', englishName: 'Joe', source: 'upbit_audit_market',
+        cap: { valueKrw: 1000000000, source: 'upbit_cmc', baseDate: new Date().toISOString().slice(0, 10),
+          checkedAt: Math.floor(Date.now() / 1000), url: 'https://ccx.upbit.com/coin-infos/api/v1/digital-assets?currency=JOE&language=ko' } };
       data.upbitAuditReports[0].rows.push([9999, 'JOE', '100', '101', '101%']);
       state.board = 'binance';
     });
@@ -258,6 +261,7 @@ async function main() {
       { symbol: 'JOE', generatedAt: data.snapshotVersion || data.generatedAt, info: { englishName: 'Unrelated Project' } },
       Date.now(), Date.now() + 3600000, () => true)), true);
     await page.locator('#auditSearchForm input').fill('JOE');
+    assert.match(await page.locator('[data-audit-symbol="JOE"] [data-audit-cap]').innerText(), /10억원/);
     await coinButton('JOE').click();
     await page.waitForFunction(() => document.querySelector('#coinInfoBody').textContent.includes('JOE 소개 연결 테스트'), null, { timeout: 5000 });
     assert.equal(introductionRequests.filter(symbol => symbol === 'JOE').length, 1, 'an invalid cached identity falls back to one per-coin request');
@@ -518,6 +522,38 @@ async function main() {
     assert.equal(capGuards.collision.marketCapKrw, null, 'matching only a ticker cannot transfer another asset market cap');
     assert.equal(capGuards.stale.marketCapKrw, 33750000000, 'stale source caps stay visible');
     assert.equal(capGuards.stale.marketCapStale, true);
+    const officialCaps = await page.evaluate(() => {
+      const symbol = 'CAPTEST', identity = { symbol, englishName: 'Official Cap Asset' };
+      const official = { ...identity, source: 'upbit_market_all', active: true, markets: ['BTC-CAPTEST'] };
+      data.upbitAssetNames[symbol] = official;
+      const record = { ...identity, source: 'upbit_audit_market', cap: { valueKrw: 1350000, source: 'upbit_cmc',
+        baseDate: new Date().toISOString().slice(0, 10), checkedAt: Math.floor(Date.now() / 1000),
+        url: 'https://ccx.upbit.com/coin-infos/api/v1/digital-assets?currency=CAPTEST&language=ko' } };
+      data.upbitAuditMarket[symbol] = record;
+      const results = { valid: auditReferenceMarketCap(identity) };
+      record.capError = true; results.old = auditReferenceMarketCap(identity); delete record.capError;
+      results.collision = auditReferenceMarketCap({ symbol, englishName: 'Unrelated Asset' });
+      record.cap.checkedAt += 3600; results.future = auditReferenceMarketCap(identity); record.cap.checkedAt -= 3600;
+      const url = record.cap.url;
+      record.cap.url = url.replace('currency=CAPTEST', 'currency=OTHER'); results.wrongCurrency = auditReferenceMarketCap(identity);
+      record.cap.url = 'https://attacker.example/cap'; results.wrongSource = auditReferenceMarketCap(identity); record.cap.url = url;
+      record.englishName = 'Other Project'; results.wrongCatalog = auditReferenceMarketCap(identity); record.englishName = identity.englishName;
+      record.cap.baseDate = '2099-01-01'; results.futureDate = auditReferenceMarketCap(identity);
+      record.cap.baseDate = '2020-01-01'; results.oldDate = auditReferenceMarketCap(identity);
+      delete data.upbitAuditMarket[symbol]; delete data.upbitAssetNames[symbol];
+      data.boards.kucoin ||= [];
+      data.boards.kucoin.push({ symbol, englishName: identity.englishName, pair: 'CAPTEST/USDT', marketCapUsd: 1000 });
+      resetComparisonIdentityCache(); results.extra = auditReferenceMarketCap(identity);
+      data.boards.kucoin.pop(); resetComparisonIdentityCache();
+      return results;
+    });
+    assert.equal(officialCaps.valid.marketCapKrw, 1350000);
+    assert.match(officialCaps.valid.marketCapDetail, /업비트 공식 정보/);
+    for (const key of ['collision', 'future', 'futureDate', 'wrongCurrency', 'wrongSource', 'wrongCatalog']) assert.equal(officialCaps[key].marketCapKrw, null, key);
+    assert.equal(officialCaps.old.marketCapKrw, 1350000);
+    assert.equal(officialCaps.old.marketCapStale, true);
+    assert.equal(officialCaps.oldDate.marketCapStale, true, 'old provider dates are not relabeled fresh by a new fetch');
+    assert.equal(officialCaps.extra.marketCapUsd, 1000, 'identity-verified additional spot exchanges can fill missing caps');
     assert.ok(await page.evaluate(() => ['bithumb', 'coinbase', 'binance'].every(exchange => priceDifferenceSockets.has(exchange))));
     await page.locator('#auditSearchForm input').fill('');
     const mapped = await page.evaluate(() => {
@@ -722,6 +758,63 @@ async function main() {
         }
         if (process.env.AUDIT_SCREENSHOT_PREFIX && [1280, 390].includes(width)) {
           await page.screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-krw-listing-${comparison === 'none' ? 'single' : 'compare'}-${width}.png`, fullPage: true });
+        }
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const gapSort = page.locator('[data-audit-sort="gap"]');
+    const gapDates = {
+      'NEAR/KRW': { date: '2024-03-01', url: 'https://www.upbit.com/service_center/notice?id=132' },
+      'NEAR/BTC': { date: '2024-02-28', url: 'https://www.upbit.com/service_center/notice?id=133' },
+      'MULTI/KRW': { date: '2021-01-01', url: 'https://www.upbit.com/service_center/notice?id=134' },
+      'MULTI/BTC': { date: '2021-01-01', url: 'https://www.upbit.com/service_center/notice?id=134' },
+      'AI/KRW': { date: '2020-01-01', url: 'https://www.upbit.com/service_center/notice?id=135' },
+      'AI/BTC': { date: '2021-01-01', url: 'https://www.upbit.com/service_center/notice?id=136' },
+    };
+    const installGapDates = () => page.evaluate(dates => { Object.assign(data.spotListings.upbit, dates); renderAuditPanel(); }, gapDates);
+    await installGapDates();
+    assert.equal(await page.locator('.audit-table thead th').nth(3).textContent(), 'BTC→원화');
+    assert.match(await page.locator('[data-audit-symbol="NEAR"] [data-audit-gap]').innerText(), /2일 후/);
+    assert.match(await page.locator('[data-audit-symbol="ETH"] [data-audit-gap]').innerText(), /1,617일 후/);
+    assert.equal(await page.locator('[data-audit-symbol="MULTI"] [data-audit-gap]').innerText(), '-');
+    assert.match(await page.locator('[data-audit-symbol="MULTI"] [data-audit-gap] span').last().getAttribute('title'), /같은 날/);
+    assert.equal(await page.locator('[data-audit-symbol="AI"] [data-audit-gap]').innerText(), '-');
+    await gapSort.click();
+    assert.deepEqual((await shownSymbols()).slice(0, 2), ['ETH', 'NEAR']);
+    await gapSort.press('Enter');
+    assert.deepEqual((await shownSymbols()).slice(0, 2), ['NEAR', 'ETH']);
+    await page.reload(); await page.waitForSelector('[data-audit-gap]');
+    assert.equal(await page.evaluate(() => upbitAuditSort), 'gap-asc');
+    await installGapDates();
+    assert.deepEqual((await shownSymbols()).slice(0, 2), ['NEAR', 'ETH']);
+    const precision = await page.evaluate(() => {
+      const row = upbitAuditVisibleRows.find(item => item.symbol === 'NEAR');
+      data.spotListings.upbit['NEAR/BTC'].basis = 'announcement';
+      const announcement = renderUpbitAuditListingGap(row);
+      data.spotListings.upbit['NEAR/BTC'].basis = 'symbol_start';
+      const symbolStart = upbitAuditListingGap(row);
+      delete data.spotListings.upbit['NEAR/BTC'].basis;
+      return { announcement, symbolStart };
+    });
+    assert.match(precision.announcement, /공지 기준/);
+    assert.equal(precision.symbolStart.days, null, 'symbol reopening is not the initial BTC listing');
+    await page.locator('[data-audit-page="2"]').click();
+    await gapSort.click();
+    assert.equal(await page.evaluate(() => upbitAuditPage), 1);
+    for (const comparison of [reports[1].reportId, 'none']) {
+      await page.locator('#auditComparisonSelect').selectOption(comparison);
+      for (const width of [2182, 1440, 1280, 1024, 821, 820, 390, 320]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await assertAuditFits();
+        if (width <= 820) {
+          await page.locator('#auditGapSortSelect').selectOption('gap-asc');
+          assert.deepEqual((await shownSymbols()).slice(0, 2), ['NEAR', 'ETH']);
+          await page.locator('#auditGapSortSelect').selectOption('gap-desc');
+          assert.deepEqual((await shownSymbols()).slice(0, 2), ['ETH', 'NEAR']);
+        }
+        if (process.env.AUDIT_SCREENSHOT_PREFIX && [1280, 390].includes(width)) {
+          await page.locator('.audit-table').scrollIntoViewIfNeeded();
+          await page.screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-krw-gap-${comparison === 'none' ? 'single' : 'compare'}-${width}.png` });
         }
       }
     }
