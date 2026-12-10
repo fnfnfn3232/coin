@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-inVyKvV0OGvlQKSbZ2qVo6g5j/UWcbLUYwb0azCB60w='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-rfVUwvErjiKFOXpvBoNSok4pdLbi2TMlK9JZzMlcQGs='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -1864,6 +1864,9 @@
       .audit-table .audit-gap { width: 88px; padding-inline: 6px; font-size: 12px; }
       .audit-gap .audit-gap-label, .audit-gap-mobile-sort { display: none; }
       .audit-gap strong { white-space: nowrap; }
+      .audit-gap .audit-btc-date { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+      .audit-btc-date time { white-space: nowrap; }
+      .audit-gap .audit-gap-basis { display: block; }
       @media (min-width: 821px) {
         .audit-table .audit-market { padding-inline: 8px; }
       }
@@ -20151,7 +20154,8 @@
         }
         const difference = (Date.parse(`${krw.date}T00:00:00Z`) - Date.parse(`${btc.date}T00:00:00Z`)) / 86400000;
         if (difference <= 0) return { days: null, label: "-", title: difference === 0 ? "같은 날 원화·BTC 상장 · 경과일 제외" : "원화 마켓이 먼저 상장 · 경과일 제외" };
-        return { days: difference, label: `${formatNumber(difference, 0)}일 후`, url: btc.url,
+        return { days: difference, label: `${formatNumber(difference, 0)}일 후`, url: btc.url, btcDate: btc.date,
+          btcDateLabel: btc.basis === "announcement" ? "BTC 공지일" : "BTC 상장일",
           announcement: krw.basis === "announcement" || btc.basis === "announcement",
           title: `BTC ${btc.date} → 원화 ${krw.date}${krw.basis === "announcement" || btc.basis === "announcement" ? " · 상장 공지일 기준" : " · 한국시간 날짜 기준"}` };
       }
@@ -20159,7 +20163,7 @@
       function renderUpbitAuditListingGap(row) {
         const gap = upbitAuditListingGap(row);
         return gap.days === null ? `<span class="muted" title="${escapeAttr(gap.title)}">${gap.label}</span>`
-          : `<a href="${escapeAttr(gap.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(gap.title)}"><strong>${escapeHtml(gap.label)}</strong></a>${gap.announcement ? '<span class="muted">공지 기준</span>' : ""}`;
+          : `<a href="${escapeAttr(gap.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(gap.title)}"><strong>${escapeHtml(gap.label)}</strong></a><span class="audit-btc-date">${escapeHtml(gap.btcDateLabel)}<br><a href="${escapeAttr(gap.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(`${gap.btcDateLabel} · 업비트 공식 공지`)}"><time datetime="${escapeAttr(gap.btcDate)}">${escapeHtml(gap.btcDate)}</time></a></span>${gap.announcement ? '<span class="muted audit-gap-basis">공지 기준</span>' : ""}`;
       }
 
       function renderUpbitAuditListingDates(row) {

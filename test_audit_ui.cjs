@@ -775,6 +775,10 @@ async function main() {
     await installGapDates();
     assert.equal(await page.locator('.audit-table thead th').nth(3).textContent(), 'BTC→원화');
     assert.match(await page.locator('[data-audit-symbol="NEAR"] [data-audit-gap]').innerText(), /2일 후/);
+    const nearBtcDate = page.locator('[data-audit-symbol="NEAR"] [data-audit-gap] .audit-btc-date');
+    assert.match(await nearBtcDate.innerText(), /BTC 상장일\s+2024-02-28/);
+    assert.equal(await nearBtcDate.locator('time').getAttribute('datetime'), '2024-02-28');
+    assert.equal(await nearBtcDate.locator('a').getAttribute('href'), gapDates['NEAR/BTC'].url);
     assert.match(await page.locator('[data-audit-symbol="ETH"] [data-audit-gap]').innerText(), /1,617일 후/);
     assert.equal(await page.locator('[data-audit-symbol="MULTI"] [data-audit-gap]').innerText(), '-');
     assert.match(await page.locator('[data-audit-symbol="MULTI"] [data-audit-gap] span').last().getAttribute('title'), /같은 날/);
@@ -787,6 +791,7 @@ async function main() {
     assert.equal(await page.evaluate(() => upbitAuditSort), 'gap-asc');
     await installGapDates();
     assert.deepEqual((await shownSymbols()).slice(0, 2), ['NEAR', 'ETH']);
+    assert.equal(await nearBtcDate.locator('time').textContent(), '2024-02-28', 'BTC date remains visible after reload and sorting');
     const precision = await page.evaluate(() => {
       const row = upbitAuditVisibleRows.find(item => item.symbol === 'NEAR');
       data.spotListings.upbit['NEAR/BTC'].basis = 'announcement';
@@ -797,6 +802,8 @@ async function main() {
       return { announcement, symbolStart };
     });
     assert.match(precision.announcement, /공지 기준/);
+    assert.match(precision.announcement, /BTC 공지일/);
+    assert.match(precision.announcement, /datetime="2024-02-28"/);
     assert.equal(precision.symbolStart.days, null, 'symbol reopening is not the initial BTC listing');
     await page.locator('[data-audit-page="2"]').click();
     await gapSort.click();
@@ -809,6 +816,7 @@ async function main() {
         if (width <= 820) {
           await page.locator('#auditGapSortSelect').selectOption('gap-asc');
           assert.deepEqual((await shownSymbols()).slice(0, 2), ['NEAR', 'ETH']);
+          assert.equal(await nearBtcDate.locator('time').isVisible(), true);
           await page.locator('#auditGapSortSelect').selectOption('gap-desc');
           assert.deepEqual((await shownSymbols()).slice(0, 2), ['ETH', 'NEAR']);
         }
