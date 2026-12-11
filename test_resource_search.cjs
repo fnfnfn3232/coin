@@ -255,20 +255,28 @@ async function main() {
     assert.ok(await page.locator('#tableBody tr').count() > 0);
     assert.equal(await page.locator('#tableBody [data-listing-board="upbit"] time').first().textContent(), '2017-10-24');
     assert.equal(await page.locator('#tableBody [data-listing-board="binance"] time').first().textContent(), '2020-01-02');
-    assert.equal(await page.locator('#thListingDate').isVisible(), false, 'native Binance date is not duplicated');
+    assert.equal(await page.locator('#thListingDate').isVisible(), true);
+    assert.equal(await page.locator('#tableBody tr').first().locator('td.spot-listing-cell').count(), 1, 'both exchanges share one listing-date cell');
+    assert.deepEqual(await page.locator('#tableBody tr').first().locator('.spot-listing-board').allTextContents(), ['업비트', '바이낸스']);
+    assert.equal(await page.locator('#thUpbitListingDate, #thBinanceListingDate').count(), 0);
     await page.locator('#tabCoinbase').click();
     await page.locator('#searchInput').fill('BTC');
     assert.equal(await page.locator('#tableBody .spot-listing-cell time').first().textContent(), '2021-01-03');
     await page.locator('#tabBinance').click();
     await page.locator('#searchInput').fill('');
     const listingCalls = calls.length;
-    for (const [headerId, newest, oldest] of [
-      ['thUpbitListingDate', ['ETH', 'SOL', 'BTC'], ['BTC', 'SOL', 'ETH']],
-      ['thBinanceListingDate', ['ETH', 'BTC', 'SOL'], ['SOL', 'BTC', 'ETH']],
+    for (const [board, newest, oldest] of [
+      ['upbit', ['ETH', 'SOL', 'BTC'], ['BTC', 'SOL', 'ETH']],
+      ['binance', ['ETH', 'BTC', 'SOL'], ['SOL', 'BTC', 'ETH']],
     ]) {
+      await page.locator('#thCap').click();
       await page.evaluate(() => { state.page = 2; });
-      const header = page.locator('#' + headerId);
-      await header.click();
+      const header = page.locator('#thListingDate');
+      const before = await page.evaluate(() => state.sortKey);
+      await page.locator('#marketListingExchange').dispatchEvent('click');
+      await page.locator('#marketListingExchange').dispatchEvent('keydown', { key: 'Enter', bubbles: true });
+      assert.equal(await page.evaluate(() => state.sortKey), before, 'opening the exchange menu never toggles the sort');
+      await page.locator('#marketListingExchange').selectOption(board);
       assert.equal(await header.getAttribute('aria-sort'), 'descending');
       assert.equal(await page.evaluate(() => state.page), 1);
       assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), newest);
@@ -276,15 +284,32 @@ async function main() {
       assert.equal(await header.getAttribute('aria-sort'), 'ascending');
       assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), oldest);
       assert.equal(await page.evaluate(() => getRows().slice(3).every(row => listingDateSortValue(marketListingRow(row, marketListingSortBoard(), buildMarketListingLookup()), marketListingSortBoard()) === null)), true);
+      await page.locator('#marketListingTitle').click();
+      assert.equal(await header.getAttribute('aria-sort'), 'descending');
+      assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), newest);
+      assert.equal(await page.locator('#marketListingExchange').inputValue(), board);
     }
     assert.equal(await page.evaluate(() => marketListingRow({ symbol: 'BTC', englishName: 'Different token', exchange: 'coinbase' }, 'binance', buildMarketListingLookup())), null, 'same ticker is not sufficient to copy a listing date');
     for (const width of [1440, 1280, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       if (width < 820) {
         await page.locator('#marketExchangeListingSort').selectOption('upbit-desc');
-        assert.equal(await page.locator('#thUpbitListingDate').getAttribute('aria-sort'), 'descending');
+        assert.equal(await page.locator('#thListingDate').getAttribute('aria-sort'), 'descending');
         await page.locator('#marketExchangeListingSort').selectOption('binance-asc');
         assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), ['SOL', 'BTC', 'ETH']);
+        assert.ok(await page.evaluate(() => {
+          const saved = data.spotListings.upbit['BTC/KRW'];
+          try {
+            data.spotListings.upbit['BTC/KRW'] = { ...saved, basis: 'symbol_start' };
+            render();
+            const cell = document.querySelector('#tableBody tr[data-live-product="BTCUSDT"] .spot-listing-cell');
+            const row = cell.querySelector('[data-listing-board="upbit"]');
+            return cell.scrollWidth <= cell.clientWidth + 1 && row.scrollWidth <= row.clientWidth + 1;
+          } finally {
+            data.spotListings.upbit['BTC/KRW'] = saved;
+            render();
+          }
+        }), 'long date prefixes still fit the combined mobile cell');
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       if (process.env.LISTING_SORT_SCREENSHOT_PREFIX) {
@@ -295,8 +320,9 @@ async function main() {
     await page.setViewportSize({ width: 1440, height: 1000 });
     assert.equal(calls.length, listingCalls, 'both exchange date sorts use existing local data');
     await page.locator('#thCap').click();
-    assert.deepEqual(await page.locator('#marketTable thead th').allTextContents(),
-      ['순번', '코인', '심볼', '가격', '시세차이', '시총 ↓', '등급', '상장일', '업비트 상장일', '바이낸스 상장일', '선물상장', '유통 정보', '시총 출처']);
+    assert.deepEqual(await page.locator('#marketTable thead th').evaluateAll(headers => headers.map(header =>
+      header.id === 'thListingDate' ? header.querySelector('#marketListingTitle').textContent : header.textContent)),
+      ['순번', '코인', '심볼', '가격', '시세차이', '시총 ↓', '등급', '상장일', '선물상장', '유통 정보', '시총 출처']);
     assert.equal(await page.locator('#tableBody tr').first().locator('.rating-cell').innerText(), 'A+');
     assert.equal(await page.locator('#tableBody tr').first().locator('.coin-rating').getAttribute('href'),
       'https://www.apywa.io/en/cryptocurrencies/bitcoin');

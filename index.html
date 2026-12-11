@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-FB6zdiQSxYL8rPl6F/LimXh/FiYt6Az3VEnBj/nwbos='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-YdB0aFvsgD+vfr2lHoXUDEgRGft2EC3cCN5oblIn8lk='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -4323,7 +4323,11 @@
     #marketTable .rating-cell { width: 48px; min-width: 48px; white-space: nowrap; }
     #marketTable .spot-listing-cell { white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; }
     .spot-listing-cell a { color: var(--text); text-decoration-color: var(--muted); }
-    .spot-listing-cell .spot-listing-other { margin-top: 3px; font-size: 12px; }
+    .spot-listing-values { display: grid; gap: 4px; }
+    .spot-listing-row { display: grid; grid-template-columns: 64px max-content; gap: 8px; align-items: baseline; }
+    .spot-listing-board { color: var(--muted); font-size: 11px; }
+    .spot-listing-header { display: grid; justify-items: start; gap: 5px; }
+    #marketListingExchange { width: auto; max-width: 100%; min-height: 26px; padding: 3px 22px 3px 6px; border-radius: 4px; font-size: 11px; }
     #marketTable .spot-futures-cell { width: 108px; min-width: 108px; white-space: normal; }
     .spot-futures-logos { display: flex; flex-wrap: wrap; gap: 6px; width: 90px; max-width: 100%; }
     .spot-futures-logo { display: inline-flex; width: 26px; height: 26px; flex: 0 0 26px; align-items: center; justify-content: center; border-radius: 4px; overflow: hidden; }
@@ -4333,10 +4337,9 @@
       #marketTable .spot-futures-cell { width: auto; min-width: 0; }
       #marketTable .spot-listing-cell { white-space: normal; }
       #marketTable .spot-listing-cell time { white-space: nowrap; }
-      #marketTable td[data-listing-board]::before { word-break: keep-all; }
+      .spot-listing-row { grid-template-columns: 64px minmax(0, 1fr); }
     }
-    #marketListingSort, #marketExchangeListingSort, .futures-sort-select { display: none; }
-    #marketTable .spot-listing-cell[hidden], #marketListingSort[hidden] { display: none !important; }
+    #marketExchangeListingSort, .futures-sort-select { display: none; }
     #marketTable .price-difference-cell { min-width: 96px; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .price-difference-value { font-size: 15px; font-weight: 700; }
     .price-difference-state { font-size: 12px; font-weight: 400; color: var(--muted); }
@@ -5748,7 +5751,7 @@
         }
 
         #marketTable .rating-cell { width: auto; min-width: 0; }
-        #marketListingSort, #marketExchangeListingSort, .futures-sort-select { display: inline-flex; }
+        #marketExchangeListingSort, .futures-sort-select { display: inline-flex; }
         #marketExchangeListingSort, .futures-sort-select { width: auto; max-width: 100%; min-height: 34px; font-size: 12px; }
         #marketTable .spot-listing-values { grid-column: 2; }
         #marketTable .price-difference-cell { min-width: 0; }
@@ -7267,7 +7270,6 @@
           <div class="row market-meta-right">
             <div class="status" id="statusText"></div>
             <span class="status" id="marketReferenceStatus" role="status" hidden></span>
-            <button class="market-source-toggle" id="marketListingSort" type="button">상장일</button>
             <select id="marketExchangeListingSort" aria-label="거래소 상장일 정렬">
               <option value="" disabled>상장일 정렬</option>
               <option value="upbit-desc">업비트 최신순</option><option value="upbit-asc">업비트 오래된 순</option>
@@ -7300,9 +7302,7 @@
             <th id="thPriceDifference">시세차이</th>
             <th id="thCap"></th>
             <th class="rating-cell" title="APYWA" id="thRating">등급</th>
-            <th class="spot-listing-cell" id="thListingDate" scope="col">상장일</th>
-            <th class="spot-listing-cell" id="thUpbitListingDate" scope="col">업비트 상장일</th>
-            <th class="spot-listing-cell" id="thBinanceListingDate" scope="col">바이낸스 상장일</th>
+            <th class="spot-listing-cell" id="thListingDate" scope="col"><div class="spot-listing-header"><span id="marketListingTitle">상장일</span><select id="marketListingExchange" aria-label="상장일 정렬 기준 거래소"><option value="upbit">업비트</option><option value="binance">바이낸스</option></select></div></th>
             <th class="spot-futures-cell" scope="col">선물상장</th>
             <th id="thFdv"></th>
             <th class="market-source-cell" id="thSource"></th>
@@ -8102,9 +8102,8 @@
       const priceDifferenceFxStatus = document.getElementById("priceDifferenceFxStatus");
       const thCap = document.getElementById("thCap");
       const thListingDate = document.getElementById("thListingDate");
-      const marketListingSort = document.getElementById("marketListingSort");
-      const thUpbitListingDate = document.getElementById("thUpbitListingDate");
-      const thBinanceListingDate = document.getElementById("thBinanceListingDate");
+      const marketListingTitle = document.getElementById("marketListingTitle");
+      const marketListingExchange = document.getElementById("marketListingExchange");
       const marketExchangeListingSort = document.getElementById("marketExchangeListingSort");
       const thRating = document.getElementById("thRating");
       const thFdv = document.getElementById("thFdv");
@@ -15419,24 +15418,23 @@
       function renderCapHeader() {
         const nativeDate = hasNativeMarketListingDate();
         if (!nativeDate && state.sortKey === "listingDate") state.sortKey = state.board === "upbit" ? "listingDateUpbit" : "listingDateBinance";
-        const dateSort = state.sortKey === "listingDate";
+        const dateSort = state.sortKey.startsWith("listingDate");
         const dateSortLabel = `상장일${dateSort ? (state.sortDirection === "asc" ? " ↑" : " ↓") : ""}`;
         thListingDate.classList.add("sortable-th");
-        thListingDate.textContent = marketListingSort.textContent = dateSortLabel;
+        marketListingTitle.textContent = dateSortLabel;
         thListingDate.tabIndex = 0;
-        thListingDate.title = marketListingSort.title = "기준 거래소 현물 거래 시작일 · 한국시간";
         thListingDate.setAttribute("aria-sort", dateSort ? (state.sortDirection === "asc" ? "ascending" : "descending") : "none");
-        marketListingSort.setAttribute("aria-label", dateSort && state.sortDirection === "desc" ? "상장일 오래된 순으로 정렬" : "상장일 최신순으로 정렬");
-        thListingDate.hidden = marketListingSort.hidden = !nativeDate;
-        for (const [board, header, label] of [["upbit", thUpbitListingDate, "업비트"], ["binance", thBinanceListingDate, "바이낸스"]]) {
-          const active = marketListingSortBoard() === board;
-          header.classList.add("sortable-th");
-          header.textContent = `${label} 상장일${active ? (state.sortDirection === "asc" ? " ↑" : " ↓") : ""}`;
-          header.tabIndex = 0;
-          header.title = `${label} ${board === "upbit" ? "원화(KRW)" : "USDT"} 현물 상장일 · 최신순·오래된 순 정렬`;
-          header.setAttribute("aria-sort", active ? (state.sortDirection === "asc" ? "ascending" : "descending") : "none");
-        }
-        marketExchangeListingSort.value = marketListingSortBoard() ? `${marketListingSortBoard()}-${state.sortDirection}` : "";
+        const exchanges = [...(nativeDate ? [["native", boardShortLabel(state.board)]] : []), ["upbit", "업비트"], ["binance", "바이낸스"]];
+        const options = exchanges.map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join("");
+        if (marketListingExchange.innerHTML !== options) marketListingExchange.innerHTML = options;
+        const selected = marketListingSortBoard() || (nativeDate ? "native" : state.board === "upbit" ? "upbit" : "binance");
+        marketListingExchange.value = selected;
+        const label = exchanges.find(([value]) => value === selected)[1];
+        thListingDate.title = `${label} 현물 상장일 · 클릭하여 최신순·오래된 순 정렬`;
+        const mobileOptions = '<option value="" disabled="">상장일 정렬</option>' + exchanges.map(([value, name]) =>
+          `<option value="${value}-desc">${escapeHtml(name)} 최신순</option><option value="${value}-asc">${escapeHtml(name)} 오래된 순</option>`).join("");
+        if (marketExchangeListingSort.innerHTML !== mobileOptions) marketExchangeListingSort.innerHTML = mobileOptions;
+        marketExchangeListingSort.value = dateSort ? `${selected}-${state.sortDirection}` : "";
         thPriceDifference.classList.add("sortable-th");
         thPriceDifference.innerHTML = `<span class="sort-label">시세차이${state.sortKey === "difference" ? (state.sortDirection === "asc" ? " ↑" : " ↓") : ""}</span>`;
         thPriceDifference.title = "기준 거래소 대비 가격 차이율 · 클릭하여 정렬";
@@ -20451,7 +20449,7 @@
         const message = isMarketSnapshotPending() ? (marketDataLoadError || "시총 정보를 불러오는 중입니다.")
           : direct.some(entry => entry?.loading) ? "거래소 현물 목록을 확인하는 중입니다."
           : direct.some(entry => entry?.error) ? "거래소 현물 목록을 받지 못했습니다." : TEXT.empty;
-        tableBody.innerHTML = `<tr><td class="empty" colspan="13" data-label="">${message}</td></tr>`;
+        tableBody.innerHTML = `<tr><td class="empty" colspan="11" data-label="">${message}</td></tr>`;
         return;
       }
 
@@ -20518,11 +20516,10 @@
                 <div class="cap-sub">${escapeHtml(cap.sub || TEXT.noCap)}</div>
               </td>
               <td class="rating-cell" data-label="등급">${renderCoinRating(row)}</td>
-              <td class="spot-listing-cell" data-label="상장일"${hasNativeMarketListingDate() ? "" : " hidden"}><div class="spot-listing-values">
-                <div>${renderSpotListingDate(row, liveExchange, showRiskExchange)}</div>
-                ${riskBoards.filter(board => board !== liveExchange && !["upbit", "binance"].includes(board)).map(board => `<div class="spot-listing-other">${renderSpotListingDate(riskRowsByBoard.get(board)?.get(coinSymbol), board, true)}</div>`).join("")}
+              <td class="spot-listing-cell" data-label="상장일"><div class="spot-listing-values">
+                ${hasNativeMarketListingDate() ? `<div class="spot-listing-row" data-listing-board="${escapeAttr(liveExchange)}"><span class="spot-listing-board">${escapeHtml(boardShortLabel(liveExchange))}</span>${renderSpotListingDate(row, liveExchange, false)}</div>` : ""}
+                ${["upbit", "binance"].map(board => `<div class="spot-listing-row" data-listing-board="${board}"><span class="spot-listing-board">${board === "upbit" ? "업비트" : "바이낸스"}</span>${renderSpotListingDate(marketListingRow(row, board, listingLookup), board, false)}</div>`).join("")}
               </div></td>
-              ${["upbit", "binance"].map(board => `<td class="spot-listing-cell" data-label="${board === "upbit" ? "업비트" : "바이낸스"} 상장일" data-listing-board="${board}">${renderSpotListingDate(marketListingRow(row, board, listingLookup), board, false)}</td>`).join("")}
               <td class="spot-futures-cell" data-label="선물상장">${renderSpotFuturesListings(row)}</td>
               <td data-label="${TEXT.thFdv}">
                 <div class="supply-main">${escapeHtml(supply.main || TEXT.unknown)}</div>
@@ -20777,38 +20774,26 @@
         event.preventDefault();
         thRating.click();
       });
-      thListingDate.addEventListener("click", () => {
-        state.sortDirection = state.sortKey === "listingDate" && state.sortDirection === "desc" ? "asc" : "desc";
-        state.sortKey = "listingDate";
+      function sortMarketListings(board, direction) {
+        if (!["upbit", "binance", ...(hasNativeMarketListingDate() ? ["native"] : [])].includes(board)) return;
+        const key = board === "upbit" ? "listingDateUpbit" : board === "binance" ? "listingDateBinance" : "listingDate";
+        state.sortDirection = direction || (state.sortKey === key && state.sortDirection === "desc" ? "asc" : "desc");
+        state.sortKey = key;
         state.page = 1;
-        renderCapHeader();
         render();
+      }
+      thListingDate.addEventListener("click", event => {
+        if (!event.target.closest("select")) sortMarketListings(marketListingExchange.value);
       });
       thListingDate.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); thListingDate.click(); }
+        if (!event.target.closest("select") && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); thListingDate.click(); }
       });
-      marketListingSort.addEventListener("click", () => thListingDate.click());
-      for (const [board, header] of [["upbit", thUpbitListingDate], ["binance", thBinanceListingDate]]) {
-        header.addEventListener("click", () => {
-          const key = board === "upbit" ? "listingDateUpbit" : "listingDateBinance";
-          state.sortDirection = state.sortKey === key && state.sortDirection === "desc" ? "asc" : "desc";
-          state.sortKey = key;
-          state.page = 1;
-          renderCapHeader();
-          render();
-        });
-        header.addEventListener("keydown", event => {
-          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); header.click(); }
-        });
-      }
+      marketListingExchange.addEventListener("change", () => sortMarketListings(marketListingExchange.value,
+        state.sortKey.startsWith("listingDate") ? state.sortDirection : "desc"));
       marketExchangeListingSort.addEventListener("change", () => {
-        const match = /^(upbit|binance)-(asc|desc)$/.exec(marketExchangeListingSort.value);
+        const match = /^(upbit|binance|native)-(asc|desc)$/.exec(marketExchangeListingSort.value);
         if (!match) return;
-        state.sortKey = match[1] === "upbit" ? "listingDateUpbit" : "listingDateBinance";
-        state.sortDirection = match[2];
-        state.page = 1;
-        renderCapHeader();
-        render();
+        sortMarketListings(match[1], match[2]);
       });
 
       newsPanel.addEventListener("keydown", (event) => {

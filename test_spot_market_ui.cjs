@@ -138,16 +138,17 @@ async function main() {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(site);
     await page.waitForFunction(() => siteAuthConfirmed && data.spotMarketStatus);
-    assert.deepEqual(await page.locator('#marketTable thead th').allTextContents().then(values => values.slice(-6)), ['상장일', '업비트 상장일', '바이낸스 상장일', '선물상장', '유통 정보', '시총 출처']);
+    assert.deepEqual(await page.locator('#marketTable thead th').evaluateAll(headers => headers.slice(-4).map(header =>
+      header.id === 'thListingDate' ? header.querySelector('#marketListingTitle').textContent : header.textContent)), ['상장일', '선물상장', '유통 정보', '시총 출처']);
     const spotRow = page.locator('#tableBody tr').filter({ has: page.locator('[data-coin-info-symbol="BTC"]') }).first();
     const originalBoard = await page.evaluate(() => state.board);
     await page.locator('.tab[data-board="upbit"]').click();
-    const dateCell = () => spotRow.locator('td.spot-listing-cell:not([hidden])').first();
-    assert.equal(await dateCell().locator('time').textContent(), '2017-10-24');
-    assert.equal(await dateCell().locator('a').getAttribute('href'), data.spotListings.upbit['BTC/KRW'].url);
+    const dateCell = board => spotRow.locator(`[data-listing-board="${board}"]`);
+    assert.equal(await dateCell('upbit').locator('time').textContent(), '2017-10-24');
+    assert.equal(await dateCell('upbit').locator('a').getAttribute('href'), data.spotListings.upbit['BTC/KRW'].url);
     await page.locator('.tab[data-board="bithumb"]').click();
-    assert.equal(await dateCell().locator('time').textContent(), '2020-01-02');
-    assert.equal(await dateCell().locator('a').getAttribute('href'), data.spotListings.bithumb['BTC/KRW'].url);
+    assert.equal(await dateCell('bithumb').locator('time').textContent(), '2020-01-02');
+    assert.equal(await dateCell('bithumb').locator('a').getAttribute('href'), data.spotListings.bithumb['BTC/KRW'].url);
     const domesticDateGuards = await page.evaluate(() => {
       const saved = data.spotListings.bithumb['BTC/KRW'];
       const row = data.boards.bithumb.find(row => row.symbol === 'BTC');
@@ -169,7 +170,7 @@ async function main() {
       assert.match(value, /미확인/, key); assert.doesNotMatch(value, /<a|<time/, key);
     }
     await page.setViewportSize({ width: 390, height: 844 });
-    assert.equal(await dateCell().locator('time').textContent(), '2020-01-02');
+    assert.equal(await dateCell('bithumb').locator('time').textContent(), '2020-01-02');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     if (process.env.SPOT_SCREENSHOT_PREFIX) await spotRow.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-bithumb-dates-390.png' });
     await page.setViewportSize({ width: 1440, height: 950 });
@@ -259,7 +260,7 @@ async function main() {
     assert.equal(await btc.locator('.asset-risk-badge.delisting').count(), 0, 'a USDC notice cannot affect USDT');
     assert.equal(await page.locator('tr[data-live-product="REUSEDUSDT"] .asset-risk-badge.delisting').count(), 0);
     const listingHeader = page.locator('#thListingDate');
-    await listingHeader.click();
+    await page.locator('#marketListingTitle').click();
     assert.equal(await listingHeader.getAttribute('aria-sort'), 'descending');
     assert.deepEqual(await page.evaluate(() => getRows().map(row => row.symbol)), ['KOR', 'BTC', 'AI', 'REUSED']);
     await listingHeader.press('Enter');
@@ -298,13 +299,13 @@ async function main() {
     assert.equal(requests.length, beforeRenders, 'unchanged snapshots keep the bulk request cooldown');
     await page.locator('#compareBoardSelect').selectOption('upbit');
     assert.deepEqual(await page.evaluate(() => getRows().map(row => row.symbol)), ['BTC']);
-    assert.deepEqual(await btc.locator('td[data-label="상장일"] time').allTextContents(), ['2021-07-15']);
+    assert.deepEqual(await btc.locator('[data-listing-board="bybit"] time').allTextContents(), ['2021-07-15']);
     assert.deepEqual(await btc.locator('[data-listing-board="upbit"] time').allTextContents(), ['2017-10-24']);
     await page.locator('.tab[data-board="bitget"]').click();
     await page.waitForFunction(() => window.__sockets.some(socket => socket.url.includes('ws.bitget.com') && socket.sent.length));
     assert.equal(await page.locator('#thPriceDifference').isVisible(), false);
     assert.equal(await btc.locator('.asset-risk-badge.warning').textContent(), '비트겟 유의(ST)');
-    assert.deepEqual(await btc.locator('td[data-label="상장일"] time').allTextContents(), ['2018-07-24']);
+    assert.deepEqual(await btc.locator('[data-listing-board="bitget"] time').allTextContents(), ['2018-07-24']);
     assert.deepEqual(await btc.locator('[data-listing-board="upbit"] time').allTextContents(), ['2017-10-24']);
     await page.evaluate(() => {
       const socket = window.__sockets.findLast(socket => socket.url.includes('ws.bitget.com'));
@@ -314,7 +315,7 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('[data-live-exchange="bitget"] [data-live-price-main]')?.textContent === '123.45 USDT');
     assert.equal(await page.evaluate(() => getBoardRows('bitget')[0].marketCapUsd), 1e12);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator('#marketListingSort').click();
+    await page.locator('#marketExchangeListingSort').selectOption('native-desc');
     assert.equal(await listingHeader.getAttribute('aria-sort'), 'descending');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     if (process.env.SPOT_SCREENSHOT_PREFIX) await btc.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-390.png' });
