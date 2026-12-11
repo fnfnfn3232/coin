@@ -27,7 +27,8 @@ class BinanceUsdtFuturesTests(unittest.TestCase):
                                       ("BTCUSDC", "BTC", "USDC"), ("BTCU", "BTC", "U"),
                                       ("ETHBTC", "ETH", "BTC")]:
             symbols.append({"symbol": contract, "baseAsset": base, "quoteAsset": quote,
-                            "marginAsset": quote, "status": "TRADING", "contractType": "PERPETUAL", "underlyingType": "COIN"})
+                            "marginAsset": quote, "status": "TRADING", "contractType": "PERPETUAL", "underlyingType": "COIN",
+                            "onboardDate": 1567965300000})
         symbols.extend([{**symbols[0], "symbol": "INACTIVEUSDT", "status": "SETTLING"},
                         {**symbols[0], "symbol": "BTCUSDT_261225", "contractType": "CURRENT_QUARTER"},
                         {**symbols[0], "symbol": "WRONGUSDT", "marginAsset": "BTC"}])
@@ -36,6 +37,7 @@ class BinanceUsdtFuturesTests(unittest.TestCase):
             rows = build_data.fetch_binance_futures_official({"BTC", "SHIB", "USDC"})
         self.assertEqual([row["contractId"] for row in rows], ["BTCUSDT", "1000SHIBUSDT", "USDCUSDT"])
         self.assertTrue(all(row["priceUsd"] == 12.5 and row["marginAsset"] == "USDT" for row in rows))
+        self.assertTrue(all(row["onboardAt"] == 1567965300000 for row in rows))
         self.assertEqual([call.args[0] for call in fetch.call_args_list],
                          [build_data.BINANCE_USDM_FUTURES_INFO_ENDPOINT, build_data.BINANCE_USDM_FUTURES_PRICE_ENDPOINT])
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-rfVUwvErjiKFOXpvBoNSok4pdLbi2TMlK9JZzMlcQGs='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-9mh1h8LUNJEMhRlZG4LsWmwp75533MijZv0XBCpBgt8='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -1699,6 +1699,9 @@
       .futures-type {
         width: 12%;
       }
+      .futures-listing-date { width: 96px; font-size: 12px; }
+      .futures-listing-date time { white-space: nowrap; }
+      .futures-listing-date .futures-date-label { display: none; }
 
       .futures-price {
         width: 14%;
@@ -5007,6 +5010,9 @@
         .futures-expiry {
           margin-top: 8px;
         }
+        .futures-listing-date { margin-top: 8px; }
+        .futures-table td.futures-listing-date::before { display: none; }
+        .futures-listing-date .futures-date-label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
 
         .futures-price,
         .futures-cap {
@@ -12477,6 +12483,13 @@
         return bybitClient.promise;
       }
 
+      function renderBinanceFuturesListingDate(row) {
+        const at = Number(row.onboardAt);
+        if (!Number.isSafeInteger(at) || at < Date.UTC(2017, 0, 1) || at > Date.now()) return '<span class="muted">미확인</span>';
+        const day = new Date(at + 32400000).toISOString().slice(0, 10);
+        return `<a href="https://www.binance.com/fapi/v1/exchangeInfo" target="_blank" rel="noopener noreferrer" title="바이낸스 공식 선물 계약 onboardDate · 한국시간 · 현물 상장일과 구분"><time datetime="${day}">${day}</time></a>`;
+      }
+
       function renderFuturesPanel() {
         if (!FUTURES_EXCHANGES.includes(futuresExchange)) {
           futuresExchange = "binance";
@@ -12555,6 +12568,7 @@
                       <th class="futures-rank">순번</th>
                       <th class="futures-contract">선물 계약</th>
                       <th class="futures-underlying">기초 코인</th>
+                      ${futuresExchange === "binance" ? '<th class="futures-listing-date">상장일</th>' : ""}
                       <th class="futures-type">구분</th>
                       <th class="futures-price">${futuresExchange === "coinbase" ? "최근 체결가 (USDC)" : "선물 가격"}</th>
                       <th class="futures-cap" aria-sort="${futuresSortDirection === "asc" ? "ascending" : "descending"}">
@@ -12587,6 +12601,7 @@
                             <strong>${renderCoinIdentity(row, row.name || row.symbol || "-")}</strong>
                             <span>${escapeHtml(row.symbol || "-")}</span>
                           </td>
+                          ${futuresExchange === "binance" ? `<td class="futures-listing-date" data-futures-listing-date><span class="futures-date-label">상장일</span>${renderBinanceFuturesListingDate(row)}</td>` : ""}
                           <td class="futures-type">
                             <strong>${escapeHtml(row.contractTypeLabel || row.contractType || "-")}</strong>
                             <span>${escapeHtml(row.quoteAsset || "USD")} 결제</span>
@@ -20200,6 +20215,14 @@
         if (!/^20\d{2}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date
           || date > todayKst || (entry.at != null && (!Number.isFinite(Number(entry.at)) || Number(entry.at) * 1000 > Date.now()))) return null;
         if (board === "upbit" && !/^https:\/\/(?:www\.)?upbit\.com\/service_center\/notice\?id=\d+$/.test(String(entry.url || ""))) return null;
+        if (board === "binance" && !/^https:\/\/www\.binance\.com\/en\/support\/announcement\/detail\/(?:[0-9a-f]{32}|\d{9,15})$/.test(String(entry.url || ""))) return null;
+        if (board === "coinbase" && !/^https:\/\/status\.exchange\.coinbase\.com\/incidents\/[a-z0-9]{12}$/.test(String(entry.url || ""))
+          && !(entry.basis === "source_day" && ((row.pair === "BTC/USD" && entry.date === "2015-01-26"
+            && entry.url === "https://www.coinbase.com/blog/coinbase-launches-first-regulated-bitcoin-exchange-in-the-u-s")
+            || (row.pair === "ETH/USD" && entry.date === "2016-05-24"
+              && entry.url === "https://www.coinbase.com/blog/coinbase-exchange-is-now-gdax-adds-ether-trading")))) return null;
+        if (["binance", "coinbase"].includes(board) && entry.at != null
+          && (!(Number(entry.at) > 0) || new Date(Number(entry.at) * 1000 + 32400000).toISOString().slice(0, 10) !== date)) return null;
         if (board === "bithumb") {
           const url = String(entry.url || "");
           const notice = /^https:\/\/feed\.bithumb\.com\/notice\/\d+$/.test(url);
@@ -20221,14 +20244,16 @@
       function renderSpotListingDate(row, board, showBoard) {
         const entry = spotListingDate(row, board);
         const prefix = showBoard ? `${escapeHtml(boardShortLabel(board))} ` : "";
-        if (!entry) return `${prefix}<span class="muted" title="공식 거래 시작일 미확인">${["upbit", "bithumb"].includes(board) ? "미확인" : "-"}</span>`;
+        if (!entry) return `${prefix}<span class="muted" title="공식 거래 시작일 미확인">${["upbit", "bithumb", "binance", "coinbase"].includes(board) ? "미확인" : "-"}</span>`;
         const date = `${entry.basis === "announcement" ? "공지 " : entry.basis === "symbol_start" ? "심볼변경 " : ""}<time datetime="${entry.date}">${entry.date}</time>`;
         const url = String(entry.url || "");
         const sourceTitle = entry.source === "bithumb_market_open" && url.includes("gw.bithumb.com") ? "빗썸 공식 마켓 거래개시 정보"
           : ["upbit", "bithumb"].includes(board) ? "거래소 공식 공지" : "거래소 공식 출처";
         const origin = entry.originSymbol ? ` · 당시 ${entry.originSymbol}, 현재 ${row.symbol || String(row.pair || "").split("/")[0]}` : "";
-        const precision = entry.basis === "symbol_start" ? " · 현 심볼 거래개시일, 최초 상장일과 구분" : "";
-        return prefix + (/^https:\/\//.test(url) ? `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(`${sourceTitle} · 한국시간${origin}${precision}`)}">${date}</a>` : date);
+        const precision = entry.basis === "symbol_start" ? " · 현 심볼 거래개시일, 최초 상장일과 구분"
+          : entry.basis === "trading_confirmation" ? " · 공식 첫 거래 가능 상태 확인일 · limit-only 시작 기록 미제공" : "";
+        const dateZone = entry.basis === "source_day" ? "공식 원문 날짜 · 개시 시각 미제공" : "한국시간";
+        return prefix + (/^https:\/\//.test(url) ? `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(`${sourceTitle} · ${dateZone}${origin}${precision}`)}">${date}</a>` : date);
       }
 
       const SPOT_FUTURES_EXCHANGES = Object.freeze({

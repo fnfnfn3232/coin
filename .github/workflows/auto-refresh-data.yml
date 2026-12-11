@@ -30,6 +30,8 @@ on:
       - "spot_market.py"
       - "test_spot_market.py"
       - "spot_listing_notices.py"
+      - "spot-listing-history.json"
+      - "backfill_spot_listing_history.py"
       - "test_spot_listing_notices.py"
       - "upbit_listing_dates.py"
       - "upbit-listing-history.json"

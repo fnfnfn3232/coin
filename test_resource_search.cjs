@@ -13,6 +13,13 @@ async function main() {
   const html = fs.readFileSync(process.env.SEARCH_TEST_HTML || path.join(root, 'index.html'), 'utf8');
   for (const script of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)) new Function(script[1]);
   const snapshot = require('./test_market_fixture.cjs')();
+  snapshot.spotListings = {
+    binance: { 'BTC/USDT': { date: '2020-01-02', at: Date.UTC(2020, 0, 1, 16) / 1000,
+      url: 'https://www.binance.com/en/support/announcement/detail/' + 'a'.repeat(32) } },
+    coinbase: { 'BTC/USD': { date: '2021-01-03', at: Date.UTC(2021, 0, 2, 16) / 1000,
+      url: 'https://status.exchange.coinbase.com/incidents/' + 'a'.repeat(12) } },
+  };
+  snapshot.futures.binance[0].onboardAt = Date.UTC(2022, 0, 1, 16);
   const testRating = { slug: 'bitcoin', symbol: 'BTC', name: 'Bitcoin', grade: 'A+', date: '2026-10-19', score: 95.26 };
   snapshot.apywaRatings = { evaluationDate: testRating.date, error: '' };
   for (const rows of Object.values(snapshot.boards)) {
@@ -199,6 +206,16 @@ async function main() {
     });
     await page.goto(process.env.BYBIT_LIVE_TEST ? `${origin}/coin/` : origin);
     await page.waitForFunction(() => !document.body.classList.contains('locked'));
+    const dates = await page.evaluate(() => ({
+      binance: renderSpotListingDate({ pair: 'BTC/USDT' }, 'binance', false),
+      coinbase: renderSpotListingDate({ pair: 'BTC/USD' }, 'coinbase', false),
+      wrongQuote: renderSpotListingDate({ pair: 'BTC/USDC' }, 'binance', false),
+      unknownFuture: renderBinanceFuturesListingDate({ onboardAt: Date.now() + 86400000 }),
+      secondsFuture: renderBinanceFuturesListingDate({ onboardAt: 1600000000 }),
+    }));
+    assert.match(dates.binance, /datetime="2020-01-02"/);
+    assert.match(dates.coinbase, /datetime="2021-01-03"/);
+    for (const key of ['wrongQuote', 'unknownFuture', 'secondsFuture']) assert.match(dates[key], /미확인/);
     await page.locator('#marketToggleBtn').click();
     await page.waitForSelector('#tableBody .coin-mark');
     await page.locator('#searchInput').fill('Sleepless');
@@ -228,6 +245,11 @@ async function main() {
     assert.equal(identityChecks.wrongInfo, false, 'the AI detail panel never includes Gensyn documentation');
     await page.locator('#searchInput').fill('BTC');
     assert.ok(await page.locator('#tableBody tr').count() > 0);
+    assert.equal(await page.locator('#tableBody .spot-listing-cell time').first().textContent(), '2020-01-02');
+    await page.locator('#tabCoinbase').click();
+    await page.locator('#searchInput').fill('BTC');
+    assert.equal(await page.locator('#tableBody .spot-listing-cell time').first().textContent(), '2021-01-03');
+    await page.locator('#tabBinance').click();
     await page.locator('#searchInput').fill('');
     assert.deepEqual(await page.locator('#marketTable thead th').allTextContents(),
       ['순번', '코인', '심볼', '가격', '시세차이', '시총 ↓', '등급', '상장일', '선물상장', '유통 정보', '시총 출처']);
@@ -695,6 +717,21 @@ async function main() {
 
     await openResource('futures');
     assert.equal(await page.locator('.futures-tab').count(), 3);
+    const btcFutureDate = page.locator('tr[data-live-product="BTCUSDT"] [data-futures-listing-date]');
+    assert.equal(await btcFutureDate.locator('time').textContent(), '2022-01-02', 'the futures contract date is not its spot date');
+    assert.match(await btcFutureDate.locator('a').getAttribute('title'), /onboardDate/);
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      assert.equal(await btcFutureDate.locator('time').isVisible(), true);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (width < 820) {
+        const label = await btcFutureDate.locator('.futures-date-label').boundingBox();
+        const value = await btcFutureDate.locator('time').boundingBox();
+        assert.ok(label.x < value.x && Math.abs(label.y - value.y) < 4, 'mobile listing label and date share a row');
+      }
+      if (process.env.LISTING_SCREENSHOT_PREFIX) await page.screenshot({ path: `${process.env.LISTING_SCREENSHOT_PREFIX}-binance-futures-${width}.png` });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.locator('#futuresSearchForm input').fill('CTUSDT');
     const legacyCt = page.locator('tr[data-live-product="CTUSDT"] .futures-cap').last();
     assert.doesNotMatch(await legacyCt.textContent(), /138\.23|33,656|\$0/, 'legacy poisoned CT cap is not rendered or treated as zero');

@@ -5,6 +5,8 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
+from html import unescape
+from pathlib import Path
 from upbit_listing_dates import archived_upbit_dates, parse_upbit_listing
 from bithumb_listing_dates import MARKET_CATALOG as BITHUMB_MARKET_CATALOG, archived_bithumb_dates, market_starts
 
@@ -23,6 +25,15 @@ RISK_INTERVAL = 600
 
 # Official articles with day-level precision, including Robinhood US re-listings.
 REVIEWED_DATES = {
+    "binance": (
+        ("2017-08-17", "https://www.binance.com/en/support/announcement/detail/115001094331", ("BTC/USDT", "ETH/USDT")),
+        ("2017-11-06", "https://www.binance.com/en/support/announcement/detail/115002584432", ("BNB/USDT",)),
+        ("2023-05-03", "https://www.binance.com/en/support/announcement/detail/926445f1d3ef4fdbb2c505dc1fe4e741", ("SUI/USDT",)),
+    ),
+    "coinbase": (
+        ("2015-01-26", "https://www.coinbase.com/blog/coinbase-launches-first-regulated-bitcoin-exchange-in-the-u-s", ("BTC/USD",)),
+        ("2016-05-24", "https://www.coinbase.com/blog/coinbase-exchange-is-now-gdax-adds-ether-trading", ("ETH/USD",)),
+    ),
     "bithumb": (
         ("2026-03-20", "https://feed.bithumb.com/notice/1652367", ("PHA/KRW",)),
         ("2025-06-10", "https://feed.bithumb.com/notice/1648786", ("WIF/KRW", "POKT/KRW")),
@@ -289,7 +300,67 @@ def bithumb_dates(fetch, fetch_html):
 def binance_text(node):
     if node.get("node") == "text":
         return node.get("text", "")
-    return "".join(binance_text(child) for child in node.get("child", []))
+    text = "".join(binance_text(child) for child in node.get("child", []))
+    return text + ("\n" if node.get("tag") in {"p", "li", "br", "tr", "h2", "h3"} else "")
+
+
+def parse_binance_listing(article):
+    code = str(article.get("code") or "")
+    if not re.fullmatch(r"(?:[0-9a-f]{32}|\d{9,15})", code):
+        return {}
+    body = article.get("body") or ""
+    try:
+        tree = json.loads(body)
+        lines = [binance_text(block) for block in tree.get("child", [])]
+    except (ValueError, AttributeError, TypeError):
+        lines = NoticeBlocks(body).blocks
+    output = {}
+    for index, line in enumerate(lines):
+        line = unescape(line)
+        if not re.search(r"\btrading\b", line, re.I) or re.search(r"\b(?:futures|margin|perpetual|options)\b", line, re.I):
+            continue
+        start = re.search(r"\b(?:open|start|enable|commence|launch)\w*\s+(?:spot\s+)?trading\b(?!\s+bots?\b)|\bstart\s+[A-Z0-9]+/USDT\b|\bwill (?:then )?list\b|\btrading start time\b", line, re.I)
+        if not start:
+            continue
+        date_text = line[start.end():]
+        match = re.search(r"(20\d{2})[-/](\d{1,2})[-/](\d{1,2})(?:\s+at)?\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?\s*\(?UTC\)?", date_text, re.I)
+        if match:
+            try:
+                year, month, day, hour, minute = map(int, match.groups()[:5])
+                if match[6]:
+                    if not 0 <= hour <= 12:
+                        continue
+                    hour = hour % 12 + (12 if match[6].upper() == "PM" else 0)
+                at = int(datetime(year, month, day, hour, minute, tzinfo=timezone.utc).timestamp())
+            except ValueError:
+                continue
+        else:
+            legacy = re.search(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)\.?\s*([A-Za-z]+)\s+(\d{1,2}),?\s+(20\d{2}).*?Beijing Time", date_text, re.I)
+            if not legacy:
+                continue
+            try:
+                hour = int(legacy[1]) % 12 + (12 if legacy[3].lower() == "pm" else 0)
+                month = datetime.strptime(legacy[4][:3], "%b").month
+                at = int(datetime(int(legacy[6]), month, int(legacy[5]), hour, int(legacy[2] or 0),
+                                  tzinfo=timezone(timedelta(hours=8))).timestamp())
+            except ValueError:
+                continue
+        pairs_text = line
+        if not re.search(rf"\b{PAIR}/USDT\b", pairs_text):
+            pairs_text = ""
+            for candidate in lines[index + 1:index + 4]:
+                next_line = re.match(r"^\s*New Spot Trading Pairs?:\s*(.+)", unescape(candidate), re.I)
+                if next_line:
+                    pairs_text = next_line[1]
+                    break
+        if not pairs_text:
+            base = re.search(r"(?i:\bwill (?:then )?list)\s+([A-Z0-9]+)\s+(?i:at)\b", line)
+            quotes = re.search(r"\bopen trading against ([A-Z0-9,\s]+) pairs\b", line, re.I)
+            if base and quotes and re.search(r"\bUSDT\b", quotes[1]):
+                pairs_text = f"{base[1]}/USDT"
+        for pair in re.findall(rf"\b{PAIR}/USDT\b", pairs_text):
+            output.setdefault(pair, trading_date(at, f"https://www.binance.com/en/support/announcement/detail/{code}"))
+    return output
 
 
 def binance_dates(fetch):
@@ -297,44 +368,76 @@ def binance_dates(fetch):
     for page in (1, 2, 3):
         items.extend(fetch(f"{BINANCE_CMS}/catalog/list/query?catalogId=48&pageNo={page}&pageSize=50")["data"]["articles"])
     output = {}
-    eligible = [item for item in items if re.match(r"^Binance Will (?:List\b|Add .+ Trading Pairs\b)", item.get("title", ""))]
+    eligible = [item for item in items if re.search(r"\b(?:Lists?|Listing|Spot Trading Pairs|Will Open Trading|HODLer Airdrops|Launchpool|Launchpad)\b", item.get("title", ""), re.I)
+                and not re.search(r"\b(?:Futures|Margin|Options|Convert|Loan|Collateral|bStocks)\b", item.get("title", ""), re.I)]
     for item in eligible[:12]:
         code = str(item.get("code") or "")
-        if not re.fullmatch(r"[0-9a-f]{32}", code):
+        if not re.fullmatch(r"(?:[0-9a-f]{32}|\d{9,15})", code):
             continue
         article = fetch(f"{BINANCE_CMS}/detail/query?articleCode={code}")["data"]
         if not article or not article.get("body"):
             continue
-        url = f"https://www.binance.com/en/support/announcement/detail/{code}"
-        body = json.loads(article["body"])
-        lines = [binance_text(block) for block in body.get("child", [])]
-        for index, line in enumerate(lines):
-            match = re.search(r"(?:open|start|enable) trading (?:for|on) the following spot trading pairs at (\d{4}-\d{2}-\d{2} \d\d:\d\d) \(UTC\)", line, re.I)
-            if not match or not (at := iso_timestamp(match[1] + "+00:00")):
-                continue
-            pairs_text = line[match.end():]
-            if not re.search(rf"\b{PAIR}/USDT\b", pairs_text) and index + 1 < len(lines):
-                next_line = re.match(r"^\s*New Spot Trading Pairs?:\s*((?:[A-Z0-9]+/[A-Z0-9]+[ ,]*(?:and\s+)?)+)", lines[index + 1])
-                pairs_text = next_line[1] if next_line else ""
-            for pair in re.findall(rf"\b{PAIR}/USDT\b", pairs_text):
-                output.setdefault(pair, trading_date(at, url))
+        if str(article.get("code") or "") != code:
+            raise ValueError("binance_listing_identity_mismatch")
+        for pair, entry in parse_binance_listing({**article, "code": code}).items():
+            output.setdefault(pair, entry)
+    return output
+
+
+def parse_coinbase_listing(incident):
+    output = {}
+    title = str(incident.get("name") or "")
+    if not re.search(r"\bMarkets? Open\b", title, re.I) or not re.fullmatch(r"[a-z0-9]{12}", str(incident.get("id") or "")):
+        return output
+    updates = incident.get("incident_updates") or []
+    pairs = set(re.findall(rf"\b({PAIR})-USD\b", title + " " + " ".join(item.get("body", "") for item in updates)))
+    for base in pairs:
+        starts = [at for item in updates
+                  if re.search(rf"\b{base}-USD\b", item.get("body", ""))
+                  and re.search(r"\b(?:will now enter|has (?:now )?entered|have (?:now )?entered|is (?:now )?in|are (?:now )?in) limit-only mode\b", item.get("body", ""), re.I)
+                  and (at := iso_timestamp(item.get("display_at")))]
+        # Limit-only already permits matching; post-only/auction announcements do not.
+        if starts:
+            output.setdefault(f"{base}/USD", trading_date(min(starts), f"https://status.exchange.coinbase.com/incidents/{incident['id']}"))
+        else:
+            confirmed = [at for item in updates if re.search(rf"\b{base}-USD\b", item.get("body", ""))
+                         and re.search(r"\b(?:is|are) (?:now )?in full-trading mode\b", item.get("body", ""), re.I)
+                         and (at := iso_timestamp(item.get("display_at")))]
+            if confirmed:
+                output[f"{base}/USD"] = {**trading_date(min(confirmed), f"https://status.exchange.coinbase.com/incidents/{incident['id']}"),
+                                          "basis": "trading_confirmation"}
     return output
 
 
 def coinbase_dates(fetch):
     output = {}
     for incident in fetch(COINBASE)["incidents"]:
-        match = re.fullmatch(rf"({PAIR})-USD Markets Open", incident["name"])
-        if not match or not re.fullmatch(r"[a-z0-9]{12}", incident["id"]):
-            continue
-        base = match[1]
-        updates = incident.get("incident_updates") or []
-        starts = [at for item in updates
-                  if re.search(rf"\b{base}-USD trading pair will now enter limit-only mode\b", item.get("body", ""), re.I)
-                  and (at := iso_timestamp(item.get("display_at")))]
-        completed = any(re.search(r"\bfull-trading mode\b", item.get("body", ""), re.I) for item in updates)
-        if starts and completed:
-            output.setdefault(f"{base}/USD", trading_date(min(starts), f"https://status.exchange.coinbase.com/incidents/{incident['id']}"))
+        for pair, entry in parse_coinbase_listing(incident).items():
+            output.setdefault(pair, entry)
+    return output
+
+
+def archived_global_dates():
+    try:
+        payload = json.loads(Path(__file__).with_name("spot-listing-history.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    output = {}
+    now = datetime.now(timezone.utc).timestamp()
+    for exchange, quote, pattern in (("binance", "USDT", r"https://www\.binance\.com/en/support/announcement/detail/(?:[0-9a-f]{32}|\d{9,15})"),
+                                     ("coinbase", "USD", r"https://status\.exchange\.coinbase\.com/incidents/[a-z0-9]{12}")):
+        output[exchange] = {}
+        items = payload.get("items") if isinstance(payload, dict) else None
+        entries = items.get(exchange) if isinstance(items, dict) else None
+        for pair, entry in (entries if isinstance(entries, dict) else {}).items():
+            if not re.fullmatch(rf"{PAIR}/{quote}", pair) or not isinstance(entry, dict) or not re.fullmatch(pattern, str(entry.get("url") or "")):
+                continue
+            at = entry.get("at")
+            if isinstance(at, bool) or not isinstance(at, (int, float)) or not 0 < at <= now:
+                continue
+            if kst_date(at) != entry.get("date"):
+                continue
+            output[exchange][pair] = entry
     return output
 
 
@@ -393,7 +496,8 @@ def collect_listing_notices(fetch, fetch_html, previous, now):
             if not name.endswith("_end"):
                 archive = dict(old.get("items") or {})
                 for pair, item in items.items():
-                    if item["date"] >= (archive.get(pair) or {}).get("date", ""):
+                    saved = archive.get(pair) or {}
+                    if item["date"] >= saved.get("date", "") or (name in {"binance", "coinbase"} and item.get("url") == saved.get("url")):
                         archive[pair] = item
                 items = archive
             if name == "bybit":
@@ -421,8 +525,16 @@ def collect_listing_notices(fetch, fetch_html, previous, now):
         if entry["date"] >= old.get("date", "") or (entry.get("coinType") and entry.get("coinType") != old.get("coinType")):
             bithumb_archive[pair] = {**old, **entry} if entry["date"] == old.get("date") else entry
     listings["bithumb"] = bithumb_archive
+    for exchange, archive in archived_global_dates().items():
+        for pair, entry in listings.get(exchange, {}).items():
+            verified = archive.get(pair, {})
+            if entry.get("url") != verified.get("url") and entry["date"] >= verified.get("date", ""):
+                archive[pair] = entry
+        listings[exchange] = archive
     for exchange, seeds in REVIEWED_DATES.items():
         reviewed = {pair: {"date": day, "url": url} for day, url, pairs in seeds for pair in pairs}
+        if exchange in {"binance", "coinbase"}:
+            reviewed = {pair: {**entry, "basis": "source_day"} for pair, entry in reviewed.items()}
         listings[exchange] = {**reviewed, **listings.get(exchange, {})}
         if exchange == "bithumb":
             for pair, entry in reviewed.items():

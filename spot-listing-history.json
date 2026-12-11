@@ -1,0 +1,3505 @@
+{
+  "version": 1,
+  "source": "official_exchange_notices",
+  "items": {
+    "binance": {
+      "0G/USDT": {
+        "date": "2025-09-22",
+        "at": 1758535200,
+        "url": "https://www.binance.com/en/support/announcement/detail/e7b441acff484d25a1120f8ae7ce6e54"
+      },
+      "1000CAT/USDT": {
+        "date": "2024-12-17",
+        "at": 1734426000,
+        "url": "https://www.binance.com/en/support/announcement/detail/b60b629a7396476ba3c3391b016074e1"
+      },
+      "1000CHEEMS/USDT": {
+        "date": "2025-02-09",
+        "at": 1739098800,
+        "url": "https://www.binance.com/en/support/announcement/detail/8aa1b6610a534fcb95b46956f2ed4391"
+      },
+      "1000SATS/USDT": {
+        "date": "2023-12-12",
+        "at": 1702382400,
+        "url": "https://www.binance.com/en/support/announcement/detail/67d516a4ecec4c3ca17760d9afe04570"
+      },
+      "1MBABYDOGE/USDT": {
+        "date": "2024-09-16",
+        "at": 1726480800,
+        "url": "https://www.binance.com/en/support/announcement/detail/4336ae4908154736acff8302509f7a05"
+      },
+      "2Z/USDT": {
+        "date": "2025-10-02",
+        "at": 1759410000,
+        "url": "https://www.binance.com/en/support/announcement/detail/ce383a4cd22743109da5c7f050457089"
+      },
+      "ACH/USDT": {
+        "date": "2022-01-10",
+        "at": 1641808800,
+        "url": "https://www.binance.com/en/support/announcement/detail/7a1f332b6a204dfda65840ae33047a0f"
+      },
+      "ACM/USDT": {
+        "date": "2021-02-24",
+        "at": 1614164400,
+        "url": "https://www.binance.com/en/support/announcement/detail/b7f145caed29417982bd8bf253bdbcfb"
+      },
+      "ACT/USDT": {
+        "date": "2024-11-11",
+        "at": 1731319200,
+        "url": "https://www.binance.com/en/support/announcement/detail/d16d96c136154680a6373225d592bca1"
+      },
+      "ADX/USDT": {
+        "date": "2021-10-29",
+        "at": 1635501600,
+        "url": "https://www.binance.com/en/support/announcement/detail/eabde816eb1043f6b1cb04215902b7c1"
+      },
+      "AERO/USDT": {
+        "date": "2026-07-17",
+        "at": 1784286000,
+        "url": "https://www.binance.com/en/support/announcement/detail/1631198cd282431bbb5fbd333106a413"
+      },
+      "AEVO/USDT": {
+        "date": "2024-03-13",
+        "at": 1710324000,
+        "url": "https://www.binance.com/en/support/announcement/detail/3ff4cb81f21346a4a6b1c966e0b797f0"
+      },
+      "AI/USDT": {
+        "date": "2024-01-04",
+        "at": 1704362400,
+        "url": "https://www.binance.com/en/support/announcement/detail/1c5f644e22b44e0f90404e0aea216525"
+      },
+      "AIGENSYN/USDT": {
+        "date": "2026-05-14",
+        "at": 1778763600,
+        "url": "https://www.binance.com/en/support/announcement/detail/71f44e5e014c445697bb6a6f70315e35"
+      },
+      "AIXBT/USDT": {
+        "date": "2025-01-10",
+        "at": 1736514000,
+        "url": "https://www.binance.com/en/support/announcement/detail/6a15c90f03434e5a8ff710b07ec9519e"
+      },
+      "ALGO/USDT": {
+        "date": "2019-06-22",
+        "at": 1561161600,
+        "url": "https://www.binance.com/en/support/announcement/detail/360029772691"
+      },
+      "ALICE/USDT": {
+        "date": "2021-03-15",
+        "at": 1615788000,
+        "url": "https://www.binance.com/en/support/announcement/detail/35c213a6b14f40d1a14376bfe9f417b1"
+      },
+      "ALLO/USDT": {
+        "date": "2025-11-11",
+        "at": 1762866000,
+        "url": "https://www.binance.com/en/support/announcement/detail/ea6c4d237ad14eb38169221c01fbd992"
+      },
+      "ALPINE/USDT": {
+        "date": "2022-02-21",
+        "at": 1645444800,
+        "url": "https://www.binance.com/en/support/announcement/detail/7fcab3678b1e484892ba38c1d3946a4f"
+      },
+      "ALT/USDT": {
+        "date": "2024-01-25",
+        "at": 1706176800,
+        "url": "https://www.binance.com/en/support/announcement/detail/8415d71c5cce481fb8bdec3651972366"
+      },
+      "AMP/USDT": {
+        "date": "2021-11-23",
+        "at": 1637647200,
+        "url": "https://www.binance.com/en/support/announcement/detail/a84409552a2e4e5bb8f0a0459facd3bd"
+      },
+      "ANKR/USDT": {
+        "date": "2019-07-23",
+        "at": 1563890400,
+        "url": "https://www.binance.com/en/support/announcement/detail/360031199591"
+      },
+      "APE/USDT": {
+        "date": "2022-03-17",
+        "at": 1647527400,
+        "url": "https://www.binance.com/en/support/announcement/detail/089704e00ad1473dac72bf7bb9a5ce89"
+      },
+      "API3/USDT": {
+        "date": "2022-01-21",
+        "at": 1642761000,
+        "url": "https://www.binance.com/en/support/announcement/detail/43b644d339394646bf65bf5c1e70d031"
+      },
+      "APT/USDT": {
+        "date": "2022-10-19",
+        "at": 1666141200,
+        "url": "https://www.binance.com/en/support/announcement/detail/1139c7e87dd84664abb62f73c5e1dea2"
+      },
+      "AR/USDT": {
+        "date": "2021-05-14",
+        "at": 1620993600,
+        "url": "https://www.binance.com/en/support/announcement/detail/169a715af77a419c918c932897e65b2c"
+      },
+      "ARB/USDT": {
+        "date": "2023-03-24",
+        "at": 1679590800,
+        "url": "https://www.binance.com/en/support/announcement/detail/c9cae13aa4ed405e97af29da3e509b46"
+      },
+      "ARK/USDT": {
+        "date": "2023-09-29",
+        "at": 1695956400,
+        "url": "https://www.binance.com/en/support/announcement/detail/fe93095a80944d31b42fa7eb2afdb12c"
+      },
+      "ARKM/USDT": {
+        "date": "2023-07-18",
+        "at": 1689681600,
+        "url": "https://www.binance.com/en/support/announcement/detail/bd7486abdcbc4099b7ce6fb484052e05"
+      },
+      "ARPA/USDT": {
+        "date": "2019-11-06",
+        "at": 1573048800,
+        "url": "https://www.binance.com/en/support/announcement/detail/360035929331"
+      },
+      "ASR/USDT": {
+        "date": "2020-12-30",
+        "at": 1609308000,
+        "url": "https://www.binance.com/en/support/announcement/detail/2d09f64f2f9649ae93c111fc0096b361"
+      },
+      "ASTER/USDT": {
+        "date": "2025-10-06",
+        "at": 1759752000,
+        "url": "https://www.binance.com/en/support/announcement/detail/ff209dd797b2418198c312a1a266e73a"
+      },
+      "ASTR/USDT": {
+        "date": "2022-02-28",
+        "at": 1646047800,
+        "url": "https://www.binance.com/en/support/announcement/detail/e9542fb981594bb2831eedbd18056f6a"
+      },
+      "AT/USDT": {
+        "date": "2025-11-27",
+        "at": 1764252000,
+        "url": "https://www.binance.com/en/support/announcement/detail/b0c65316e2bc4878838852b16291d07b"
+      },
+      "ATM/USDT": {
+        "date": "2020-12-30",
+        "at": 1609308000,
+        "url": "https://www.binance.com/en/support/announcement/detail/2d09f64f2f9649ae93c111fc0096b361"
+      },
+      "ATOM/USDT": {
+        "date": "2019-04-29",
+        "at": 1556510400,
+        "url": "https://www.binance.com/en/support/announcement/detail/360027707351"
+      },
+      "AUCTION/USDT": {
+        "date": "2021-10-29",
+        "at": 1635501600,
+        "url": "https://www.binance.com/en/support/announcement/detail/eabde816eb1043f6b1cb04215902b7c1"
+      },
+      "AUDIO/USDT": {
+        "date": "2020-10-24",
+        "at": 1603479600,
+        "url": "https://www.binance.com/en/support/announcement/detail/6722fc3938fc4a7da1afdd775db48e58"
+      },
+      "AVA/USDT": {
+        "date": "2020-11-24",
+        "at": 1606222800,
+        "url": "https://www.binance.com/en/support/announcement/detail/01f32d04d0ed405d899f4f71d411bac7"
+      },
+      "AVAX/USDT": {
+        "date": "2020-09-22",
+        "at": 1600756200,
+        "url": "https://www.binance.com/en/support/announcement/detail/202d37b746bf46e3ae72b256799007ea"
+      },
+      "AVNT/USDT": {
+        "date": "2025-09-15",
+        "at": 1757912400,
+        "url": "https://www.binance.com/en/support/announcement/detail/50ff03bc1d94471181887c43b930d3f0"
+      },
+      "AXL/USDT": {
+        "date": "2024-03-01",
+        "at": 1709292600,
+        "url": "https://www.binance.com/en/support/announcement/detail/2eb66d061d214c31a096cff35ede9360"
+      },
+      "AXS/USDT": {
+        "date": "2020-11-04",
+        "at": 1604494800,
+        "url": "https://www.binance.com/en/support/announcement/detail/59f5b651e9e94a969fd50062d3151f69"
+      },
+      "BABY/USDT": {
+        "date": "2025-04-10",
+        "at": 1744279200,
+        "url": "https://www.binance.com/en/support/announcement/detail/a2a116f48c0d412b9001d29ddf876464"
+      },
+      "BANANAS31/USDT": {
+        "date": "2025-03-28",
+        "at": 1743109200,
+        "url": "https://www.binance.com/en/support/announcement/detail/6e3391cffa774b2a9711e8597a618edb"
+      },
+      "BANK/USDT": {
+        "date": "2025-11-13",
+        "at": 1763042400,
+        "url": "https://www.binance.com/en/support/announcement/detail/fd835b4cd95f4af89c461070994e684d"
+      },
+      "BAR/USDT": {
+        "date": "2021-04-21",
+        "at": 1619002800,
+        "url": "https://www.binance.com/en/support/announcement/detail/bc5b4c305f0a4dcdbef2796b39e252d3"
+      },
+      "BARD/USDT": {
+        "date": "2025-09-18",
+        "at": 1758193200,
+        "url": "https://www.binance.com/en/support/announcement/detail/d309275c430f4b59b66736783fe1c2cd"
+      },
+      "BEL/USDT": {
+        "date": "2020-09-15",
+        "at": 1600156800,
+        "url": "https://www.binance.com/en/support/announcement/detail/10b4e3d6245f4318b765979c5325c9f9"
+      },
+      "BERA/USDT": {
+        "date": "2025-02-06",
+        "at": 1738846800,
+        "url": "https://www.binance.com/en/support/announcement/detail/5a3a946a51674cc09132696645b42d79"
+      },
+      "BFUSD/USDT": {
+        "date": "2025-08-13",
+        "at": 1755093600,
+        "url": "https://www.binance.com/en/support/announcement/detail/724d348354b349bc9c0630a2184ee80b"
+      },
+      "BICO/USDT": {
+        "date": "2021-12-09",
+        "at": 1639029600,
+        "url": "https://www.binance.com/en/support/announcement/detail/2bd41061311e4ae287ec3e21db9a1fcf"
+      },
+      "BIGTIME/USDT": {
+        "date": "2025-04-11",
+        "at": 1744380000,
+        "url": "https://www.binance.com/en/support/announcement/detail/2216f0665d9542f69b2957933ad551d4"
+      },
+      "BIO/USDT": {
+        "date": "2025-01-03",
+        "at": 1735898400,
+        "url": "https://www.binance.com/en/support/announcement/detail/f4717985d5d549c8adf284ef4fbd9107"
+      },
+      "BLUR/USDT": {
+        "date": "2023-11-24",
+        "at": 1700816400,
+        "url": "https://www.binance.com/en/support/announcement/detail/85306854c60347a6a4131493ec8d26a6"
+      },
+      "BMT/USDT": {
+        "date": "2025-03-19",
+        "at": 1742310000,
+        "url": "https://www.binance.com/en/support/announcement/detail/6539265e571540298fa4b7943140469d"
+      },
+      "BOME/USDT": {
+        "date": "2024-03-16",
+        "at": 1710592200,
+        "url": "https://www.binance.com/en/support/announcement/detail/bca0f355cf004367b90d7e48fee3470c"
+      },
+      "BONK/USDT": {
+        "date": "2023-12-15",
+        "at": 1702627200,
+        "url": "https://www.binance.com/en/support/announcement/detail/1592b7a6ec9a408daf4b778f50ab1ca6"
+      },
+      "BREV/USDT": {
+        "date": "2026-01-06",
+        "at": 1767708000,
+        "url": "https://www.binance.com/en/support/announcement/detail/59a69279ee4148d5b267934a92319d33"
+      },
+      "BROCCOLI714/USDT": {
+        "date": "2025-03-28",
+        "at": 1743109200,
+        "url": "https://www.binance.com/en/support/announcement/detail/6e3391cffa774b2a9711e8597a618edb"
+      },
+      "BTC/USDT": {
+        "date": "2017-08-17",
+        "at": 1502942400,
+        "url": "https://www.binance.com/en/support/announcement/detail/115001094331"
+      },
+      "C/USDT": {
+        "date": "2025-07-18",
+        "at": 1752847200,
+        "url": "https://www.binance.com/en/support/announcement/detail/b27427d0ed9e483da07deab9d5f1f211"
+      },
+      "C98/USDT": {
+        "date": "2021-07-23",
+        "at": 1627041600,
+        "url": "https://www.binance.com/en/support/announcement/detail/1448267236e642f6b323278baa9a91d3"
+      },
+      "CATI/USDT": {
+        "date": "2024-09-20",
+        "at": 1726830000,
+        "url": "https://www.binance.com/en/support/announcement/detail/03b4921a44644da2880a290c0e254140"
+      },
+      "CELO/USDT": {
+        "date": "2021-01-05",
+        "at": 1609835400,
+        "url": "https://www.binance.com/en/support/announcement/detail/61735e6cf5f4434593a502c5a16a9efb"
+      },
+      "CELR/USDT": {
+        "date": "2019-03-25",
+        "at": 1553486400,
+        "url": "https://www.binance.com/en/support/announcement/detail/360025709351"
+      },
+      "CETUS/USDT": {
+        "date": "2024-11-06",
+        "at": 1730894400,
+        "url": "https://www.binance.com/en/support/announcement/detail/2faa229be2ba4b758bbeb1859f63ba36"
+      },
+      "CFG/USDT": {
+        "date": "2026-03-16",
+        "at": 1773666000,
+        "url": "https://www.binance.com/en/support/announcement/detail/bcd4473a511948bf8b305f0f6a695313"
+      },
+      "CFX/USDT": {
+        "date": "2021-03-29",
+        "at": 1617015600,
+        "url": "https://www.binance.com/en/support/announcement/detail/cd4d635399374a68ace90874ce8b9eb2"
+      },
+      "CGPT/USDT": {
+        "date": "2025-01-10",
+        "at": 1736514000,
+        "url": "https://www.binance.com/en/support/announcement/detail/6a15c90f03434e5a8ff710b07ec9519e"
+      },
+      "CHIP/USDT": {
+        "date": "2026-04-21",
+        "at": 1776778200,
+        "url": "https://www.binance.com/en/support/announcement/detail/fd57a395639b466ab8bfc792670c679d"
+      },
+      "CHR/USDT": {
+        "date": "2020-05-07",
+        "at": 1588860000,
+        "url": "https://www.binance.com/en/support/announcement/detail/360042800112"
+      },
+      "CHZ/USDT": {
+        "date": "2019-09-06",
+        "at": 1567742400,
+        "url": "https://www.binance.com/en/support/announcement/detail/360033377831"
+      },
+      "CKB/USDT": {
+        "date": "2021-01-26",
+        "at": 1611662400,
+        "url": "https://www.binance.com/en/support/announcement/detail/71d82e6debf3469e9aefaafba3f9779e"
+      },
+      "COOKIE/USDT": {
+        "date": "2025-01-10",
+        "at": 1736514000,
+        "url": "https://www.binance.com/en/support/announcement/detail/6a15c90f03434e5a8ff710b07ec9519e"
+      },
+      "COW/USDT": {
+        "date": "2024-11-06",
+        "at": 1730894400,
+        "url": "https://www.binance.com/en/support/announcement/detail/2faa229be2ba4b758bbeb1859f63ba36"
+      },
+      "CRV/USDT": {
+        "date": "2020-08-15",
+        "at": 1597464000,
+        "url": "https://www.binance.com/en/support/announcement/detail/673bc384d202445ca6dd234cbd1f13bc"
+      },
+      "CTK/USDT": {
+        "date": "2020-10-27",
+        "at": 1603785600,
+        "url": "https://www.binance.com/en/support/announcement/detail/11ac4e42fde644f4a2ee0c358b689679"
+      },
+      "CVC/USDT": {
+        "date": "2023-05-12",
+        "at": 1683878400,
+        "url": "https://www.binance.com/en/support/announcement/detail/c968644475a74284a292ecd3af39e6ff"
+      },
+      "CVX/USDT": {
+        "date": "2021-12-23",
+        "at": 1640239200,
+        "url": "https://www.binance.com/en/support/announcement/detail/52a591aab2a44b969187a00a15ca812e"
+      },
+      "CYBER/USDT": {
+        "date": "2023-08-15",
+        "at": 1692100800,
+        "url": "https://www.binance.com/en/support/announcement/detail/7d1f62e7483d406584a754a38094358a"
+      },
+      "DASH/USDT": {
+        "date": "2019-03-28",
+        "at": 1553745600,
+        "url": "https://www.binance.com/en/support/announcement/detail/360025579892"
+      },
+      "DCR/USDT": {
+        "date": "2020-07-30",
+        "at": 1596085200,
+        "url": "https://www.binance.com/en/support/announcement/detail/043fc71cdcce4fcfbdae133d8d0f35aa"
+      },
+      "DGB/USDT": {
+        "date": "2020-07-20",
+        "at": 1595246400,
+        "url": "https://www.binance.com/en/support/announcement/detail/fee761e58d684bc3a1c7fc11660ab596"
+      },
+      "DODO/USDT": {
+        "date": "2021-02-19",
+        "at": 1613728800,
+        "url": "https://www.binance.com/en/support/announcement/detail/020710be61de4e259b1420c59b790c2d"
+      },
+      "DOGE/USDT": {
+        "date": "2019-07-05",
+        "at": 1562328000,
+        "url": "https://www.binance.com/en/support/announcement/detail/360030488211"
+      },
+      "DOGS/USDT": {
+        "date": "2024-08-26",
+        "at": 1724673600,
+        "url": "https://www.binance.com/en/support/announcement/detail/fc967d5825774984829b96943a42fadf"
+      },
+      "DOLO/USDT": {
+        "date": "2025-08-28",
+        "at": 1756310400,
+        "url": "https://www.binance.com/en/support/announcement/detail/2742ed6ae1034444875f397c7d4e6781"
+      },
+      "DOT/USDT": {
+        "date": "2020-08-19",
+        "at": 1597791600,
+        "url": "https://www.binance.com/en/support/announcement/detail/0c0e20f3e1584d579448a000fe5a0350"
+      },
+      "DYM/USDT": {
+        "date": "2024-02-07",
+        "at": 1707231600,
+        "url": "https://www.binance.com/en/support/announcement/detail/00095277601046a38159f649b5f0e55b"
+      },
+      "EDEN/USDT": {
+        "date": "2025-09-30",
+        "at": 1759230000,
+        "url": "https://www.binance.com/en/support/announcement/detail/feec6071453d4433bf251e8e17438c7c"
+      },
+      "EDU/USDT": {
+        "date": "2023-04-28",
+        "at": 1682683200,
+        "url": "https://www.binance.com/en/support/announcement/detail/67b5985c1f0b411d8b5885d4045576aa"
+      },
+      "EIGEN/USDT": {
+        "date": "2024-10-01",
+        "at": 1727758800,
+        "url": "https://www.binance.com/en/support/announcement/detail/29494a3db1034233b65522b9e122d079"
+      },
+      "ENS/USDT": {
+        "date": "2021-11-10",
+        "at": 1636527600,
+        "url": "https://www.binance.com/en/support/announcement/detail/6dcf651bba03484b87666d49474f8c07"
+      },
+      "ENSO/USDT": {
+        "date": "2025-10-14",
+        "at": 1760432400,
+        "url": "https://www.binance.com/en/support/announcement/detail/79ea046281db4d478a5f95049bd6546b"
+      },
+      "ERA/USDT": {
+        "date": "2025-07-18",
+        "at": 1752766200,
+        "url": "https://www.binance.com/en/support/announcement/detail/5511fc0281c1459bbb8b9f0d2f1297dc"
+      },
+      "ESP/USDT": {
+        "date": "2026-02-12",
+        "at": 1770901200,
+        "url": "https://www.binance.com/en/support/announcement/detail/c8f9e4e1e7de458482a2af3cf64c9093"
+      },
+      "ETC/USDT": {
+        "date": "2018-06-12",
+        "at": 1528770600,
+        "url": "https://www.binance.com/en/support/announcement/detail/360004714052"
+      },
+      "ETH/USDT": {
+        "date": "2017-08-17",
+        "at": 1502942400,
+        "url": "https://www.binance.com/en/support/announcement/detail/115001094331"
+      },
+      "ETHFI/USDT": {
+        "date": "2024-03-18",
+        "at": 1710763200,
+        "url": "https://www.binance.com/en/support/announcement/detail/043436c6551d4f67bf1565a253039b39"
+      },
+      "EUL/USDT": {
+        "date": "2025-10-13",
+        "at": 1760365800,
+        "url": "https://www.binance.com/en/support/announcement/detail/7d38f20e2d1e456dba84352d9284699e"
+      },
+      "EURI/USDT": {
+        "date": "2024-08-28",
+        "at": 1724839200,
+        "url": "https://www.binance.com/en/support/announcement/detail/e8c6134371e945df961ae1854e863a62"
+      },
+      "F/USDT": {
+        "date": "2025-10-25",
+        "at": 1761372000,
+        "url": "https://www.binance.com/en/support/announcement/detail/9de462f111c64723ac54331163e2652c"
+      },
+      "FDUSD/USDT": {
+        "date": "2023-07-26",
+        "at": 1690358400,
+        "url": "https://www.binance.com/en/support/announcement/detail/065a0d561cc147ffaa74554360b9a042"
+      },
+      "FET/USDT": {
+        "date": "2019-02-28",
+        "at": 1551348000,
+        "url": "https://www.binance.com/en/support/announcement/detail/360024623051"
+      },
+      "FF/USDT": {
+        "date": "2025-09-29",
+        "at": 1759150800,
+        "url": "https://www.binance.com/en/support/announcement/detail/91b1298d151a4803b99720518751a95b"
+      },
+      "FIDA/USDT": {
+        "date": "2021-09-30",
+        "at": 1632981600,
+        "url": "https://www.binance.com/en/support/announcement/detail/817e2583e2314d9eaa0b4f3b5136387c"
+      },
+      "FIL/USDT": {
+        "date": "2020-10-16",
+        "at": 1602781200,
+        "url": "https://www.binance.com/en/support/announcement/detail/3c3eafef267c42eeaecef98f32297b6c"
+      },
+      "FLOKI/USDT": {
+        "date": "2023-05-06",
+        "at": 1683302400,
+        "url": "https://www.binance.com/en/support/announcement/detail/f68a3bc6eb014ed9bacf1d6c71dc1134"
+      },
+      "FLOW/USDT": {
+        "date": "2021-07-30",
+        "at": 1627650000,
+        "url": "https://www.binance.com/en/support/announcement/detail/d00fe25c21ef4db5afe5c12e32b4fe27"
+      },
+      "FLUX/USDT": {
+        "date": "2021-12-10",
+        "at": 1639116000,
+        "url": "https://www.binance.com/en/support/announcement/detail/17855992b37d4057aba20eb8da980d68"
+      },
+      "FOGO/USDT": {
+        "date": "2026-01-15",
+        "at": 1768485600,
+        "url": "https://www.binance.com/en/support/announcement/detail/4ba222e6a62e4544a408ff1689682404"
+      },
+      "FTT/USDT": {
+        "date": "2023-09-29",
+        "at": 1695956400,
+        "url": "https://www.binance.com/en/support/announcement/detail/fe93095a80944d31b42fa7eb2afdb12c"
+      },
+      "GALA/USDT": {
+        "date": "2021-09-13",
+        "at": 1631512800,
+        "url": "https://www.binance.com/en/support/announcement/detail/e01f0f9ff68c4150b7fb6ee2fcd5159b"
+      },
+      "GAS/USDT": {
+        "date": "2023-03-17",
+        "at": 1679040000,
+        "url": "https://www.binance.com/en/support/announcement/detail/1aede0b598724f359c1e273c63568277"
+      },
+      "GENIUS/USDT": {
+        "date": "2026-05-22",
+        "at": 1779447600,
+        "url": "https://www.binance.com/en/support/announcement/detail/4de6272354be421ba51ea042fd273a8d"
+      },
+      "GIGGLE/USDT": {
+        "date": "2025-10-25",
+        "at": 1761372000,
+        "url": "https://www.binance.com/en/support/announcement/detail/9de462f111c64723ac54331163e2652c"
+      },
+      "GLM/USDT": {
+        "date": "2023-03-17",
+        "at": 1679040000,
+        "url": "https://www.binance.com/en/support/announcement/detail/1aede0b598724f359c1e273c63568277"
+      },
+      "GLMR/USDT": {
+        "date": "2022-01-12",
+        "at": 1641916800,
+        "url": "https://www.binance.com/en/support/announcement/detail/6a6a9b138e7549fb97379d89ef778cc0"
+      },
+      "GMT/USDT": {
+        "date": "2022-03-09",
+        "at": 1646827200,
+        "url": "https://www.binance.com/en/support/announcement/detail/36b195f2288e467c9902f2fcb0f38544"
+      },
+      "GMX/USDT": {
+        "date": "2022-10-05",
+        "at": 1664964000,
+        "url": "https://www.binance.com/en/support/announcement/detail/766022428cf94796914209b44261d3a8"
+      },
+      "GNS/USDT": {
+        "date": "2023-02-17",
+        "at": 1676633400,
+        "url": "https://www.binance.com/en/support/announcement/detail/879934f2ae8c40b8a6fab68f713bb73a"
+      },
+      "GRT/USDT": {
+        "date": "2020-12-18",
+        "at": 1608237000,
+        "url": "https://www.binance.com/en/support/announcement/detail/9a76f72a9a0843faa0859771f95eb8fc"
+      },
+      "HAEDAL/USDT": {
+        "date": "2025-05-22",
+        "at": 1747839600,
+        "url": "https://www.binance.com/en/support/announcement/detail/3e9a3673851341399455718549796f49"
+      },
+      "HEMI/USDT": {
+        "date": "2025-09-23",
+        "at": 1758628800,
+        "url": "https://www.binance.com/en/support/announcement/detail/b978b48e31ef4b33886ef59c4d15c733"
+      },
+      "HIVE/USDT": {
+        "date": "2020-04-27",
+        "at": 1587963600,
+        "url": "https://www.binance.com/en/support/announcement/detail/360042363352"
+      },
+      "HOLO/USDT": {
+        "date": "2025-09-11",
+        "at": 1757592000,
+        "url": "https://www.binance.com/en/support/announcement/detail/0bb3a75e5f724419a91cad5f7b6c5e6d"
+      },
+      "HOME/USDT": {
+        "date": "2025-06-13",
+        "at": 1749740400,
+        "url": "https://www.binance.com/en/support/announcement/detail/b5210fb7261e46dba5b4a9a7a5f0cff6"
+      },
+      "HUMA/USDT": {
+        "date": "2025-05-26",
+        "at": 1748264400,
+        "url": "https://www.binance.com/en/support/announcement/detail/515c45c283ea44c59b7f4623a3512666"
+      },
+      "HYPE/USDT": {
+        "date": "2026-09-24",
+        "at": 1790247600,
+        "url": "https://www.binance.com/en/support/announcement/detail/d49de208bb6d4a26b02677d7c3d89b5d"
+      },
+      "HYPER/USDT": {
+        "date": "2025-04-22",
+        "at": 1745326800,
+        "url": "https://www.binance.com/en/support/announcement/detail/cd31b4166f3047fe91889f1e83a99a79"
+      },
+      "ICP/USDT": {
+        "date": "2021-05-11",
+        "at": 1620694800,
+        "url": "https://www.binance.com/en/support/announcement/detail/4fa91d953fd0484ab9a48cca0a41c192"
+      },
+      "ID/USDT": {
+        "date": "2023-03-22",
+        "at": 1679486400,
+        "url": "https://www.binance.com/en/support/announcement/detail/0f491ef6e9be4e34bdbad7a609201a77"
+      },
+      "ILV/USDT": {
+        "date": "2021-09-22",
+        "at": 1632290400,
+        "url": "https://www.binance.com/en/support/announcement/detail/4695824836c64d5f8b621c93c2bb13a3"
+      },
+      "IMX/USDT": {
+        "date": "2022-01-10",
+        "at": 1641808800,
+        "url": "https://www.binance.com/en/support/announcement/detail/7a1f332b6a204dfda65840ae33047a0f"
+      },
+      "INIT/USDT": {
+        "date": "2025-04-24",
+        "at": 1745492400,
+        "url": "https://www.binance.com/en/support/announcement/detail/c288d0d677304b9e9246eceae0237ff3"
+      },
+      "INJ/USDT": {
+        "date": "2020-10-21",
+        "at": 1603252800,
+        "url": "https://www.binance.com/en/support/announcement/detail/34b3a33d39f84f3abc08450acffdc672"
+      },
+      "IO/USDT": {
+        "date": "2024-06-11",
+        "at": 1718107200,
+        "url": "https://www.binance.com/en/support/announcement/detail/6556e3b5aae54c76adb0fd267b105a15"
+      },
+      "IOST/USDT": {
+        "date": "2019-03-22",
+        "at": 1553227200,
+        "url": "https://www.binance.com/en/support/announcement/detail/360025595971"
+      },
+      "IOTX/USDT": {
+        "date": "2019-11-14",
+        "at": 1573700400,
+        "url": "https://www.binance.com/en/support/announcement/detail/360035841492"
+      },
+      "IQ/USDT": {
+        "date": "2023-09-29",
+        "at": 1695956400,
+        "url": "https://www.binance.com/en/support/announcement/detail/fe93095a80944d31b42fa7eb2afdb12c"
+      },
+      "JOE/USDT": {
+        "date": "2021-12-28",
+        "at": 1640689200,
+        "url": "https://www.binance.com/en/support/announcement/detail/278d0e13f8484d2fb90d784b5277a0e5"
+      },
+      "JST/USDT": {
+        "date": "2020-08-11",
+        "at": 1597125600,
+        "url": "https://www.binance.com/en/support/announcement/detail/cf8bcabe68794e798b7bdda5f4cdaa3d"
+      },
+      "JTO/USDT": {
+        "date": "2023-12-08",
+        "at": 1701964800,
+        "url": "https://www.binance.com/en/support/announcement/detail/6282d0aaa23040b6a68c1b9ad9fc3e74"
+      },
+      "JUP/USDT": {
+        "date": "2024-02-01",
+        "at": 1706715000,
+        "url": "https://www.binance.com/en/support/announcement/detail/7b5c643c3d8a4c9a9d443b1ceefb0015"
+      },
+      "JUV/USDT": {
+        "date": "2020-12-21",
+        "at": 1608530400,
+        "url": "https://www.binance.com/en/support/announcement/detail/7aa2c0949f0244c8a9f51bef80143b0c"
+      },
+      "KAT/USDT": {
+        "date": "2026-03-18",
+        "at": 1773838800,
+        "url": "https://www.binance.com/en/support/announcement/detail/01f1ef18ab314cc78cd3744760e4dc1f"
+      },
+      "KAVA/USDT": {
+        "date": "2019-10-25",
+        "at": 1571968800,
+        "url": "https://www.binance.com/en/support/announcement/detail/360035508151"
+      },
+      "KGST/USDT": {
+        "date": "2025-12-24",
+        "at": 1766563200,
+        "url": "https://www.binance.com/en/support/announcement/detail/bfe438851d504c89b27df2ad25bb0cf6"
+      },
+      "KITE/USDT": {
+        "date": "2025-11-03",
+        "at": 1762174800,
+        "url": "https://www.binance.com/en/support/announcement/detail/48da65d095eb44e093d856948552c402"
+      },
+      "KMNO/USDT": {
+        "date": "2025-05-07",
+        "at": 1746543600,
+        "url": "https://www.binance.com/en/support/announcement/detail/2ebd8f9d2acc4123a9f372a650760b66"
+      },
+      "KNC/USDT": {
+        "date": "2020-06-12",
+        "at": 1591948800,
+        "url": "https://www.binance.com/en/support/announcement/detail/367a2fc985a6406780d80327d45b28ba"
+      },
+      "KSM/USDT": {
+        "date": "2020-09-02",
+        "at": 1599044400,
+        "url": "https://www.binance.com/en/support/announcement/detail/5ea01d0e63b74bb4a7418cb114f5e0c8"
+      },
+      "LA/USDT": {
+        "date": "2025-07-10",
+        "at": 1752073200,
+        "url": "https://www.binance.com/en/support/announcement/detail/396441b6cb6d46b983d6475b0b77daf9"
+      },
+      "LAYER/USDT": {
+        "date": "2025-02-11",
+        "at": 1739282400,
+        "url": "https://www.binance.com/en/support/announcement/detail/f039547b84974b688a549d14779cebc4"
+      },
+      "LAZIO/USDT": {
+        "date": "2021-10-21",
+        "at": 1634817600,
+        "url": "https://www.binance.com/en/support/announcement/detail/7062300c06bb405ba0725796e65a4cd6"
+      },
+      "LDO/USDT": {
+        "date": "2022-05-09",
+        "at": 1652094000,
+        "url": "https://www.binance.com/en/support/announcement/detail/b76eb4e952a94959afb5964c32ddbb7a"
+      },
+      "LINEA/USDT": {
+        "date": "2025-09-11",
+        "at": 1757520000,
+        "url": "https://www.binance.com/en/support/announcement/detail/366ed788034d439fb59be294a59126ab"
+      },
+      "LINK/USDT": {
+        "date": "2019-01-16",
+        "at": 1547632800,
+        "url": "https://www.binance.com/en/support/announcement/detail/360021982271"
+      },
+      "LPT/USDT": {
+        "date": "2021-05-28",
+        "at": 1622178000,
+        "url": "https://www.binance.com/en/support/announcement/detail/a5ba29e416bc4bc2900c0f3d4d1bfa8a"
+      },
+      "LQTY/USDT": {
+        "date": "2023-02-28",
+        "at": 1677582000,
+        "url": "https://www.binance.com/en/support/announcement/detail/7600fd9241174af2832e055cdb333cfb"
+      },
+      "LUNA/USDT": {
+        "date": "2022-05-31",
+        "at": 1653976800,
+        "url": "https://www.binance.com/en/support/announcement/detail/d044a6742e484b77a170111460b0eed3"
+      },
+      "LUNC/USDT": {
+        "date": "2022-09-09",
+        "at": 1662710400,
+        "url": "https://www.binance.com/en/support/announcement/detail/1e237033f63945d6b6acaf39f058d152"
+      },
+      "MAGIC/USDT": {
+        "date": "2022-12-12",
+        "at": 1670832000,
+        "url": "https://www.binance.com/en/support/announcement/detail/d40748b0370b49a4a8fe46c73519005c"
+      },
+      "MARSCOIN/USDT": {
+        "date": "2026-09-04",
+        "at": 1788526800,
+        "url": "https://www.binance.com/en/support/announcement/detail/c2eaa763831745b2b1701dab45e20225"
+      },
+      "MASK/USDT": {
+        "date": "2021-05-25",
+        "at": 1621922400,
+        "url": "https://www.binance.com/en/support/announcement/detail/36bf2dc22d544ee09bc8760011bdebd3"
+      },
+      "MAV/USDT": {
+        "date": "2023-06-28",
+        "at": 1687939200,
+        "url": "https://www.binance.com/en/support/announcement/detail/d4694febb3dd45da81348502484bf154"
+      },
+      "MBL/USDT": {
+        "date": "2020-02-21",
+        "at": 1582293600,
+        "url": "https://www.binance.com/en/support/announcement/detail/360039659832"
+      },
+      "ME/USDT": {
+        "date": "2024-12-11",
+        "at": 1733842800,
+        "url": "https://www.binance.com/en/support/announcement/detail/d4f72bdd82d44a0591ee40d41f0b44d5"
+      },
+      "MEGA/USDT": {
+        "date": "2026-04-30",
+        "at": 1777546800,
+        "url": "https://www.binance.com/en/support/announcement/detail/506a7482e6b94bc58f3e275cb15c2861"
+      },
+      "MEME/USDT": {
+        "date": "2023-11-03",
+        "at": 1698998400,
+        "url": "https://www.binance.com/en/support/announcement/detail/90ccca2c5d6946ef9439dae41a517578"
+      },
+      "MET/USDT": {
+        "date": "2025-11-13",
+        "at": 1763042400,
+        "url": "https://www.binance.com/en/support/announcement/detail/fd835b4cd95f4af89c461070994e684d"
+      },
+      "METIS/USDT": {
+        "date": "2024-03-11",
+        "at": 1710158400,
+        "url": "https://www.binance.com/en/support/announcement/detail/a73748f501dc48f6ba3d68d724052492"
+      },
+      "MINA/USDT": {
+        "date": "2021-08-10",
+        "at": 1628575200,
+        "url": "https://www.binance.com/en/support/announcement/detail/1109860f79f14ebaabe7086b863a90a2"
+      },
+      "MIRA/USDT": {
+        "date": "2025-09-26",
+        "at": 1758888000,
+        "url": "https://www.binance.com/en/support/announcement/detail/149617ae89a64ca4ac71ed2d296ab4e6"
+      },
+      "MITO/USDT": {
+        "date": "2025-08-30",
+        "at": 1756481400,
+        "url": "https://www.binance.com/en/support/announcement/detail/292f47e6254144caa207a79d9edf2072"
+      },
+      "MMT/USDT": {
+        "date": "2025-11-04",
+        "at": 1762257600,
+        "url": "https://www.binance.com/en/support/announcement/detail/105591654043469c97c4d545cbed182e"
+      },
+      "MON/USDT": {
+        "date": "2026-12-02",
+        "at": 1796205600,
+        "url": "https://www.binance.com/en/support/announcement/detail/05eeda9d94484204b67d2fb8dd7ebd38"
+      },
+      "MORPHO/USDT": {
+        "date": "2025-10-04",
+        "at": 1759503600,
+        "url": "https://www.binance.com/en/support/announcement/detail/d625623188cf455ea2fea7cc48dcabfb"
+      },
+      "MOVE/USDT": {
+        "date": "2024-12-09",
+        "at": 1733749200,
+        "url": "https://www.binance.com/en/support/announcement/detail/8a585286abc547d293e269beeb6b9bf3"
+      },
+      "MOVR/USDT": {
+        "date": "2021-11-08",
+        "at": 1636351200,
+        "url": "https://www.binance.com/en/support/announcement/detail/cfef2fc1127d4a9fbeb8f29f4f223cf8"
+      },
+      "MTL/USDT": {
+        "date": "2019-08-23",
+        "at": 1566554400,
+        "url": "https://www.binance.com/en/support/announcement/detail/360032852491"
+      },
+      "MUBARAK/USDT": {
+        "date": "2025-03-28",
+        "at": 1743109200,
+        "url": "https://www.binance.com/en/support/announcement/detail/6e3391cffa774b2a9711e8597a618edb"
+      },
+      "NEAR/USDT": {
+        "date": "2020-10-14",
+        "at": 1602651600,
+        "url": "https://www.binance.com/en/support/announcement/detail/1110b21de22e4633bc34710cc4ed2ce3"
+      },
+      "NEIRO/USDT": {
+        "date": "2024-09-16",
+        "at": 1726480800,
+        "url": "https://www.binance.com/en/support/announcement/detail/4336ae4908154736acff8302509f7a05"
+      },
+      "NEWT/USDT": {
+        "date": "2025-06-24",
+        "at": 1750773600,
+        "url": "https://www.binance.com/en/support/announcement/detail/a77caa5645b94c6b8a421d96357bbb0b"
+      },
+      "NEXO/USDT": {
+        "date": "2022-04-29",
+        "at": 1651226400,
+        "url": "https://www.binance.com/en/support/announcement/detail/1b82de6f419743e2ac940566e6639b8b"
+      },
+      "NIGHT/USDT": {
+        "date": "2026-03-12",
+        "at": 1773243000,
+        "url": "https://www.binance.com/en/support/announcement/detail/e4af642d375846d793615f1a51f6ad77"
+      },
+      "NIL/USDT": {
+        "date": "2025-03-24",
+        "at": 1742821200,
+        "url": "https://www.binance.com/en/support/announcement/detail/2608d3a348a44a33b04a133b90d45dc2"
+      },
+      "NOT/USDT": {
+        "date": "2024-05-16",
+        "at": 1715860800,
+        "url": "https://www.binance.com/en/support/announcement/detail/b78921ecf7c94e50973850fc47f497b9"
+      },
+      "NXPC/USDT": {
+        "date": "2025-05-15",
+        "at": 1747294200,
+        "url": "https://www.binance.com/en/support/announcement/detail/07c88538531d40d49492b314994bf6c5"
+      },
+      "OG/USDT": {
+        "date": "2020-12-30",
+        "at": 1609308000,
+        "url": "https://www.binance.com/en/support/announcement/detail/2d09f64f2f9649ae93c111fc0096b361"
+      },
+      "OGN/USDT": {
+        "date": "2020-01-09",
+        "at": 1578538800,
+        "url": "https://www.binance.com/en/support/announcement/detail/360038151092"
+      },
+      "ONDO/USDT": {
+        "date": "2025-04-11",
+        "at": 1744380000,
+        "url": "https://www.binance.com/en/support/announcement/detail/2216f0665d9542f69b2957933ad551d4"
+      },
+      "ONE/USDT": {
+        "date": "2019-06-01",
+        "at": 1559361600,
+        "url": "https://www.binance.com/en/support/announcement/detail/360028844491"
+      },
+      "ONG/USDT": {
+        "date": "2019-02-16",
+        "at": 1550311200,
+        "url": "https://www.binance.com/en/support/announcement/detail/360023804971"
+      },
+      "ONT/USDT": {
+        "date": "2018-06-08",
+        "at": 1528441200,
+        "url": "https://www.binance.com/en/support/announcement/detail/360004692771"
+      },
+      "OP/USDT": {
+        "date": "2022-06-01",
+        "at": 1654056000,
+        "url": "https://www.binance.com/en/support/announcement/detail/5071ca5162df4f5696f93df1dacd260a"
+      },
+      "OPEN/USDT": {
+        "date": "2025-09-08",
+        "at": 1757336400,
+        "url": "https://www.binance.com/en/support/announcement/detail/e2faef7fe18f4da68451b311973da10a"
+      },
+      "OPG/USDT": {
+        "date": "2026-05-22",
+        "at": 1779447600,
+        "url": "https://www.binance.com/en/support/announcement/detail/4de6272354be421ba51ea042fd273a8d"
+      },
+      "OPN/USDT": {
+        "date": "2026-03-05",
+        "at": 1772715600,
+        "url": "https://www.binance.com/en/support/announcement/detail/d5810276f8c44fa7ade2b93746cd6a0a"
+      },
+      "ORCA/USDT": {
+        "date": "2024-12-06",
+        "at": 1733490000,
+        "url": "https://www.binance.com/en/support/announcement/detail/b8b988973b88493192f2e43ba26da331"
+      },
+      "ORDI/USDT": {
+        "date": "2023-11-07",
+        "at": 1699351200,
+        "url": "https://www.binance.com/en/support/announcement/detail/4bd64404aa384fe5a00e0f9b131035db"
+      },
+      "OSMO/USDT": {
+        "date": "2022-10-28",
+        "at": 1666951200,
+        "url": "https://www.binance.com/en/support/announcement/detail/0c5d8ebc2ce1441ebb86c350a9950b65"
+      },
+      "PENDLE/USDT": {
+        "date": "2023-07-03",
+        "at": 1688378400,
+        "url": "https://www.binance.com/en/support/announcement/detail/56c9c5899f3747b2b9a0452450f5eb24"
+      },
+      "PENGU/USDT": {
+        "date": "2024-12-17",
+        "at": 1734444000,
+        "url": "https://www.binance.com/en/support/announcement/detail/b60b629a7396476ba3c3391b016074e1"
+      },
+      "PEOPLE/USDT": {
+        "date": "2021-12-23",
+        "at": 1640239200,
+        "url": "https://www.binance.com/en/support/announcement/detail/52a591aab2a44b969187a00a15ca812e"
+      },
+      "PEPE/USDT": {
+        "date": "2023-05-06",
+        "at": 1683302400,
+        "url": "https://www.binance.com/en/support/announcement/detail/f68a3bc6eb014ed9bacf1d6c71dc1134"
+      },
+      "PIXEL/USDT": {
+        "date": "2024-02-19",
+        "at": 1708336800,
+        "url": "https://www.binance.com/en/support/announcement/detail/c055fa89dda84402b7b662f13b80fffe"
+      },
+      "PLUME/USDT": {
+        "date": "2025-08-19",
+        "at": 1755529200,
+        "url": "https://www.binance.com/en/support/announcement/detail/82264d448a4e4c1abc29ec1df14509f7"
+      },
+      "PNUT/USDT": {
+        "date": "2024-11-11",
+        "at": 1731319200,
+        "url": "https://www.binance.com/en/support/announcement/detail/d16d96c136154680a6373225d592bca1"
+      },
+      "PORTO/USDT": {
+        "date": "2021-11-16",
+        "at": 1637064000,
+        "url": "https://www.binance.com/en/support/announcement/detail/b4bdead0b59144aca40b9b39902c0c4b"
+      },
+      "POWR/USDT": {
+        "date": "2021-11-17",
+        "at": 1637128800,
+        "url": "https://www.binance.com/en/support/announcement/detail/0c574bdc22ce455d82c7d352eab13831"
+      },
+      "PREDICT/USDT": {
+        "date": "2026-12-11",
+        "at": 1796983200,
+        "url": "https://www.binance.com/en/support/announcement/detail/4fb175c80b8240c2aa9155c2d0ee3db2"
+      },
+      "PROM/USDT": {
+        "date": "2023-03-17",
+        "at": 1679040000,
+        "url": "https://www.binance.com/en/support/announcement/detail/1aede0b598724f359c1e273c63568277"
+      },
+      "PROVE/USDT": {
+        "date": "2025-08-06",
+        "at": 1754413200,
+        "url": "https://www.binance.com/en/support/announcement/detail/bbd0a134905646d485e35af4fdda3ee7"
+      },
+      "PSG/USDT": {
+        "date": "2020-12-21",
+        "at": 1608530400,
+        "url": "https://www.binance.com/en/support/announcement/detail/7aa2c0949f0244c8a9f51bef80143b0c"
+      },
+      "PUMP/USDT": {
+        "date": "2025-09-11",
+        "at": 1757593800,
+        "url": "https://www.binance.com/en/support/announcement/detail/94ab969a74a8480799d03934b4720411"
+      },
+      "PYTH/USDT": {
+        "date": "2024-02-02",
+        "at": 1706875200,
+        "url": "https://www.binance.com/en/support/announcement/detail/f36074f9caa6474fa44fdb18503183d6"
+      },
+      "QI/USDT": {
+        "date": "2021-11-15",
+        "at": 1636963200,
+        "url": "https://www.binance.com/en/support/announcement/detail/2c26b9c367a34812bfd21722db38aba7"
+      },
+      "QKC/USDT": {
+        "date": "2023-03-17",
+        "at": 1679040000,
+        "url": "https://www.binance.com/en/support/announcement/detail/1aede0b598724f359c1e273c63568277"
+      },
+      "QNT/USDT": {
+        "date": "2021-07-29",
+        "at": 1627538400,
+        "url": "https://www.binance.com/en/support/announcement/detail/053a6010adc844e29e3859a460e32d12"
+      },
+      "RAD/USDT": {
+        "date": "2021-10-07",
+        "at": 1633590000,
+        "url": "https://www.binance.com/en/support/announcement/detail/fb2941023f6f4612b51a3e659319a9ef"
+      },
+      "RAY/USDT": {
+        "date": "2021-08-10",
+        "at": 1628575200,
+        "url": "https://www.binance.com/en/support/announcement/detail/1109860f79f14ebaabe7086b863a90a2"
+      },
+      "RE/USDT": {
+        "date": "2026-06-18",
+        "at": 1781791200,
+        "url": "https://www.binance.com/en/support/announcement/detail/4f90bec2f7984f71aaa9465830b1c6a6"
+      },
+      "RED/USDT": {
+        "date": "2025-03-06",
+        "at": 1741266000,
+        "url": "https://www.binance.com/en/support/announcement/detail/8665b792cf804a57bb01b6ea11772746"
+      },
+      "REQ/USDT": {
+        "date": "2021-08-20",
+        "at": 1629453600,
+        "url": "https://www.binance.com/en/support/announcement/detail/ab91c1944cb54e9392b151467ebb1e95"
+      },
+      "RESOLV/USDT": {
+        "date": "2025-06-11",
+        "at": 1749652200,
+        "url": "https://www.binance.com/en/support/announcement/detail/0a07cb5db68b41598cdc0f13f1606028"
+      },
+      "RIF/USDT": {
+        "date": "2021-01-07",
+        "at": 1610024400,
+        "url": "https://www.binance.com/en/support/announcement/detail/31a36b80e92f4823a63078dc4a7e1bdc"
+      },
+      "RLC/USDT": {
+        "date": "2019-11-14",
+        "at": 1573700400,
+        "url": "https://www.binance.com/en/support/announcement/detail/360035841492"
+      },
+      "RLUSD/USDT": {
+        "date": "2026-01-22",
+        "at": 1769068800,
+        "url": "https://www.binance.com/en/support/announcement/detail/29ba8e4cfa1b45ea88653c029cedd0cd"
+      },
+      "ROBO/USDT": {
+        "date": "2026-03-05",
+        "at": 1772641800,
+        "url": "https://www.binance.com/en/support/announcement/detail/82c9c8166a2a434681c20a23a346a5b8"
+      },
+      "RONIN/USDT": {
+        "date": "2024-02-05",
+        "at": 1707139800,
+        "url": "https://www.binance.com/en/support/announcement/detail/dfea1e2ae7fd475196b215e673193c63"
+      },
+      "ROSE/USDT": {
+        "date": "2020-11-19",
+        "at": 1605772800,
+        "url": "https://www.binance.com/en/support/announcement/detail/b01d4c42b5214cb49ee2a1d62c4648ff"
+      },
+      "RPL/USDT": {
+        "date": "2023-01-18",
+        "at": 1674028800,
+        "url": "https://www.binance.com/en/support/announcement/detail/ee74e04671294f8786765415f8c287bb"
+      },
+      "RSR/USDT": {
+        "date": "2020-08-25",
+        "at": 1598338800,
+        "url": "https://www.binance.com/en/support/announcement/detail/9abb254e9fb2407fa05ec250e18e7cbe"
+      },
+      "RUNE/USDT": {
+        "date": "2020-09-04",
+        "at": 1599202200,
+        "url": "https://www.binance.com/en/support/announcement/detail/f306b7539bcc4f13a005a5a23f622905"
+      },
+      "RVN/USDT": {
+        "date": "2019-09-25",
+        "at": 1569412800,
+        "url": "https://www.binance.com/en/support/announcement/detail/360034375831"
+      },
+      "RWUSD/USDT": {
+        "date": "2026-10-13",
+        "at": 1791878400,
+        "url": "https://www.binance.com/en/support/announcement/detail/1dfe10f0e0fb4e7ab0eb8874e9fdab0e"
+      },
+      "SAGA/USDT": {
+        "date": "2024-04-09",
+        "at": 1712649600,
+        "url": "https://www.binance.com/en/support/announcement/detail/22674210af2b4d35b7ddc62c243d66fa"
+      },
+      "SAHARA/USDT": {
+        "date": "2025-06-26",
+        "at": 1750939200,
+        "url": "https://www.binance.com/en/support/announcement/detail/c50d3bc55dc34b2984703b70aa344446"
+      },
+      "SAND/USDT": {
+        "date": "2020-08-14",
+        "at": 1597410000,
+        "url": "https://www.binance.com/en/support/announcement/detail/8b3ba539a3f94dd59bc37e50c6b3a703"
+      },
+      "SANTOS/USDT": {
+        "date": "2021-12-01",
+        "at": 1638356400,
+        "url": "https://www.binance.com/en/support/announcement/detail/75b743ac71ea44be8eb5cac9848b859a"
+      },
+      "SAPIEN/USDT": {
+        "date": "2025-11-06",
+        "at": 1762423200,
+        "url": "https://www.binance.com/en/support/announcement/detail/55ba4e6b3da34b50a637a6000a13a46b"
+      },
+      "SC/USDT": {
+        "date": "2020-07-06",
+        "at": 1594011600,
+        "url": "https://www.binance.com/en/support/announcement/detail/2b3f76142dff4e2f9747eca06509035a"
+      },
+      "SCR/USDT": {
+        "date": "2024-10-22",
+        "at": 1729584000,
+        "url": "https://www.binance.com/en/support/announcement/detail/765ca1b5b58848fd88c9ee3684b91201"
+      },
+      "SEI/USDT": {
+        "date": "2023-08-15",
+        "at": 1692100800,
+        "url": "https://www.binance.com/en/support/announcement/detail/b1d3b4df9cb34f679783a4fdb891f643"
+      },
+      "SENT/USDT": {
+        "date": "2026-01-22",
+        "at": 1769083200,
+        "url": "https://www.binance.com/en/support/announcement/detail/85af9e52f60547dd8f7b67fd3dc2f7b4"
+      },
+      "SHELL/USDT": {
+        "date": "2025-02-27",
+        "at": 1740661200,
+        "url": "https://www.binance.com/en/support/announcement/detail/ad59b678944f4f83a45119b984fa28db"
+      },
+      "SHIB/USDT": {
+        "date": "2021-05-10",
+        "at": 1620644400,
+        "url": "https://www.binance.com/en/support/announcement/detail/f1fe616e688b452f9d736753cb2d947a"
+      },
+      "SIGN/USDT": {
+        "date": "2025-04-28",
+        "at": 1745838000,
+        "url": "https://www.binance.com/en/support/announcement/detail/4ed7b66008e247329bf255a383699ef4"
+      },
+      "SKL/USDT": {
+        "date": "2020-12-01",
+        "at": 1606784400,
+        "url": "https://www.binance.com/en/support/announcement/detail/7e323e1baaaf42e08421fe22398a464c"
+      },
+      "SOL/USDT": {
+        "date": "2020-08-11",
+        "at": 1597125600,
+        "url": "https://www.binance.com/en/support/announcement/detail/cf77f566c9b64cc791fc152679175de8"
+      },
+      "SOMI/USDT": {
+        "date": "2025-09-02",
+        "at": 1756823400,
+        "url": "https://www.binance.com/en/support/announcement/detail/cea79d16737f4ae8960645c50cfef442"
+      },
+      "SOPH/USDT": {
+        "date": "2025-05-28",
+        "at": 1748437200,
+        "url": "https://www.binance.com/en/support/announcement/detail/8ef18cf913ce42278b67f4cbe161a062"
+      },
+      "SPELL/USDT": {
+        "date": "2021-12-24",
+        "at": 1640332800,
+        "url": "https://www.binance.com/en/support/announcement/detail/43d0f0d01c6a42a7941c9ecd1a1ae94b"
+      },
+      "SPK/USDT": {
+        "date": "2025-06-17",
+        "at": 1750150800,
+        "url": "https://www.binance.com/en/support/announcement/detail/6ff0fe8602d845488bd6a43aef3bbc0c"
+      },
+      "STO/USDT": {
+        "date": "2025-05-03",
+        "at": 1746201600,
+        "url": "https://www.binance.com/en/support/announcement/detail/6c74537a512e4668bc731e8fb1a293da"
+      },
+      "STRK/USDT": {
+        "date": "2024-02-20",
+        "at": 1708434000,
+        "url": "https://www.binance.com/en/support/announcement/detail/cb15311b17c440d0b0cf077a9b9979a3"
+      },
+      "SUN/USDT": {
+        "date": "2020-09-21",
+        "at": 1600696800,
+        "url": "https://www.binance.com/en/support/announcement/detail/2e71a1586f0b445280024d8b4358ef62"
+      },
+      "SUSHI/USDT": {
+        "date": "2020-09-01",
+        "at": 1598958000,
+        "url": "https://www.binance.com/en/support/announcement/detail/ac34042b96d04b5e8464613f27567353"
+      },
+      "SXT/USDT": {
+        "date": "2025-05-08",
+        "at": 1746709200,
+        "url": "https://www.binance.com/en/support/announcement/detail/7d695afee5c14c789dd8accb05cda42a"
+      },
+      "SYN/USDT": {
+        "date": "2023-02-22",
+        "at": 1677061800,
+        "url": "https://www.binance.com/en/support/announcement/detail/891a788211d9432e9c85b9b87f35ebfa"
+      },
+      "SYRUP/USDT": {
+        "date": "2025-05-07",
+        "at": 1746543600,
+        "url": "https://www.binance.com/en/support/announcement/detail/2ebd8f9d2acc4123a9f372a650760b66"
+      },
+      "TAO/USDT": {
+        "date": "2024-04-11",
+        "at": 1712836800,
+        "url": "https://www.binance.com/en/support/announcement/detail/dd856efc9c1a4a209eb48992e190e4d6"
+      },
+      "TFUEL/USDT": {
+        "date": "2019-05-24",
+        "at": 1558692000,
+        "url": "https://www.binance.com/en/support/announcement/detail/360028459892"
+      },
+      "THE/USDT": {
+        "date": "2024-11-27",
+        "at": 1732701600,
+        "url": "https://www.binance.com/en/support/announcement/detail/7c06e61804694408b3401e0a380f954f"
+      },
+      "THETA/USDT": {
+        "date": "2019-04-10",
+        "at": 1554868800,
+        "url": "https://www.binance.com/en/support/announcement/detail/360026266212"
+      },
+      "TIA/USDT": {
+        "date": "2023-11-01",
+        "at": 1698768000,
+        "url": "https://www.binance.com/en/support/announcement/detail/4492f05f8b0e40f2a6dc9321aba0ba27"
+      },
+      "TLM/USDT": {
+        "date": "2021-04-13",
+        "at": 1618293600,
+        "url": "https://www.binance.com/en/support/announcement/detail/8d10c09ef69e4287ba01d8840178fcfd"
+      },
+      "TNSR/USDT": {
+        "date": "2024-04-09",
+        "at": 1712590200,
+        "url": "https://www.binance.com/en/support/announcement/detail/6eeb77d6863948eb8e79fc40bacabdbc"
+      },
+      "TOWNS/USDT": {
+        "date": "2025-08-05",
+        "at": 1754404200,
+        "url": "https://www.binance.com/en/support/announcement/detail/48614824082b4a7e99478827bdbadbc7"
+      },
+      "TRB/USDT": {
+        "date": "2020-08-27",
+        "at": 1598511600,
+        "url": "https://www.binance.com/en/support/announcement/detail/7f123f69c0974aeb8c8e1b4effa8bd36"
+      },
+      "TREE/USDT": {
+        "date": "2025-07-29",
+        "at": 1753797600,
+        "url": "https://www.binance.com/en/support/announcement/detail/76da2c4b79994a27aa65725505a7bb23"
+      },
+      "TRUMP/USDT": {
+        "date": "2025-01-19",
+        "at": 1737275400,
+        "url": "https://www.binance.com/en/support/announcement/detail/098d3a7afe5244b5ba6ea728f933817f"
+      },
+      "TST/USDT": {
+        "date": "2025-02-09",
+        "at": 1739098800,
+        "url": "https://www.binance.com/en/support/announcement/detail/8aa1b6610a534fcb95b46956f2ed4391"
+      },
+      "TURBO/USDT": {
+        "date": "2024-09-16",
+        "at": 1726480800,
+        "url": "https://www.binance.com/en/support/announcement/detail/4336ae4908154736acff8302509f7a05"
+      },
+      "TURTLE/USDT": {
+        "date": "2025-10-23",
+        "at": 1761145200,
+        "url": "https://www.binance.com/en/support/announcement/detail/d5e4381605934bb98919bf542d3d6afe"
+      },
+      "TUT/USDT": {
+        "date": "2025-03-28",
+        "at": 1743109200,
+        "url": "https://www.binance.com/en/support/announcement/detail/6e3391cffa774b2a9711e8597a618edb"
+      },
+      "TWT/USDT": {
+        "date": "2021-01-27",
+        "at": 1611734400,
+        "url": "https://www.binance.com/en/support/announcement/detail/f6d7c24dc4cc4143b04ca6186d184280"
+      },
+      "U/USDT": {
+        "date": "2026-01-13",
+        "at": 1768291200,
+        "url": "https://www.binance.com/en/support/announcement/detail/54de0a1147d04cf382707002a30901fd"
+      },
+      "UMA/USDT": {
+        "date": "2020-09-09",
+        "at": 1599642000,
+        "url": "https://www.binance.com/en/support/announcement/detail/3b099cd3cd3e4d39a9bfe6827cd00778"
+      },
+      "USD1/USDT": {
+        "date": "2025-05-22",
+        "at": 1747915200,
+        "url": "https://www.binance.com/en/support/announcement/detail/3eec9de75b1c4ab78efd1d53478e7340"
+      },
+      "USDE/USDT": {
+        "date": "2025-09-09",
+        "at": 1757419200,
+        "url": "https://www.binance.com/en/support/announcement/detail/aebac85d4dd3470c9cd52df6f98d0811"
+      },
+      "USDS/USDT": {
+        "date": "2019-02-14",
+        "at": 1550138400,
+        "url": "https://www.binance.com/en/support/announcement/detail/360023302871"
+      },
+      "USTC/USDT": {
+        "date": "2023-03-10",
+        "at": 1678435200,
+        "url": "https://www.binance.com/en/support/announcement/detail/8ef61bec1227429a910877be141c5af3"
+      },
+      "USUAL/USDT": {
+        "date": "2024-12-18",
+        "at": 1734519600,
+        "url": "https://www.binance.com/en/support/announcement/detail/6ee682ab593846d9be3e5cffcf7cfc8b"
+      },
+      "VIRTUAL/USDT": {
+        "date": "2025-04-11",
+        "at": 1744380000,
+        "url": "https://www.binance.com/en/support/announcement/detail/2216f0665d9542f69b2957933ad551d4"
+      },
+      "VTHO/USDT": {
+        "date": "2020-07-17",
+        "at": 1594976400,
+        "url": "https://www.binance.com/en/support/announcement/detail/f7b1e975bb4d42dbb026114588accfed"
+      },
+      "W/USDT": {
+        "date": "2024-04-03",
+        "at": 1712145600,
+        "url": "https://www.binance.com/en/support/announcement/detail/49b5a226723e407cb7044d749bfda5b2"
+      },
+      "WAL/USDT": {
+        "date": "2025-10-10",
+        "at": 1760081400,
+        "url": "https://www.binance.com/en/support/announcement/detail/0c86561f0863419ca441b2a4c96e790d"
+      },
+      "WBETH/USDT": {
+        "date": "2023-07-19",
+        "at": 1689746400,
+        "url": "https://www.binance.com/en/support/announcement/detail/7d6520bcf5b44af1a585ee0f27e16e10"
+      },
+      "WBTC/USDT": {
+        "date": "2023-04-28",
+        "at": 1682668800,
+        "url": "https://www.binance.com/en/support/announcement/detail/23630cd14227410fae3543c6effad115"
+      },
+      "WIF/USDT": {
+        "date": "2024-03-05",
+        "at": 1709647200,
+        "url": "https://www.binance.com/en/support/announcement/detail/90ad67fe5be7483ea058191bfde677e4"
+      },
+      "WIN/USDT": {
+        "date": "2019-08-01",
+        "at": 1564653600,
+        "url": "https://www.binance.com/en/support/announcement/detail/360031456871"
+      },
+      "WLD/USDT": {
+        "date": "2023-07-24",
+        "at": 1690189200,
+        "url": "https://www.binance.com/en/support/announcement/detail/9bc08522433c44b1b0b9978d65c4f5e5"
+      },
+      "WLFI/USDT": {
+        "date": "2025-09-01",
+        "at": 1756731600,
+        "url": "https://www.binance.com/en/support/announcement/detail/503b79756ba04a1cac0dfd6216958422"
+      },
+      "WOO/USDT": {
+        "date": "2022-02-08",
+        "at": 1644301800,
+        "url": "https://www.binance.com/en/support/announcement/detail/8bd474c77c55450fbe828ec536963162"
+      },
+      "XAI/USDT": {
+        "date": "2024-01-09",
+        "at": 1704794400,
+        "url": "https://www.binance.com/en/support/announcement/detail/dae94618815044679412f00409625d0a"
+      },
+      "XPL/USDT": {
+        "date": "2025-09-25",
+        "at": 1758805200,
+        "url": "https://www.binance.com/en/support/announcement/detail/b00f28d55c924614b1953484c64dd6f9"
+      },
+      "XTZ/USDT": {
+        "date": "2019-09-24",
+        "at": 1569322800,
+        "url": "https://www.binance.com/en/support/announcement/detail/360033775612"
+      },
+      "XUSD/USDT": {
+        "date": "2025-03-19",
+        "at": 1742371200,
+        "url": "https://www.binance.com/en/support/announcement/detail/65af5039eae04563b47e424b9cae77ed"
+      },
+      "YB/USDT": {
+        "date": "2025-10-15",
+        "at": 1760526000,
+        "url": "https://www.binance.com/en/support/announcement/detail/8b48c0db0eeb472ab0314377938af2dc"
+      },
+      "YGG/USDT": {
+        "date": "2021-09-24",
+        "at": 1632463200,
+        "url": "https://www.binance.com/en/support/announcement/detail/0d1799104b494a93956bd4dcbfa442a7"
+      },
+      "ZAMA/USDT": {
+        "date": "2026-02-02",
+        "at": 1770037200,
+        "url": "https://www.binance.com/en/support/announcement/detail/c411646abd94488bba084537c5563beb"
+      },
+      "ZBT/USDT": {
+        "date": "2025-10-17",
+        "at": 1760706000,
+        "url": "https://www.binance.com/en/support/announcement/detail/a6d3aaf1f6af443fb99386104551f5ad"
+      },
+      "ZEN/USDT": {
+        "date": "2020-07-06",
+        "at": 1594011600,
+        "url": "https://www.binance.com/en/support/announcement/detail/2b3f76142dff4e2f9747eca06509035a"
+      },
+      "ZIL/USDT": {
+        "date": "2019-02-19",
+        "at": 1550574000,
+        "url": "https://www.binance.com/en/support/announcement/detail/360023769852"
+      },
+      "ZK/USDT": {
+        "date": "2024-06-17",
+        "at": 1718611200,
+        "url": "https://www.binance.com/en/support/announcement/detail/d87a9b01d6634ad1a36d984cc54595ee"
+      },
+      "ZKC/USDT": {
+        "date": "2025-09-15",
+        "at": 1757944800,
+        "url": "https://www.binance.com/en/support/announcement/detail/51d8b9b9675a4bbdb5f963a09accd9e6"
+      },
+      "ZKP/USDT": {
+        "date": "2026-01-07",
+        "at": 1767794400,
+        "url": "https://www.binance.com/en/support/announcement/detail/51881f9d018242ce80bed6ce015de2a7"
+      },
+      "ZRO/USDT": {
+        "date": "2024-06-20",
+        "at": 1718884800,
+        "url": "https://www.binance.com/en/support/announcement/detail/28a21b10ed23416386b40d263b71cd99"
+      },
+      "ZRX/USDT": {
+        "date": "2019-02-28",
+        "at": 1551326400,
+        "url": "https://www.binance.com/en/support/announcement/detail/360024337232"
+      }
+    },
+    "coinbase": {
+      "00/USD": {
+        "date": "2022-10-12",
+        "at": 1665508604,
+        "url": "https://status.exchange.coinbase.com/incidents/51hp11kybskk"
+      },
+      "1INCH/USD": {
+        "date": "2021-04-10",
+        "at": 1617984425,
+        "url": "https://status.exchange.coinbase.com/incidents/ztdy63v406qf"
+      },
+      "2Z/USD": {
+        "date": "2025-10-17",
+        "at": 1760633822,
+        "url": "https://status.exchange.coinbase.com/incidents/4dq188h8s213"
+      },
+      "A8/USD": {
+        "date": "2024-07-18",
+        "at": 1721238551,
+        "url": "https://status.exchange.coinbase.com/incidents/h7j2gnqc0s4w"
+      },
+      "AAVE/USD": {
+        "date": "2020-12-16",
+        "at": 1608052397,
+        "url": "https://status.exchange.coinbase.com/incidents/gxgpv1pl05jx"
+      },
+      "ABT/USD": {
+        "date": "2025-11-26",
+        "at": 1764108685,
+        "url": "https://status.exchange.coinbase.com/incidents/19xsl5qjc610",
+        "basis": "trading_confirmation"
+      },
+      "ACH/USD": {
+        "date": "2021-08-04",
+        "at": 1628007118,
+        "url": "https://status.exchange.coinbase.com/incidents/p8tm67trzmjt"
+      },
+      "ACS/USD": {
+        "date": "2023-02-16",
+        "at": 1676481069,
+        "url": "https://status.exchange.coinbase.com/incidents/3hprl0r8p8t2"
+      },
+      "ADA/USD": {
+        "date": "2021-03-19",
+        "at": 1616083517,
+        "url": "https://status.exchange.coinbase.com/incidents/8qv4nr57969s"
+      },
+      "AERGO/USD": {
+        "date": "2022-03-09",
+        "at": 1646778804,
+        "url": "https://status.exchange.coinbase.com/incidents/zb6tvmtgvylx"
+      },
+      "AERO/USD": {
+        "date": "2024-02-07",
+        "at": 1707239567,
+        "url": "https://status.exchange.coinbase.com/incidents/n74s8zydbyhm"
+      },
+      "AGLD/USD": {
+        "date": "2021-09-22",
+        "at": 1632240627,
+        "url": "https://status.exchange.coinbase.com/incidents/3rtnqz4gg3gz"
+      },
+      "AI/USD": {
+        "date": "2026-04-30",
+        "at": 1777493979,
+        "url": "https://status.exchange.coinbase.com/incidents/zm1ghnqb6g6b"
+      },
+      "AIOZ/USD": {
+        "date": "2022-03-09",
+        "at": 1646778804,
+        "url": "https://status.exchange.coinbase.com/incidents/zb6tvmtgvylx"
+      },
+      "AKT/USD": {
+        "date": "2024-03-20",
+        "at": 1710864813,
+        "url": "https://status.exchange.coinbase.com/incidents/98xsl4w069ww"
+      },
+      "ALCX/USD": {
+        "date": "2021-11-17",
+        "at": 1637090064,
+        "url": "https://status.exchange.coinbase.com/incidents/yky4hwcdr33y"
+      },
+      "ALEO/USD": {
+        "date": "2024-09-19",
+        "at": 1726689691,
+        "url": "https://status.exchange.coinbase.com/incidents/200cmn30rm12"
+      },
+      "ALEPH/USD": {
+        "date": "2022-06-23",
+        "at": 1655914977,
+        "url": "https://status.exchange.coinbase.com/incidents/5ryy5bllkq24"
+      },
+      "ALICE/USD": {
+        "date": "2022-02-25",
+        "at": 1645723001,
+        "url": "https://status.exchange.coinbase.com/incidents/czjy7r4t05m3"
+      },
+      "ALIGN/USD": {
+        "date": "2026-08-21",
+        "at": 1787254293,
+        "url": "https://status.exchange.coinbase.com/incidents/9lvhdbjh501d"
+      },
+      "ALLO/USD": {
+        "date": "2025-11-13",
+        "at": 1762964002,
+        "url": "https://status.exchange.coinbase.com/incidents/14gxdclk7ybb",
+        "basis": "trading_confirmation"
+      },
+      "ALT/USD": {
+        "date": "2025-03-28",
+        "at": 1743092053,
+        "url": "https://status.exchange.coinbase.com/incidents/v9wxj8dr1ltd"
+      },
+      "AMP/USD": {
+        "date": "2021-06-11",
+        "at": 1623341302,
+        "url": "https://status.exchange.coinbase.com/incidents/jzjd5pjn6jgp"
+      },
+      "ANKR/USD": {
+        "date": "2021-03-26",
+        "at": 1616688477,
+        "url": "https://status.exchange.coinbase.com/incidents/brgd69zq0d64"
+      },
+      "APE/USD": {
+        "date": "2022-03-18",
+        "at": 1647533565,
+        "url": "https://status.exchange.coinbase.com/incidents/xj9wwkyh5b29",
+        "basis": "trading_confirmation"
+      },
+      "API3/USD": {
+        "date": "2021-12-10",
+        "at": 1639070066,
+        "url": "https://status.exchange.coinbase.com/incidents/k79smcdrb1sj",
+        "basis": "trading_confirmation"
+      },
+      "APR/USD": {
+        "date": "2025-10-24",
+        "at": 1761247380,
+        "url": "https://status.exchange.coinbase.com/incidents/jb2bn3g32ysf"
+      },
+      "APT/USD": {
+        "date": "2022-10-19",
+        "at": 1666143809,
+        "url": "https://status.exchange.coinbase.com/incidents/ms42r1ds5jqh"
+      },
+      "ARB/USD": {
+        "date": "2023-03-24",
+        "at": 1679588215,
+        "url": "https://status.exchange.coinbase.com/incidents/44qdbqyzmypq"
+      },
+      "ARKM/USD": {
+        "date": "2024-04-03",
+        "at": 1712074396,
+        "url": "https://status.exchange.coinbase.com/incidents/rkm6zm2wt1d5"
+      },
+      "ARPA/USD": {
+        "date": "2021-10-20",
+        "at": 1634659784,
+        "url": "https://status.exchange.coinbase.com/incidents/rzq3827z8q0h"
+      },
+      "ARX/USD": {
+        "date": "2026-06-22",
+        "at": 1782131313,
+        "url": "https://status.exchange.coinbase.com/incidents/6300hd7mvgkx"
+      },
+      "ASM/USD": {
+        "date": "2021-10-22",
+        "at": 1634832385,
+        "url": "https://status.exchange.coinbase.com/incidents/7l85chk7pyxh"
+      },
+      "AST/USD": {
+        "date": "2022-06-29",
+        "at": 1656442567,
+        "url": "https://status.exchange.coinbase.com/incidents/cq9q9dzpgxnc"
+      },
+      "ASTER/USD": {
+        "date": "2025-11-21",
+        "at": 1763659332,
+        "url": "https://status.exchange.coinbase.com/incidents/bsxlwrs2khb1"
+      },
+      "ATH/USD": {
+        "date": "2025-03-14",
+        "at": 1741897879,
+        "url": "https://status.exchange.coinbase.com/incidents/q7896ffwzwtx",
+        "basis": "trading_confirmation"
+      },
+      "AUCTION/USD": {
+        "date": "2021-10-20",
+        "at": 1634659784,
+        "url": "https://status.exchange.coinbase.com/incidents/rzq3827z8q0h"
+      },
+      "AUDIO/USD": {
+        "date": "2023-01-27",
+        "at": 1674755601,
+        "url": "https://status.exchange.coinbase.com/incidents/ncnp17krm58q"
+      },
+      "AURORA/USD": {
+        "date": "2022-09-07",
+        "at": 1662480745,
+        "url": "https://status.exchange.coinbase.com/incidents/lf24c0fryz84",
+        "basis": "trading_confirmation"
+      },
+      "AVAX/USD": {
+        "date": "2021-10-01",
+        "at": 1633028594,
+        "url": "https://status.exchange.coinbase.com/incidents/7gf30749nx1h"
+      },
+      "AVNT/USD": {
+        "date": "2025-09-10",
+        "at": 1757442692,
+        "url": "https://status.exchange.coinbase.com/incidents/xbgv5gk5c50d"
+      },
+      "AVT/USD": {
+        "date": "2022-02-04",
+        "at": 1643916779,
+        "url": "https://status.exchange.coinbase.com/incidents/6qkxfs32gq82"
+      },
+      "AWE/USD": {
+        "date": "2025-09-05",
+        "at": 1757002421,
+        "url": "https://status.exchange.coinbase.com/incidents/52p44lwkpdxw"
+      },
+      "AXIS/USD": {
+        "date": "2026-10-21",
+        "at": 1792582382,
+        "url": "https://status.exchange.coinbase.com/incidents/whglvmk84fbv"
+      },
+      "AXL/USD": {
+        "date": "2023-02-08",
+        "at": 1675789888,
+        "url": "https://status.exchange.coinbase.com/incidents/2c7nfkgrt3cs"
+      },
+      "AXS/USD": {
+        "date": "2021-08-13",
+        "at": 1628795316,
+        "url": "https://status.exchange.coinbase.com/incidents/1qdqjzs9m37d"
+      },
+      "AZTEC/USD": {
+        "date": "2026-02-13",
+        "at": 1770910852,
+        "url": "https://status.exchange.coinbase.com/incidents/bcc7smr3xrbp"
+      },
+      "B3/USD": {
+        "date": "2025-02-11",
+        "at": 1739230425,
+        "url": "https://status.exchange.coinbase.com/incidents/s1j63bcpsjnj"
+      },
+      "BAND/USD": {
+        "date": "2020-08-12",
+        "at": 1597161889,
+        "url": "https://status.exchange.coinbase.com/incidents/13kcz4vndsf9"
+      },
+      "BARD/USD": {
+        "date": "2025-09-19",
+        "at": 1758233859,
+        "url": "https://status.exchange.coinbase.com/incidents/dkqym3wm9d4n"
+      },
+      "BASECAT/USD": {
+        "date": "2026-08-25",
+        "at": 1787593816,
+        "url": "https://status.exchange.coinbase.com/incidents/34tkdh59llpl"
+      },
+      "BEAM/USD": {
+        "date": "2025-12-18",
+        "at": 1765991115,
+        "url": "https://status.exchange.coinbase.com/incidents/ff3k3hv1p97h",
+        "basis": "trading_confirmation"
+      },
+      "BERA/USD": {
+        "date": "2025-02-07",
+        "at": 1738873422,
+        "url": "https://status.exchange.coinbase.com/incidents/3mxcnm7t88tx"
+      },
+      "BICO/USD": {
+        "date": "2021-12-02",
+        "at": 1638388028,
+        "url": "https://status.exchange.coinbase.com/incidents/q1zfp5jzbklx",
+        "basis": "trading_confirmation"
+      },
+      "BIGTIME/USD": {
+        "date": "2023-10-12",
+        "at": 1697073438,
+        "url": "https://status.exchange.coinbase.com/incidents/vlvb937s28d0"
+      },
+      "BILL/USD": {
+        "date": "2026-05-04",
+        "at": 1777901998,
+        "url": "https://status.exchange.coinbase.com/incidents/0lj3vlq9r5sr"
+      },
+      "BIO/USD": {
+        "date": "2025-08-01",
+        "at": 1753980489,
+        "url": "https://status.exchange.coinbase.com/incidents/fm9mymrs3xvy"
+      },
+      "BIRB/USD": {
+        "date": "2026-01-29",
+        "at": 1769613936,
+        "url": "https://status.exchange.coinbase.com/incidents/4lwvsbcflsnq"
+      },
+      "BLEND/USD": {
+        "date": "2026-04-24",
+        "at": 1777036897,
+        "url": "https://status.exchange.coinbase.com/incidents/0mkq2ccc3t07"
+      },
+      "BLUECHIP/USD": {
+        "date": "2026-09-17",
+        "at": 1789582850,
+        "url": "https://status.exchange.coinbase.com/incidents/gddybkkhntp7"
+      },
+      "BLUR/USD": {
+        "date": "2023-02-15",
+        "at": 1676400838,
+        "url": "https://status.exchange.coinbase.com/incidents/lwpskp6jwk08"
+      },
+      "BLZ/USD": {
+        "date": "2021-12-10",
+        "at": 1639070066,
+        "url": "https://status.exchange.coinbase.com/incidents/k79smcdrb1sj",
+        "basis": "trading_confirmation"
+      },
+      "BNB/USD": {
+        "date": "2025-10-23",
+        "at": 1761159015,
+        "url": "https://status.exchange.coinbase.com/incidents/r8kst4vgcbk8"
+      },
+      "BNKR/USD": {
+        "date": "2025-07-31",
+        "at": 1753892420,
+        "url": "https://status.exchange.coinbase.com/incidents/svqcx45nln9m"
+      },
+      "BNT/USD": {
+        "date": "2020-12-16",
+        "at": 1608052091,
+        "url": "https://status.exchange.coinbase.com/incidents/4c66qdq9zpys"
+      },
+      "BOBA/USD": {
+        "date": "2022-07-01",
+        "at": 1656605490,
+        "url": "https://status.exchange.coinbase.com/incidents/6jwfg89vzy1c",
+        "basis": "trading_confirmation"
+      },
+      "BOBBOB/USD": {
+        "date": "2025-11-21",
+        "at": 1763685530,
+        "url": "https://status.exchange.coinbase.com/incidents/js811ftt5djv"
+      },
+      "BONK/USD": {
+        "date": "2023-12-15",
+        "at": 1702573960,
+        "url": "https://status.exchange.coinbase.com/incidents/km58ghgvyy6z",
+        "basis": "trading_confirmation"
+      },
+      "BREV/USD": {
+        "date": "2026-01-07",
+        "at": 1767736172,
+        "url": "https://status.exchange.coinbase.com/incidents/kyt83d1l0cmw"
+      },
+      "BTRST/USD": {
+        "date": "2021-09-16",
+        "at": 1631730311,
+        "url": "https://status.exchange.coinbase.com/incidents/2pk7vk02hdqn"
+      },
+      "C98/USD": {
+        "date": "2022-06-08",
+        "at": 1654618406,
+        "url": "https://status.exchange.coinbase.com/incidents/lz5gwx0jf1lr"
+      },
+      "CAKE/USD": {
+        "date": "2025-06-14",
+        "at": 1749835654,
+        "url": "https://status.exchange.coinbase.com/incidents/g4xxj7q9gcl0",
+        "basis": "trading_confirmation"
+      },
+      "CAP/USD": {
+        "date": "2026-06-26",
+        "at": 1782475938,
+        "url": "https://status.exchange.coinbase.com/incidents/qkqbphtfcj8r"
+      },
+      "CARD/USD": {
+        "date": "2026-11-07",
+        "at": 1793990053,
+        "url": "https://status.exchange.coinbase.com/incidents/wy9s6c1bncgc"
+      },
+      "CBETH/USD": {
+        "date": "2022-08-26",
+        "at": 1661444097,
+        "url": "https://status.exchange.coinbase.com/incidents/mq4g65xwd4kh"
+      },
+      "CELR/USD": {
+        "date": "2022-08-17",
+        "at": 1660666395,
+        "url": "https://status.exchange.coinbase.com/incidents/4cq9hlvf4qlc"
+      },
+      "CFG/USD": {
+        "date": "2025-12-23",
+        "at": 1766421535,
+        "url": "https://status.exchange.coinbase.com/incidents/vqbwjnr9t8sp",
+        "basis": "trading_confirmation"
+      },
+      "CGLD/USD": {
+        "date": "2020-09-02",
+        "at": 1598976227,
+        "url": "https://status.exchange.coinbase.com/incidents/h0kpnx8sgzvm"
+      },
+      "CHECK/USD": {
+        "date": "2026-04-14",
+        "at": 1776110407,
+        "url": "https://status.exchange.coinbase.com/incidents/ss5jcj6ykcvn",
+        "basis": "trading_confirmation"
+      },
+      "CHIP/USD": {
+        "date": "2026-04-22",
+        "at": 1776797903,
+        "url": "https://status.exchange.coinbase.com/incidents/ss5jcj6ykcvn",
+        "basis": "trading_confirmation"
+      },
+      "CHZ/USD": {
+        "date": "2021-06-18",
+        "at": 1623946121,
+        "url": "https://status.exchange.coinbase.com/incidents/197cxv4mqzvw"
+      },
+      "CLANKER/USD": {
+        "date": "2025-07-26",
+        "at": 1753475426,
+        "url": "https://status.exchange.coinbase.com/incidents/fd3bp3b14jrj",
+        "basis": "trading_confirmation"
+      },
+      "COMP/USD": {
+        "date": "2020-06-24",
+        "at": 1592929823,
+        "url": "https://status.exchange.coinbase.com/incidents/7pqtg1rvkqj1"
+      },
+      "COOKIE/USD": {
+        "date": "2025-03-12",
+        "at": 1741709754,
+        "url": "https://status.exchange.coinbase.com/incidents/d8d2z7jrs5jm"
+      },
+      "CORECHAIN/USD": {
+        "date": "2024-06-22",
+        "at": 1718987581,
+        "url": "https://status.exchange.coinbase.com/incidents/009m283xprxx",
+        "basis": "trading_confirmation"
+      },
+      "COSMOSDYDX/USD": {
+        "date": "2025-08-08",
+        "at": 1754586521,
+        "url": "https://status.exchange.coinbase.com/incidents/6fnjgx1wdwp8"
+      },
+      "COTI/USD": {
+        "date": "2021-08-27",
+        "at": 1630016966,
+        "url": "https://status.exchange.coinbase.com/incidents/487hccm7bk3y"
+      },
+      "COW/USD": {
+        "date": "2024-09-25",
+        "at": 1727195032,
+        "url": "https://status.exchange.coinbase.com/incidents/fqd4xd8ccnyy"
+      },
+      "CP/USD": {
+        "date": "2026-09-02",
+        "at": 1788357374,
+        "url": "https://status.exchange.coinbase.com/incidents/3rkffz2fq8r8"
+      },
+      "CRV/USD": {
+        "date": "2021-03-26",
+        "at": 1616688481,
+        "url": "https://status.exchange.coinbase.com/incidents/dtts34gqxmg4"
+      },
+      "CT/USD": {
+        "date": "2026-09-30",
+        "at": 1790763444,
+        "url": "https://status.exchange.coinbase.com/incidents/dtt443hw63mb"
+      },
+      "CTR/USD": {
+        "date": "2026-05-26",
+        "at": 1779802228,
+        "url": "https://status.exchange.coinbase.com/incidents/b1zv7gpknl3x"
+      },
+      "CTSI/USD": {
+        "date": "2021-05-07",
+        "at": 1620317571,
+        "url": "https://status.exchange.coinbase.com/incidents/tnfhdkqf2g1v"
+      },
+      "CTX/USD": {
+        "date": "2022-01-26",
+        "at": 1643134960,
+        "url": "https://status.exchange.coinbase.com/incidents/qf14m3jnd0l0",
+        "basis": "trading_confirmation"
+      },
+      "CVX/USD": {
+        "date": "2022-09-09",
+        "at": 1662654389,
+        "url": "https://status.exchange.coinbase.com/incidents/ym7gw0yy0rcv"
+      },
+      "DATA/USD": {
+        "date": "2026-10-10",
+        "at": 1791569349,
+        "url": "https://status.exchange.coinbase.com/incidents/yjsytfn3y10w",
+        "basis": "trading_confirmation"
+      },
+      "DBR/USD": {
+        "date": "2025-10-30",
+        "at": 1761754946,
+        "url": "https://status.exchange.coinbase.com/incidents/y2sqlvg548vk"
+      },
+      "DEEP/USD": {
+        "date": "2026-02-12",
+        "at": 1770830390,
+        "url": "https://status.exchange.coinbase.com/incidents/nhgkz55yy34g"
+      },
+      "DEGEN/USD": {
+        "date": "2024-10-16",
+        "at": 1729008730,
+        "url": "https://status.exchange.coinbase.com/incidents/vs2cm4rwdrg5"
+      },
+      "DEXT/USD": {
+        "date": "2022-06-24",
+        "at": 1656013845,
+        "url": "https://status.exchange.coinbase.com/incidents/yrk3k3tgp98b"
+      },
+      "DIA/USD": {
+        "date": "2022-01-26",
+        "at": 1643134960,
+        "url": "https://status.exchange.coinbase.com/incidents/qf14m3jnd0l0",
+        "basis": "trading_confirmation"
+      },
+      "DIEM/USD": {
+        "date": "2026-04-23",
+        "at": 1776874981,
+        "url": "https://status.exchange.coinbase.com/incidents/gbg86t9k2jwd"
+      },
+      "DIMO/USD": {
+        "date": "2023-04-19",
+        "at": 1681834537,
+        "url": "https://status.exchange.coinbase.com/incidents/4w2d4blkgqc5"
+      },
+      "DOGE/USD": {
+        "date": "2021-06-04",
+        "at": 1622736608,
+        "url": "https://status.exchange.coinbase.com/incidents/ync87mgns0xj"
+      },
+      "DOGINME/USD": {
+        "date": "2025-04-02",
+        "at": 1743528042,
+        "url": "https://status.exchange.coinbase.com/incidents/n77lcddyr4hx"
+      },
+      "DOLO/USD": {
+        "date": "2025-09-12",
+        "at": 1757620979,
+        "url": "https://status.exchange.coinbase.com/incidents/kc4k89k6glmc",
+        "basis": "trading_confirmation"
+      },
+      "DOOD/USD": {
+        "date": "2026-02-06",
+        "at": 1770311959,
+        "url": "https://status.exchange.coinbase.com/incidents/cr020qgz775n"
+      },
+      "DOT/USD": {
+        "date": "2021-06-17",
+        "at": 1623860028,
+        "url": "https://status.exchange.coinbase.com/incidents/mm22rp259fc9"
+      },
+      "DRB/USD": {
+        "date": "2026-08-25",
+        "at": 1787594770,
+        "url": "https://status.exchange.coinbase.com/incidents/34tkdh59llpl"
+      },
+      "DRIFT/USD": {
+        "date": "2024-05-18",
+        "at": 1715970060,
+        "url": "https://status.exchange.coinbase.com/incidents/222snjrsy9ns"
+      },
+      "DRV/USD": {
+        "date": "2026-05-29",
+        "at": 1779984923,
+        "url": "https://status.exchange.coinbase.com/incidents/m89f2c9lnjgg"
+      },
+      "EDGE/USD": {
+        "date": "2025-04-03",
+        "at": 1743627307,
+        "url": "https://status.exchange.coinbase.com/incidents/q3ygrs49hn1l"
+      },
+      "EDGEX/USD": {
+        "date": "2026-03-31",
+        "at": 1774961452,
+        "url": "https://status.exchange.coinbase.com/incidents/w7xvqr8q1y0r"
+      },
+      "EGLD/USD": {
+        "date": "2022-12-08",
+        "at": 1670433106,
+        "url": "https://status.exchange.coinbase.com/incidents/768hsvbgfnc4"
+      },
+      "EIGEN/USD": {
+        "date": "2024-10-02",
+        "at": 1727799564,
+        "url": "https://status.exchange.coinbase.com/incidents/n3x884rzhpg0"
+      },
+      "ELA/USD": {
+        "date": "2022-06-23",
+        "at": 1655918741,
+        "url": "https://status.exchange.coinbase.com/incidents/5ryy5bllkq24"
+      },
+      "ELSA/USD": {
+        "date": "2026-01-23",
+        "at": 1769115736,
+        "url": "https://status.exchange.coinbase.com/incidents/0xstl181kxyj",
+        "basis": "trading_confirmation"
+      },
+      "ENA/USD": {
+        "date": "2025-06-06",
+        "at": 1749139844,
+        "url": "https://status.exchange.coinbase.com/incidents/jlx2d9v8dsfb"
+      },
+      "ENS/USD": {
+        "date": "2021-11-17",
+        "at": 1637083277,
+        "url": "https://status.exchange.coinbase.com/incidents/yky4hwcdr33y"
+      },
+      "ERA/USD": {
+        "date": "2025-07-18",
+        "at": 1752780335,
+        "url": "https://status.exchange.coinbase.com/incidents/hmlfty08j9n2"
+      },
+      "ESP/USD": {
+        "date": "2026-02-14",
+        "at": 1770995427,
+        "url": "https://status.exchange.coinbase.com/incidents/bcc7smr3xrbp"
+      },
+      "ETHFI/USD": {
+        "date": "2025-02-07",
+        "at": 1738862601,
+        "url": "https://status.exchange.coinbase.com/incidents/xbs14z9z7gqn"
+      },
+      "EUL/USD": {
+        "date": "2025-09-27",
+        "at": 1758904877,
+        "url": "https://status.exchange.coinbase.com/incidents/rfp77vh1sfh8",
+        "basis": "trading_confirmation"
+      },
+      "FAI/USD": {
+        "date": "2025-03-28",
+        "at": 1743092053,
+        "url": "https://status.exchange.coinbase.com/incidents/v9wxj8dr1ltd"
+      },
+      "FARM/USD": {
+        "date": "2021-07-30",
+        "at": 1627582382,
+        "url": "https://status.exchange.coinbase.com/incidents/gx16dw4hvq0b"
+      },
+      "FARTCOIN/USD": {
+        "date": "2025-06-13",
+        "at": 1749744874,
+        "url": "https://status.exchange.coinbase.com/incidents/7qt9f86fgtyl"
+      },
+      "FET/USD": {
+        "date": "2021-07-28",
+        "at": 1627402005,
+        "url": "https://status.exchange.coinbase.com/incidents/gx16dw4hvq0b"
+      },
+      "FIDA/USD": {
+        "date": "2022-02-02",
+        "at": 1643739974,
+        "url": "https://status.exchange.coinbase.com/incidents/3kq8byn5625b",
+        "basis": "trading_confirmation"
+      },
+      "FIGHT/USD": {
+        "date": "2026-01-23",
+        "at": 1769100456,
+        "url": "https://status.exchange.coinbase.com/incidents/6v1j0dscrkfp",
+        "basis": "trading_confirmation"
+      },
+      "FIL/USD": {
+        "date": "2020-12-10",
+        "at": 1607533708,
+        "url": "https://status.exchange.coinbase.com/incidents/5372vz6mt2sl"
+      },
+      "FLOCK/USD": {
+        "date": "2025-09-10",
+        "at": 1757434534,
+        "url": "https://status.exchange.coinbase.com/incidents/hfnw51jqxyzg"
+      },
+      "FLOKI/USD": {
+        "date": "2024-11-22",
+        "at": 1732209130,
+        "url": "https://status.exchange.coinbase.com/incidents/mpv6gb9tmpvn",
+        "basis": "trading_confirmation"
+      },
+      "FLOW/USD": {
+        "date": "2022-05-20",
+        "at": 1652976813,
+        "url": "https://status.exchange.coinbase.com/incidents/fx92674q85m4",
+        "basis": "trading_confirmation"
+      },
+      "FLR/USD": {
+        "date": "2023-04-15",
+        "at": 1681492496,
+        "url": "https://status.exchange.coinbase.com/incidents/q8q2gk95xzsh",
+        "basis": "trading_confirmation"
+      },
+      "FLUID/USD": {
+        "date": "2025-11-26",
+        "at": 1764090871,
+        "url": "https://status.exchange.coinbase.com/incidents/st752rlgjfrk"
+      },
+      "FORT/USD": {
+        "date": "2022-06-16",
+        "at": 1655311529,
+        "url": "https://status.exchange.coinbase.com/incidents/7bbvwdjcms9x"
+      },
+      "FOX/USD": {
+        "date": "2021-12-08",
+        "at": 1638897941,
+        "url": "https://status.exchange.coinbase.com/incidents/5blgy86pnszp",
+        "basis": "trading_confirmation"
+      },
+      "FUN1/USD": {
+        "date": "2026-01-17",
+        "at": 1768600799,
+        "url": "https://status.exchange.coinbase.com/incidents/p1gts3njhpfw",
+        "basis": "trading_confirmation"
+      },
+      "G/USD": {
+        "date": "2024-08-14",
+        "at": 1723565723,
+        "url": "https://status.exchange.coinbase.com/incidents/7492xzs3g1sy"
+      },
+      "GEOD/USD": {
+        "date": "2026-06-24",
+        "at": 1782232312,
+        "url": "https://status.exchange.coinbase.com/incidents/k34r8hh3fvn2"
+      },
+      "GFI/USD": {
+        "date": "2022-01-12",
+        "at": 1641934255,
+        "url": "https://status.exchange.coinbase.com/incidents/t9vw6kz5y92c"
+      },
+      "GHST/USD": {
+        "date": "2022-12-07",
+        "at": 1670346767,
+        "url": "https://status.exchange.coinbase.com/incidents/8jk4c4gtgdg1",
+        "basis": "trading_confirmation"
+      },
+      "GIGA/USD": {
+        "date": "2024-12-12",
+        "at": 1733937206,
+        "url": "https://status.exchange.coinbase.com/incidents/wwflb411tfg4"
+      },
+      "GLM/USD": {
+        "date": "2022-03-09",
+        "at": 1646784911,
+        "url": "https://status.exchange.coinbase.com/incidents/zb6tvmtgvylx"
+      },
+      "GNO/USD": {
+        "date": "2022-07-22",
+        "at": 1658426066,
+        "url": "https://status.exchange.coinbase.com/incidents/mm3f86tf19t8"
+      },
+      "GODS/USD": {
+        "date": "2021-12-10",
+        "at": 1639070066,
+        "url": "https://status.exchange.coinbase.com/incidents/k79smcdrb1sj",
+        "basis": "trading_confirmation"
+      },
+      "GRASS/USD": {
+        "date": "2026-08-27",
+        "at": 1787769073,
+        "url": "https://status.exchange.coinbase.com/incidents/q51r99gmqtk7"
+      },
+      "GROVE/USD": {
+        "date": "2026-07-07",
+        "at": 1783374914,
+        "url": "https://status.exchange.coinbase.com/incidents/986gy4j4tzmg"
+      },
+      "GRT/USD": {
+        "date": "2020-12-18",
+        "at": 1608227740,
+        "url": "https://status.exchange.coinbase.com/incidents/vbd1c42tg524"
+      },
+      "GRVT/USD": {
+        "date": "2026-07-30",
+        "at": 1785414480,
+        "url": "https://status.exchange.coinbase.com/incidents/1nnyy488np22"
+      },
+      "GTC/USD": {
+        "date": "2021-06-11",
+        "at": 1623341918,
+        "url": "https://status.exchange.coinbase.com/incidents/jzjd5pjn6jgp"
+      },
+      "GWEI/USD": {
+        "date": "2026-02-25",
+        "at": 1771957370,
+        "url": "https://status.exchange.coinbase.com/incidents/1tp70b60pxj9"
+      },
+      "HBAR/USD": {
+        "date": "2022-10-14",
+        "at": 1665677644,
+        "url": "https://status.exchange.coinbase.com/incidents/tdp9jhz11z6y"
+      },
+      "HFT/USD": {
+        "date": "2022-11-07",
+        "at": 1667830345,
+        "url": "https://status.exchange.coinbase.com/incidents/jddpx0mxn3hk"
+      },
+      "HIGH/USD": {
+        "date": "2022-03-09",
+        "at": 1646779419,
+        "url": "https://status.exchange.coinbase.com/incidents/zb6tvmtgvylx"
+      },
+      "HNT/USD": {
+        "date": "2023-07-13",
+        "at": 1689180185,
+        "url": "https://status.exchange.coinbase.com/incidents/26gdl0k9cpnk"
+      },
+      "HOME/USD": {
+        "date": "2025-06-11",
+        "at": 1749583874,
+        "url": "https://status.exchange.coinbase.com/incidents/mnzhf3lqqc4d"
+      },
+      "HONEY/USD": {
+        "date": "2024-01-18",
+        "at": 1705511641,
+        "url": "https://status.exchange.coinbase.com/incidents/69rmlbrrb7mc"
+      },
+      "HOPR/USD": {
+        "date": "2022-06-23",
+        "at": 1655914721,
+        "url": "https://status.exchange.coinbase.com/incidents/5ryy5bllkq24"
+      },
+      "HYPE/USD": {
+        "date": "2026-02-06",
+        "at": 1770319534,
+        "url": "https://status.exchange.coinbase.com/incidents/7klc3tndn50q"
+      },
+      "HYPER/USD": {
+        "date": "2025-12-12",
+        "at": 1765475386,
+        "url": "https://status.exchange.coinbase.com/incidents/722738mgm58g",
+        "basis": "trading_confirmation"
+      },
+      "ICP/USD": {
+        "date": "2026-05-09",
+        "at": 1778262170,
+        "url": "https://status.exchange.coinbase.com/incidents/r8wl7p2ckrm5",
+        "basis": "trading_confirmation"
+      },
+      "ILV/USD": {
+        "date": "2022-10-14",
+        "at": 1665677644,
+        "url": "https://status.exchange.coinbase.com/incidents/tdp9jhz11z6y"
+      },
+      "IMU/USD": {
+        "date": "2026-01-23",
+        "at": 1769101031,
+        "url": "https://status.exchange.coinbase.com/incidents/6v1j0dscrkfp"
+      },
+      "IMX/USD": {
+        "date": "2021-12-10",
+        "at": 1639070066,
+        "url": "https://status.exchange.coinbase.com/incidents/k79smcdrb1sj",
+        "basis": "trading_confirmation"
+      },
+      "INDEX/USD": {
+        "date": "2022-06-10",
+        "at": 1654791135,
+        "url": "https://status.exchange.coinbase.com/incidents/2qg3ptf0vcxv"
+      },
+      "INJ/USD": {
+        "date": "2022-09-21",
+        "at": 1663692562,
+        "url": "https://status.exchange.coinbase.com/incidents/ts3wh6dhj9tq"
+      },
+      "INV/USD": {
+        "date": "2022-01-14",
+        "at": 1642099096,
+        "url": "https://status.exchange.coinbase.com/incidents/v8p284m0rfnb"
+      },
+      "INX/USD": {
+        "date": "2026-01-31",
+        "at": 1769802727,
+        "url": "https://status.exchange.coinbase.com/incidents/97grdm72gmj4"
+      },
+      "IO/USD": {
+        "date": "2024-10-10",
+        "at": 1728490390,
+        "url": "https://status.exchange.coinbase.com/incidents/v362gps6rk2h",
+        "basis": "trading_confirmation"
+      },
+      "IRYS/USD": {
+        "date": "2025-11-26",
+        "at": 1764100505,
+        "url": "https://status.exchange.coinbase.com/incidents/19xsl5qjc610"
+      },
+      "JASMY/USD": {
+        "date": "2021-10-08",
+        "at": 1633633778,
+        "url": "https://status.exchange.coinbase.com/incidents/sdcfmj9gcnq4"
+      },
+      "JITOSOL/USD": {
+        "date": "2025-08-21",
+        "at": 1755719807,
+        "url": "https://status.exchange.coinbase.com/incidents/8k620gy9vv78",
+        "basis": "trading_confirmation"
+      },
+      "JTO/USD": {
+        "date": "2023-12-08",
+        "at": 1701966104,
+        "url": "https://status.exchange.coinbase.com/incidents/rvgdsctk9ffz"
+      },
+      "JUPITER/USD": {
+        "date": "2025-12-11",
+        "at": 1765385881,
+        "url": "https://status.exchange.coinbase.com/incidents/722738mgm58g",
+        "basis": "trading_confirmation"
+      },
+      "KAIO/USD": {
+        "date": "2026-05-06",
+        "at": 1778074131,
+        "url": "https://status.exchange.coinbase.com/incidents/r2pfp76scj7l"
+      },
+      "KAITO/USD": {
+        "date": "2025-02-21",
+        "at": 1740074715,
+        "url": "https://status.exchange.coinbase.com/incidents/3yw2kdbmkmdl"
+      },
+      "KARRAT/USD": {
+        "date": "2024-04-23",
+        "at": 1713817496,
+        "url": "https://status.exchange.coinbase.com/incidents/qnydp4lkm6wl"
+      },
+      "KAVA/USD": {
+        "date": "2023-01-20",
+        "at": 1674148645,
+        "url": "https://status.exchange.coinbase.com/incidents/8c0yfjwfrrbb"
+      },
+      "KERNEL/USD": {
+        "date": "2025-04-15",
+        "at": 1744658152,
+        "url": "https://status.exchange.coinbase.com/incidents/l415s2z5r2wn"
+      },
+      "KEYCAT/USD": {
+        "date": "2026-05-09",
+        "at": 1778262170,
+        "url": "https://status.exchange.coinbase.com/incidents/r8wl7p2ckrm5",
+        "basis": "trading_confirmation"
+      },
+      "KITE/USD": {
+        "date": "2025-11-04",
+        "at": 1762200350,
+        "url": "https://status.exchange.coinbase.com/incidents/z33nqs3tp6m2"
+      },
+      "KMNO/USD": {
+        "date": "2025-09-12",
+        "at": 1757607515,
+        "url": "https://status.exchange.coinbase.com/incidents/kc4k89k6glmc"
+      },
+      "KNC/USD": {
+        "date": "2020-02-26",
+        "at": 1582650523,
+        "url": "https://status.exchange.coinbase.com/incidents/bzmq2rwwstmh"
+      },
+      "KRL/USD": {
+        "date": "2021-11-03",
+        "at": 1635870088,
+        "url": "https://status.exchange.coinbase.com/incidents/qb3sk1ww2gqs"
+      },
+      "KSM/USD": {
+        "date": "2022-06-03",
+        "at": 1654186800,
+        "url": "https://status.exchange.coinbase.com/incidents/gmsj7hk5tlgg"
+      },
+      "KTA/USD": {
+        "date": "2025-10-23",
+        "at": 1761150332,
+        "url": "https://status.exchange.coinbase.com/incidents/jpt2q3p5777h"
+      },
+      "L3/USD": {
+        "date": "2025-03-28",
+        "at": 1743092053,
+        "url": "https://status.exchange.coinbase.com/incidents/v9wxj8dr1ltd"
+      },
+      "LA/USD": {
+        "date": "2025-06-05",
+        "at": 1749064095,
+        "url": "https://status.exchange.coinbase.com/incidents/wqtdm618hdq4"
+      },
+      "LAYER/USD": {
+        "date": "2025-09-12",
+        "at": 1757607515,
+        "url": "https://status.exchange.coinbase.com/incidents/kc4k89k6glmc"
+      },
+      "LCX/USD": {
+        "date": "2021-11-03",
+        "at": 1635870088,
+        "url": "https://status.exchange.coinbase.com/incidents/qb3sk1ww2gqs"
+      },
+      "LDO/USD": {
+        "date": "2022-11-18",
+        "at": 1668705144,
+        "url": "https://status.exchange.coinbase.com/incidents/dwk3whx76xfm"
+      },
+      "LIGHTER/USD": {
+        "date": "2026-01-16",
+        "at": 1768489895,
+        "url": "https://status.exchange.coinbase.com/incidents/p7pq64lsqy5k"
+      },
+      "LINEA/USD": {
+        "date": "2025-10-10",
+        "at": 1760038268,
+        "url": "https://status.exchange.coinbase.com/incidents/kt8z2kz1jk9d"
+      },
+      "LMTS/USD": {
+        "date": "2026-03-07",
+        "at": 1772817599,
+        "url": "https://status.exchange.coinbase.com/incidents/9g43r610fs25"
+      },
+      "LPT/USD": {
+        "date": "2021-06-25",
+        "at": 1624550963,
+        "url": "https://status.exchange.coinbase.com/incidents/ktgfbqf9lghr"
+      },
+      "LQTY/USD": {
+        "date": "2022-01-14",
+        "at": 1642098347,
+        "url": "https://status.exchange.coinbase.com/incidents/v8p284m0rfnb"
+      },
+      "LRDS/USD": {
+        "date": "2024-07-25",
+        "at": 1721841487,
+        "url": "https://status.exchange.coinbase.com/incidents/bkjz49nsy5f5"
+      },
+      "LSETH/USD": {
+        "date": "2023-03-08",
+        "at": 1678202236,
+        "url": "https://status.exchange.coinbase.com/incidents/jxmyvflwnwf1"
+      },
+      "MAGIC/USD": {
+        "date": "2022-12-09",
+        "at": 1670520095,
+        "url": "https://status.exchange.coinbase.com/incidents/fpfsnlmtrdwj"
+      },
+      "MAMO/USD": {
+        "date": "2025-08-07",
+        "at": 1754502947,
+        "url": "https://status.exchange.coinbase.com/incidents/v4h0h3h11ktx"
+      },
+      "MANTLE/USD": {
+        "date": "2025-05-02",
+        "at": 1746115927,
+        "url": "https://status.exchange.coinbase.com/incidents/09wv87xzryrp"
+      },
+      "MASK/USD": {
+        "date": "2021-07-16",
+        "at": 1626367729,
+        "url": "https://status.exchange.coinbase.com/incidents/gy4gpz5c5cbf"
+      },
+      "MATH/USD": {
+        "date": "2022-06-23",
+        "at": 1655914721,
+        "url": "https://status.exchange.coinbase.com/incidents/5ryy5bllkq24"
+      },
+      "MDT/USD": {
+        "date": "2021-12-10",
+        "at": 1639070066,
+        "url": "https://status.exchange.coinbase.com/incidents/k79smcdrb1sj",
+        "basis": "trading_confirmation"
+      },
+      "ME/USD": {
+        "date": "2024-12-11",
+        "at": 1733868299,
+        "url": "https://status.exchange.coinbase.com/incidents/m8lfp38bpg2d"
+      },
+      "MET/USD": {
+        "date": "2025-10-24",
+        "at": 1761250873,
+        "url": "https://status.exchange.coinbase.com/incidents/jb2bn3g32ysf"
+      },
+      "META/USD": {
+        "date": "2026-05-29",
+        "at": 1780001923,
+        "url": "https://status.exchange.coinbase.com/incidents/m89f2c9lnjgg"
+      },
+      "METIS/USD": {
+        "date": "2022-06-29",
+        "at": 1656443177,
+        "url": "https://status.exchange.coinbase.com/incidents/cq9q9dzpgxnc"
+      },
+      "MEZO/USD": {
+        "date": "2026-04-01",
+        "at": 1775052908,
+        "url": "https://status.exchange.coinbase.com/incidents/jt7j79005l1h"
+      },
+      "MINA/USD": {
+        "date": "2022-04-07",
+        "at": 1649261575,
+        "url": "https://status.exchange.coinbase.com/incidents/c17f8rx6j8cz",
+        "basis": "trading_confirmation"
+      },
+      "MLN/USD": {
+        "date": "2021-06-11",
+        "at": 1623341826,
+        "url": "https://status.exchange.coinbase.com/incidents/jzjd5pjn6jgp"
+      },
+      "MNDE/USD": {
+        "date": "2022-11-04",
+        "at": 1667492395,
+        "url": "https://status.exchange.coinbase.com/incidents/nxlpjj68434p"
+      },
+      "MOG/USD": {
+        "date": "2024-12-06",
+        "at": 1733433140,
+        "url": "https://status.exchange.coinbase.com/incidents/lyk6z00t20r8"
+      },
+      "MON/USD": {
+        "date": "2025-11-24",
+        "at": 1763991412,
+        "url": "https://status.exchange.coinbase.com/incidents/yk1ddptw7xn3",
+        "basis": "trading_confirmation"
+      },
+      "MOODENG/USD": {
+        "date": "2024-12-05",
+        "at": 1733337378,
+        "url": "https://status.exchange.coinbase.com/incidents/twjyjyt0751g"
+      },
+      "MORPHO/USD": {
+        "date": "2025-02-28",
+        "at": 1740676500,
+        "url": "https://status.exchange.coinbase.com/incidents/sxnn6mssq6b6"
+      },
+      "MPLX/USD": {
+        "date": "2025-07-25",
+        "at": 1753373780,
+        "url": "https://status.exchange.coinbase.com/incidents/fd3bp3b14jrj"
+      },
+      "MSOL/USD": {
+        "date": "2022-11-04",
+        "at": 1667491955,
+        "url": "https://status.exchange.coinbase.com/incidents/nxlpjj68434p"
+      },
+      "NCT/USD": {
+        "date": "2022-01-14",
+        "at": 1642098347,
+        "url": "https://status.exchange.coinbase.com/incidents/v8p284m0rfnb"
+      },
+      "NEAR/USD": {
+        "date": "2022-09-02",
+        "at": 1662050805,
+        "url": "https://status.exchange.coinbase.com/incidents/7jd3vsj1d16y"
+      },
+      "NEWT/USD": {
+        "date": "2025-06-25",
+        "at": 1750791666,
+        "url": "https://status.exchange.coinbase.com/incidents/2qm17lbhvmss",
+        "basis": "trading_confirmation"
+      },
+      "NEX/USD": {
+        "date": "2026-05-22",
+        "at": 1779376207,
+        "url": "https://status.exchange.coinbase.com/incidents/sj7296f3dp8q",
+        "basis": "trading_confirmation"
+      },
+      "NKN/USD": {
+        "date": "2021-04-10",
+        "at": 1617984425,
+        "url": "https://status.exchange.coinbase.com/incidents/ztdy63v406qf"
+      },
+      "NMR/USD": {
+        "date": "2020-08-19",
+        "at": 1597767046,
+        "url": "https://status.exchange.coinbase.com/incidents/zjg9sh66wkh9"
+      },
+      "NOICE/USD": {
+        "date": "2025-10-10",
+        "at": 1760026603,
+        "url": "https://status.exchange.coinbase.com/incidents/kt8z2kz1jk9d"
+      },
+      "NOM/USD": {
+        "date": "2025-11-14",
+        "at": 1763066383,
+        "url": "https://status.exchange.coinbase.com/incidents/mpwdd4p91yg2"
+      },
+      "O/USD": {
+        "date": "2026-06-18",
+        "at": 1781711865,
+        "url": "https://status.exchange.coinbase.com/incidents/vn2m7h49mw4w"
+      },
+      "OCEAN/USD": {
+        "date": "2022-09-09",
+        "at": 1662655740,
+        "url": "https://status.exchange.coinbase.com/incidents/ym7gw0yy0rcv"
+      },
+      "OGN/USD": {
+        "date": "2021-04-10",
+        "at": 1617984425,
+        "url": "https://status.exchange.coinbase.com/incidents/ztdy63v406qf"
+      },
+      "ONDO/USD": {
+        "date": "2024-01-23",
+        "at": 1705947755,
+        "url": "https://status.exchange.coinbase.com/incidents/6d2gm7j7jg1z"
+      },
+      "OP/USD": {
+        "date": "2022-06-01",
+        "at": 1654046496,
+        "url": "https://status.exchange.coinbase.com/incidents/92gy9gdr1gt9"
+      },
+      "OPG/USD": {
+        "date": "2026-04-22",
+        "at": 1776797903,
+        "url": "https://status.exchange.coinbase.com/incidents/ss5jcj6ykcvn",
+        "basis": "trading_confirmation"
+      },
+      "OPN/USD": {
+        "date": "2026-03-05",
+        "at": 1772719099,
+        "url": "https://status.exchange.coinbase.com/incidents/3v0skcjzxp70"
+      },
+      "ORCA/USD": {
+        "date": "2022-02-02",
+        "at": 1643739974,
+        "url": "https://status.exchange.coinbase.com/incidents/3kq8byn5625b",
+        "basis": "trading_confirmation"
+      },
+      "OSMO/USD": {
+        "date": "2023-05-26",
+        "at": 1685031099,
+        "url": "https://status.exchange.coinbase.com/incidents/g44jv3dg2dsc"
+      },
+      "PAX/USD": {
+        "date": "2021-07-28",
+        "at": 1627411466,
+        "url": "https://status.exchange.coinbase.com/incidents/gx16dw4hvq0b"
+      },
+      "PAXG/USD": {
+        "date": "2025-05-09",
+        "at": 1746730949,
+        "url": "https://status.exchange.coinbase.com/incidents/b91597v7kz30"
+      },
+      "PEARL/USD": {
+        "date": "2026-11-14",
+        "at": 1794590540,
+        "url": "https://status.exchange.coinbase.com/incidents/f38cbf6ngjkv"
+      },
+      "PENDLE/USD": {
+        "date": "2025-03-28",
+        "at": 1743095511,
+        "url": "https://status.exchange.coinbase.com/incidents/m2bc38rh07g5"
+      },
+      "PENGU/USD": {
+        "date": "2025-02-14",
+        "at": 1739467009,
+        "url": "https://status.exchange.coinbase.com/incidents/516rlztcvgdf"
+      },
+      "PEPE/USD": {
+        "date": "2024-11-14",
+        "at": 1731516117,
+        "url": "https://status.exchange.coinbase.com/incidents/h2ns4nl945jk",
+        "basis": "trading_confirmation"
+      },
+      "PERP/USD": {
+        "date": "2021-10-20",
+        "at": 1634659784,
+        "url": "https://status.exchange.coinbase.com/incidents/rzq3827z8q0h"
+      },
+      "PLU/USD": {
+        "date": "2022-01-26",
+        "at": 1643135752,
+        "url": "https://status.exchange.coinbase.com/incidents/qf14m3jnd0l0",
+        "basis": "trading_confirmation"
+      },
+      "PLUME/USD": {
+        "date": "2025-12-12",
+        "at": 1765475356,
+        "url": "https://status.exchange.coinbase.com/incidents/0mz42jmmpgqb",
+        "basis": "trading_confirmation"
+      },
+      "PNG/USD": {
+        "date": "2022-10-07",
+        "at": 1665072672,
+        "url": "https://status.exchange.coinbase.com/incidents/l9t01q91rqmq",
+        "basis": "trading_confirmation"
+      },
+      "PNUT/USD": {
+        "date": "2025-01-15",
+        "at": 1736874760,
+        "url": "https://status.exchange.coinbase.com/incidents/cycs5r12k6hd"
+      },
+      "POL/USD": {
+        "date": "2024-09-05",
+        "at": 1725488874,
+        "url": "https://status.exchange.coinbase.com/incidents/11h5kplc1hq8",
+        "basis": "trading_confirmation"
+      },
+      "POLS/USD": {
+        "date": "2021-12-08",
+        "at": 1638897941,
+        "url": "https://status.exchange.coinbase.com/incidents/5blgy86pnszp",
+        "basis": "trading_confirmation"
+      },
+      "POND/USD": {
+        "date": "2022-06-17",
+        "at": 1655396035,
+        "url": "https://status.exchange.coinbase.com/incidents/t80s5r1rmg99",
+        "basis": "trading_confirmation"
+      },
+      "PONS/USD": {
+        "date": "2026-10-08",
+        "at": 1791393689,
+        "url": "https://status.exchange.coinbase.com/incidents/p8v55ksdwb29"
+      },
+      "POPCAT/USD": {
+        "date": "2025-02-14",
+        "at": 1739466829,
+        "url": "https://status.exchange.coinbase.com/incidents/516rlztcvgdf"
+      },
+      "POWR/USD": {
+        "date": "2021-11-17",
+        "at": 1637083277,
+        "url": "https://status.exchange.coinbase.com/incidents/yky4hwcdr33y"
+      },
+      "PRCL/USD": {
+        "date": "2024-12-18",
+        "at": 1734456020,
+        "url": "https://status.exchange.coinbase.com/incidents/st7nycs2k36h"
+      },
+      "PRIME/USD": {
+        "date": "2023-03-02",
+        "at": 1677697876,
+        "url": "https://status.exchange.coinbase.com/incidents/01r0sxlv2yzq"
+      },
+      "PRO/USD": {
+        "date": "2022-01-14",
+        "at": 1642099471,
+        "url": "https://status.exchange.coinbase.com/incidents/v8p284m0rfnb"
+      },
+      "PROMPT/USD": {
+        "date": "2025-04-11",
+        "at": 1744314627,
+        "url": "https://status.exchange.coinbase.com/incidents/87gy4d4tsrrh"
+      },
+      "PROS/USD": {
+        "date": "2026-04-28",
+        "at": 1777386649,
+        "url": "https://status.exchange.coinbase.com/incidents/mzhmg4zx7j6c"
+      },
+      "PROVE/USD": {
+        "date": "2025-08-06",
+        "at": 1754414334,
+        "url": "https://status.exchange.coinbase.com/incidents/f3b2jbxq89qn"
+      },
+      "PUMP/USD": {
+        "date": "2025-07-15",
+        "at": 1752585566,
+        "url": "https://status.exchange.coinbase.com/incidents/4vnp1v4cn28x"
+      },
+      "PUNDIX/USD": {
+        "date": "2022-09-21",
+        "at": 1663691248,
+        "url": "https://status.exchange.coinbase.com/incidents/ts3wh6dhj9tq"
+      },
+      "PYTH/USD": {
+        "date": "2025-02-21",
+        "at": 1740078150,
+        "url": "https://status.exchange.coinbase.com/incidents/3yw2kdbmkmdl",
+        "basis": "trading_confirmation"
+      },
+      "QI/USD": {
+        "date": "2022-11-24",
+        "at": 1669224402,
+        "url": "https://status.exchange.coinbase.com/incidents/46h8d1wm7r27",
+        "basis": "trading_confirmation"
+      },
+      "QNT/USD": {
+        "date": "2021-06-25",
+        "at": 1624552668,
+        "url": "https://status.exchange.coinbase.com/incidents/ktgfbqf9lghr"
+      },
+      "RAD/USD": {
+        "date": "2021-09-02",
+        "at": 1630512901,
+        "url": "https://status.exchange.coinbase.com/incidents/b6gjdcxff8w0"
+      },
+      "RARE/USD": {
+        "date": "2022-08-03",
+        "at": 1659456920,
+        "url": "https://status.exchange.coinbase.com/incidents/k8lrmq4lynwb"
+      },
+      "RARI/USD": {
+        "date": "2021-10-15",
+        "at": 1634228106,
+        "url": "https://status.exchange.coinbase.com/incidents/3dmnnd8038rn"
+      },
+      "RAVE/USD": {
+        "date": "2026-02-12",
+        "at": 1770831748,
+        "url": "https://status.exchange.coinbase.com/incidents/nhgkz55yy34g"
+      },
+      "RAY/USD": {
+        "date": "2026-01-17",
+        "at": 1768600782,
+        "url": "https://status.exchange.coinbase.com/incidents/2xr6lrqxbn7q",
+        "basis": "trading_confirmation"
+      },
+      "RE/USD": {
+        "date": "2026-06-18",
+        "at": 1781786567,
+        "url": "https://status.exchange.coinbase.com/incidents/f25thhq442s0"
+      },
+      "RECALL/USD": {
+        "date": "2025-10-16",
+        "at": 1760558163,
+        "url": "https://status.exchange.coinbase.com/incidents/b376j4s0njrl"
+      },
+      "RED/USD": {
+        "date": "2025-03-13",
+        "at": 1741796420,
+        "url": "https://status.exchange.coinbase.com/incidents/k2lj11rhqv3c"
+      },
+      "RENDER/USD": {
+        "date": "2024-02-16",
+        "at": 1708018098,
+        "url": "https://status.exchange.coinbase.com/incidents/6nn09r1s78tt"
+      },
+      "REQ/USD": {
+        "date": "2021-08-13",
+        "at": 1628795316,
+        "url": "https://status.exchange.coinbase.com/incidents/1qdqjzs9m37d"
+      },
+      "REZ/USD": {
+        "date": "2025-03-07",
+        "at": 1741281428,
+        "url": "https://status.exchange.coinbase.com/incidents/ds1lm0njvylz"
+      },
+      "RITUAL/USD": {
+        "date": "2026-10-28",
+        "at": 1793137023,
+        "url": "https://status.exchange.coinbase.com/incidents/50ylwq4l5765",
+        "basis": "trading_confirmation"
+      },
+      "RLC/USD": {
+        "date": "2021-05-07",
+        "at": 1620317571,
+        "url": "https://status.exchange.coinbase.com/incidents/tnfhdkqf2g1v"
+      },
+      "RLS/USD": {
+        "date": "2025-12-03",
+        "at": 1764705337,
+        "url": "https://status.exchange.coinbase.com/incidents/0dr2pm1yt4vd",
+        "basis": "trading_confirmation"
+      },
+      "RNBW/USD": {
+        "date": "2026-02-06",
+        "at": 1770317929,
+        "url": "https://status.exchange.coinbase.com/incidents/9glfn5dvdmn4"
+      },
+      "ROBO/USD": {
+        "date": "2026-02-27",
+        "at": 1772198606,
+        "url": "https://status.exchange.coinbase.com/incidents/cgz6r6bzzw7h"
+      },
+      "ROSE/USD": {
+        "date": "2022-04-27",
+        "at": 1650989528,
+        "url": "https://status.exchange.coinbase.com/incidents/zs4nxw4ngsy4",
+        "basis": "trading_confirmation"
+      },
+      "RPL/USD": {
+        "date": "2022-12-09",
+        "at": 1670519822,
+        "url": "https://status.exchange.coinbase.com/incidents/wgvc56cj7fq7"
+      },
+      "RSC/USD": {
+        "date": "2025-08-01",
+        "at": 1753995348,
+        "url": "https://status.exchange.coinbase.com/incidents/fm9mymrs3xvy",
+        "basis": "trading_confirmation"
+      },
+      "RSR/USD": {
+        "date": "2025-04-23",
+        "at": 1745338560,
+        "url": "https://status.exchange.coinbase.com/incidents/rdv92md14nzb"
+      },
+      "S/USD": {
+        "date": "2025-06-25",
+        "at": 1750781640,
+        "url": "https://status.exchange.coinbase.com/incidents/kp6x4kjkgq3b"
+      },
+      "SAFE/USD": {
+        "date": "2024-05-02",
+        "at": 1714581414,
+        "url": "https://status.exchange.coinbase.com/incidents/cshgzmmng8z9",
+        "basis": "trading_confirmation"
+      },
+      "SAND/USD": {
+        "date": "2022-05-27",
+        "at": 1653582246,
+        "url": "https://status.exchange.coinbase.com/incidents/ds70xs475zx9",
+        "basis": "trading_confirmation"
+      },
+      "SAPIEN/USD": {
+        "date": "2025-08-21",
+        "at": 1755719294,
+        "url": "https://status.exchange.coinbase.com/incidents/kknfpgn0n5sr"
+      },
+      "SD/USD": {
+        "date": "2024-07-31",
+        "at": 1722361080,
+        "url": "https://status.exchange.coinbase.com/incidents/52q5z8pwbkwn"
+      },
+      "SEI/USD": {
+        "date": "2023-08-16",
+        "at": 1692118240,
+        "url": "https://status.exchange.coinbase.com/incidents/w55l3fk563rh"
+      },
+      "SENT/USD": {
+        "date": "2026-01-23",
+        "at": 1769115702,
+        "url": "https://status.exchange.coinbase.com/incidents/ntykbdftkljd",
+        "basis": "trading_confirmation"
+      },
+      "SHDW/USD": {
+        "date": "2024-04-11",
+        "at": 1712765948,
+        "url": "https://status.exchange.coinbase.com/incidents/74ktll95n5np"
+      },
+      "SHIB/USD": {
+        "date": "2021-09-10",
+        "at": 1631203971,
+        "url": "https://status.exchange.coinbase.com/incidents/hcccbcjdkbrq"
+      },
+      "SHPING/USD": {
+        "date": "2022-01-21",
+        "at": 1642703106,
+        "url": "https://status.exchange.coinbase.com/incidents/9lm99spp1z0k",
+        "basis": "trading_confirmation"
+      },
+      "SIGN/USD": {
+        "date": "2026-04-22",
+        "at": 1776785433,
+        "url": "https://status.exchange.coinbase.com/incidents/ss5jcj6ykcvn"
+      },
+      "SKL/USD": {
+        "date": "2021-03-12",
+        "at": 1615482564,
+        "url": "https://status.exchange.coinbase.com/incidents/mpjt28j3l1cj"
+      },
+      "SKR/USD": {
+        "date": "2026-01-23",
+        "at": 1769115702,
+        "url": "https://status.exchange.coinbase.com/incidents/ntykbdftkljd",
+        "basis": "trading_confirmation"
+      },
+      "SKY/USD": {
+        "date": "2025-07-11",
+        "at": 1752164522,
+        "url": "https://status.exchange.coinbase.com/incidents/bbq82xf1bqk6"
+      },
+      "SNX/USD": {
+        "date": "2020-12-16",
+        "at": 1608051891,
+        "url": "https://status.exchange.coinbase.com/incidents/r81r45ss0jv3"
+      },
+      "SOL/USD": {
+        "date": "2021-06-18",
+        "at": 1623946087,
+        "url": "https://status.exchange.coinbase.com/incidents/4wqqh4zhrtz7"
+      },
+      "SPELL/USD": {
+        "date": "2021-12-08",
+        "at": 1638897941,
+        "url": "https://status.exchange.coinbase.com/incidents/5blgy86pnszp",
+        "basis": "trading_confirmation"
+      },
+      "SPK/USD": {
+        "date": "2025-06-18",
+        "at": 1750193733,
+        "url": "https://status.exchange.coinbase.com/incidents/73f6d1p2jmjc"
+      },
+      "SPX/USD": {
+        "date": "2025-09-10",
+        "at": 1757450689,
+        "url": "https://status.exchange.coinbase.com/incidents/xbgv5gk5c50d",
+        "basis": "trading_confirmation"
+      },
+      "SQD/USD": {
+        "date": "2025-06-14",
+        "at": 1749835620,
+        "url": "https://status.exchange.coinbase.com/incidents/6hvw07yh65lr",
+        "basis": "trading_confirmation"
+      },
+      "STABLE/USD": {
+        "date": "2026-10-28",
+        "at": 1793125166,
+        "url": "https://status.exchange.coinbase.com/incidents/50ylwq4l5765"
+      },
+      "STRK/USD": {
+        "date": "2024-02-22",
+        "at": 1708544860,
+        "url": "https://status.exchange.coinbase.com/incidents/kc0fdvpsb2b1",
+        "basis": "trading_confirmation"
+      },
+      "STX/USD": {
+        "date": "2022-01-21",
+        "at": 1642702974,
+        "url": "https://status.exchange.coinbase.com/incidents/9lm99spp1z0k"
+      },
+      "SUI/USD": {
+        "date": "2023-05-19",
+        "at": 1684426467,
+        "url": "https://status.exchange.coinbase.com/incidents/zw33064w186l"
+      },
+      "SUKU/USD": {
+        "date": "2021-11-03",
+        "at": 1635872145,
+        "url": "https://status.exchange.coinbase.com/incidents/qb3sk1ww2gqs",
+        "basis": "trading_confirmation"
+      },
+      "SUP/USD": {
+        "date": "2025-11-18",
+        "at": 1763430026,
+        "url": "https://status.exchange.coinbase.com/incidents/gqzp89253ypk"
+      },
+      "SUPER/USD": {
+        "date": "2021-12-08",
+        "at": 1638897941,
+        "url": "https://status.exchange.coinbase.com/incidents/5blgy86pnszp",
+        "basis": "trading_confirmation"
+      },
+      "SUSHI/USD": {
+        "date": "2021-03-12",
+        "at": 1615483060,
+        "url": "https://status.exchange.coinbase.com/incidents/d9wlx2f59q0x"
+      },
+      "SWELL/USD": {
+        "date": "2024-11-08",
+        "at": 1731010204,
+        "url": "https://status.exchange.coinbase.com/incidents/nryn7c708q6d"
+      },
+      "SWFTC/USD": {
+        "date": "2022-07-22",
+        "at": 1658422048,
+        "url": "https://status.exchange.coinbase.com/incidents/mm3f86tf19t8",
+        "basis": "trading_confirmation"
+      },
+      "SXT/USD": {
+        "date": "2025-05-09",
+        "at": 1746727891,
+        "url": "https://status.exchange.coinbase.com/incidents/dytgwkk7r4m5"
+      },
+      "SYRUP/USD": {
+        "date": "2025-03-14",
+        "at": 1741882545,
+        "url": "https://status.exchange.coinbase.com/incidents/q7896ffwzwtx"
+      },
+      "T/USD": {
+        "date": "2023-01-27",
+        "at": 1674755601,
+        "url": "https://status.exchange.coinbase.com/incidents/ncnp17krm58q"
+      },
+      "TAO/USD": {
+        "date": "2025-11-19",
+        "at": 1763487438,
+        "url": "https://status.exchange.coinbase.com/incidents/gqzp89253ypk",
+        "basis": "trading_confirmation"
+      },
+      "THQ/USD": {
+        "date": "2025-12-18",
+        "at": 1765991129,
+        "url": "https://status.exchange.coinbase.com/incidents/r7lf58s93yw3",
+        "basis": "trading_confirmation"
+      },
+      "TIA/USD": {
+        "date": "2023-11-02",
+        "at": 1698862392,
+        "url": "https://status.exchange.coinbase.com/incidents/q142270znv1g",
+        "basis": "trading_confirmation"
+      },
+      "TON/USD": {
+        "date": "2025-11-19",
+        "at": 1763487023,
+        "url": "https://status.exchange.coinbase.com/incidents/yfm8c1qzq9gn"
+      },
+      "TOSHI/USD": {
+        "date": "2025-01-24",
+        "at": 1737652332,
+        "url": "https://status.exchange.coinbase.com/incidents/s8dxflvffpqr"
+      },
+      "TOWNS/USD": {
+        "date": "2025-08-06",
+        "at": 1754417747,
+        "url": "https://status.exchange.coinbase.com/incidents/tmt50wlrkz0h"
+      },
+      "TRAC/USD": {
+        "date": "2021-11-03",
+        "at": 1635870603,
+        "url": "https://status.exchange.coinbase.com/incidents/qb3sk1ww2gqs"
+      },
+      "TRB/USD": {
+        "date": "2021-05-07",
+        "at": 1620317571,
+        "url": "https://status.exchange.coinbase.com/incidents/tnfhdkqf2g1v"
+      },
+      "TREE/USD": {
+        "date": "2025-07-30",
+        "at": 1753821753,
+        "url": "https://status.exchange.coinbase.com/incidents/rz2f4khnpxth"
+      },
+      "TRIA/USD": {
+        "date": "2026-02-05",
+        "at": 1770245766,
+        "url": "https://status.exchange.coinbase.com/incidents/kkftkj398hdz",
+        "basis": "trading_confirmation"
+      },
+      "TROLL/USD": {
+        "date": "2026-05-09",
+        "at": 1778262170,
+        "url": "https://status.exchange.coinbase.com/incidents/r8wl7p2ckrm5",
+        "basis": "trading_confirmation"
+      },
+      "TRUMP/USD": {
+        "date": "2025-01-22",
+        "at": 1737483273,
+        "url": "https://status.exchange.coinbase.com/incidents/fyspxk0rdk2r"
+      },
+      "TRUST/USD": {
+        "date": "2025-11-06",
+        "at": 1762373828,
+        "url": "https://status.exchange.coinbase.com/incidents/rd68mz8hfv1k"
+      },
+      "TURBO/USD": {
+        "date": "2024-12-12",
+        "at": 1733940238,
+        "url": "https://status.exchange.coinbase.com/incidents/tp9xx7f95dnn"
+      },
+      "UMA/USD": {
+        "date": "2020-09-09",
+        "at": 1599582391,
+        "url": "https://status.exchange.coinbase.com/incidents/dd12x7gj3277"
+      },
+      "UP/USD": {
+        "date": "2026-02-11",
+        "at": 1770746428,
+        "url": "https://status.exchange.coinbase.com/incidents/4p64lyjl961r"
+      },
+      "USD1/USD": {
+        "date": "2025-08-22",
+        "at": 1755798125,
+        "url": "https://status.exchange.coinbase.com/incidents/8p9xnfkdp35f"
+      },
+      "USDS/USD": {
+        "date": "2025-07-11",
+        "at": 1752164522,
+        "url": "https://status.exchange.coinbase.com/incidents/bbq82xf1bqk6"
+      },
+      "USDT/USD": {
+        "date": "2021-05-04",
+        "at": 1620091421,
+        "url": "https://status.exchange.coinbase.com/incidents/rsz8r034h1jt"
+      },
+      "USELESS/USD": {
+        "date": "2025-08-21",
+        "at": 1755706361,
+        "url": "https://status.exchange.coinbase.com/incidents/8k620gy9vv78"
+      },
+      "VARA/USD": {
+        "date": "2023-09-21",
+        "at": 1695236295,
+        "url": "https://status.exchange.coinbase.com/incidents/1rgb707m87tv"
+      },
+      "VET/USD": {
+        "date": "2023-09-14",
+        "at": 1694623747,
+        "url": "https://status.exchange.coinbase.com/incidents/x8v2wk0fq0p0"
+      },
+      "VIRTUAL/USD": {
+        "date": "2026-04-30",
+        "at": 1777485956,
+        "url": "https://status.exchange.coinbase.com/incidents/gtk2ltvfszxt"
+      },
+      "VOXEL/USD": {
+        "date": "2023-02-10",
+        "at": 1675962693,
+        "url": "https://status.exchange.coinbase.com/incidents/7th7wwshytg2"
+      },
+      "VTHO/USD": {
+        "date": "2023-09-14",
+        "at": 1694623747,
+        "url": "https://status.exchange.coinbase.com/incidents/x8v2wk0fq0p0"
+      },
+      "VVV/USD": {
+        "date": "2025-01-28",
+        "at": 1738024908,
+        "url": "https://status.exchange.coinbase.com/incidents/6xtmy1y269ds"
+      },
+      "W/USD": {
+        "date": "2025-07-03",
+        "at": 1751472764,
+        "url": "https://status.exchange.coinbase.com/incidents/fp65pty4m4mt"
+      },
+      "WAL/USD": {
+        "date": "2026-02-12",
+        "at": 1770835711,
+        "url": "https://status.exchange.coinbase.com/incidents/nhgkz55yy34g"
+      },
+      "WAXL/USD": {
+        "date": "2022-10-26",
+        "at": 1666714289,
+        "url": "https://status.exchange.coinbase.com/incidents/slwp7kf5ym4g"
+      },
+      "WCT/USD": {
+        "date": "2025-08-15",
+        "at": 1755188171,
+        "url": "https://status.exchange.coinbase.com/incidents/xsx7qsnjf230",
+        "basis": "trading_confirmation"
+      },
+      "WELL/USD": {
+        "date": "2024-09-26",
+        "at": 1727280783,
+        "url": "https://status.exchange.coinbase.com/incidents/6bvb19m26zy3"
+      },
+      "WET/USD": {
+        "date": "2025-12-11",
+        "at": 1765385881,
+        "url": "https://status.exchange.coinbase.com/incidents/722738mgm58g",
+        "basis": "trading_confirmation"
+      },
+      "WHUF/USD": {
+        "date": "2026-10-10",
+        "at": 1791569326,
+        "url": "https://status.exchange.coinbase.com/incidents/p18d57k2wh96",
+        "basis": "trading_confirmation"
+      },
+      "WIF/USD": {
+        "date": "2024-11-14",
+        "at": 1731530680,
+        "url": "https://status.exchange.coinbase.com/incidents/c2gjj3n0cs0f"
+      },
+      "WLD/USD": {
+        "date": "2025-05-01",
+        "at": 1746046092,
+        "url": "https://status.exchange.coinbase.com/incidents/mmdss3rbdtlf"
+      },
+      "WLFI/USD": {
+        "date": "2025-09-01",
+        "at": 1756737808,
+        "url": "https://status.exchange.coinbase.com/incidents/35tqd3rsnh16"
+      },
+      "WMTX/USD": {
+        "date": "2025-11-26",
+        "at": 1764090766,
+        "url": "https://status.exchange.coinbase.com/incidents/st752rlgjfrk",
+        "basis": "trading_confirmation"
+      },
+      "WRON/USD": {
+        "date": "2026-05-22",
+        "at": 1779376223,
+        "url": "https://status.exchange.coinbase.com/incidents/l313mmv2m7n4",
+        "basis": "trading_confirmation"
+      },
+      "XAN/USD": {
+        "date": "2025-09-30",
+        "at": 1759181536,
+        "url": "https://status.exchange.coinbase.com/incidents/8bvdcr5qfdn8"
+      },
+      "XCN/USD": {
+        "date": "2022-06-29",
+        "at": 1656442567,
+        "url": "https://status.exchange.coinbase.com/incidents/cq9q9dzpgxnc"
+      },
+      "XPL/USD": {
+        "date": "2025-12-03",
+        "at": 1764695600,
+        "url": "https://status.exchange.coinbase.com/incidents/0dr2pm1yt4vd"
+      },
+      "XRP/USD": {
+        "date": "2023-07-14",
+        "at": 1689281902,
+        "url": "https://status.exchange.coinbase.com/incidents/nq04dz16zg93",
+        "basis": "trading_confirmation"
+      },
+      "XYO/USD": {
+        "date": "2021-09-10",
+        "at": 1631203971,
+        "url": "https://status.exchange.coinbase.com/incidents/hcccbcjdkbrq"
+      },
+      "YB/USD": {
+        "date": "2025-10-16",
+        "at": 1760550095,
+        "url": "https://status.exchange.coinbase.com/incidents/8rx152j03ch1",
+        "basis": "trading_confirmation"
+      },
+      "ZAMA/USD": {
+        "date": "2026-02-05",
+        "at": 1770245750,
+        "url": "https://status.exchange.coinbase.com/incidents/zmcqycb94p0b",
+        "basis": "trading_confirmation"
+      },
+      "ZEN/USD": {
+        "date": "2021-09-17",
+        "at": 1631819201,
+        "url": "https://status.exchange.coinbase.com/incidents/vt22hdst0m01"
+      },
+      "ZETA/USD": {
+        "date": "2024-02-01",
+        "at": 1706750459,
+        "url": "https://status.exchange.coinbase.com/incidents/27v7x1tpf60s"
+      },
+      "ZK/USD": {
+        "date": "2024-09-26",
+        "at": 1727281939,
+        "url": "https://status.exchange.coinbase.com/incidents/tzpyt5bhsb4l"
+      },
+      "ZKC/USD": {
+        "date": "2025-09-16",
+        "at": 1757962571,
+        "url": "https://status.exchange.coinbase.com/incidents/sy12pxwy13p8"
+      },
+      "ZKP/USD": {
+        "date": "2025-12-20",
+        "at": 1766176351,
+        "url": "https://status.exchange.coinbase.com/incidents/vqbwjnr9t8sp"
+      },
+      "ZORA/USD": {
+        "date": "2025-04-25",
+        "at": 1745525112,
+        "url": "https://status.exchange.coinbase.com/incidents/1d1lqwzxxttg"
+      },
+      "ZRO/USD": {
+        "date": "2024-06-21",
+        "at": 1718905822,
+        "url": "https://status.exchange.coinbase.com/incidents/4w14ps5klkpw"
+      }
+    }
+  }
+}

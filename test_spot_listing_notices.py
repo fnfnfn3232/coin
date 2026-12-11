@@ -1,14 +1,110 @@
 import unittest
+import json
+from pathlib import Path
+from unittest.mock import patch
 from datetime import datetime, timezone
 
 from spot_listing_notices import (
     BITGET_LABELS, BITGET_SYMBOLS, NoticeBlocks, bitget_ends, bitget_special_treatment,
     collect_listing_notices, parse_bithumb_listing, parse_bybit_delisting, parse_bybit_listing,
-    parse_upbit_listing, upbit_dates, UPBIT, UPBIT_BACKUP,
+    parse_upbit_listing, upbit_dates, UPBIT, UPBIT_BACKUP, parse_binance_listing, parse_coinbase_listing,
+    archived_global_dates,
 )
 
 
 class SpotListingNoticeTests(unittest.TestCase):
+    def test_binance_html_json_and_quote_specific_trading_dates(self):
+        article = {'code': 'a' * 32, 'body': '<p>Deposits for AAA/USDT open at 2026-11-01 10:00 (UTC).</p>'
+                   '<p>Binance will list AAA and open trading for AAA/BTC and AAA/USDT at 2026-11-02 18:00 (UTC).</p>'}
+        result = parse_binance_listing(article)
+        self.assertEqual(set(result), {'AAA/USDT'})
+        self.assertEqual(result['AAA/USDT']['date'], '2026-11-03')
+        article['body'] = json.dumps({'child': [{'node': 'text', 'text':
+            'Binance will open trading on the following spot trading pairs at 2026-11-02 08:00 (UTC):'},
+            {'node': 'text', 'text': 'New Spot Trading Pairs: AAA/USDT, BBB/USDC'}]})
+        self.assertEqual(set(parse_binance_listing(article)), {'AAA/USDT'})
+        article['body'] = '<p>Users can start depositing AAA/USDT at 2026-11-01 10:00 (UTC) in preparation for trading.</p>'
+        self.assertEqual(parse_binance_listing(article), {})
+        article['body'] = '<p>We will start BTC/USDT、ETH/USDT trading at 12pm. Aug 17, 2017 (Thursday) Beijing Time.</p>'
+        article['code'] = '115001094331'
+        self.assertEqual(parse_binance_listing(article)['BTC/USDT']['at'], 1502942400)
+        article['body'] = '<p>Binance will open trading for AAA/USDT at 2021/03/18 12:00 PM (UTC).</p>'
+        self.assertEqual(parse_binance_listing(article)['AAA/USDT']['at'], 1616068800)
+        article['body'] = '<p>Binance will enable Trading Bots for AAA/USDT at 2026-11-02 18:00 (UTC).</p>'
+        self.assertEqual(parse_binance_listing(article), {})
+
+    def test_binance_resume_date_and_list_boundaries(self):
+        article = {'code': 'b' * 32, 'body': json.dumps({'child': [
+            {'node': 'text', 'text': 'The new trading start time for AAA will be 2026-11-04 10:00 (UTC).'},
+            {'node': 'text', 'text': 'AAA Listing'},
+            {'tag': 'ul', 'child': [
+                {'tag': 'li', 'child': [{'node': 'text', 'text': 'New Spot Trading Pairs: AAA/USDT'}]},
+                {'tag': 'li', 'child': [{'node': 'text', 'text': 'Withdrawals will open at 2026-11-05 10:00 (UTC).'}]},
+                {'tag': 'li', 'child': [{'node': 'text', 'text': 'Users can deposit now.'}]}]},
+            {'node': 'text', 'text': 'Binance will list AAA/USDT and open trading at 2026-11-01 10:00 (UTC).'}]})}
+        self.assertEqual(parse_binance_listing(article)['AAA/USDT']['date'], '2026-11-04')
+
+    def test_binance_airdrop_explicit_base_and_quote_list(self):
+        article = {'code': 'c' * 32, 'body': '<p>Binance will then list MITO at 2025-08-29 15:30 (UTC) '
+                   'and open trading against USDT, USDC, BNB, FDUSD, and TRY pairs. '
+                   'Users can start depositing MITO at 2025-08-29 11:30 (UTC).</p>'}
+        self.assertEqual(set(parse_binance_listing(article)), {'MITO/USDT'})
+        self.assertEqual(parse_binance_listing(article)['MITO/USDT']['date'], '2025-08-30')
+        article['body'] = article['body'].replace('USDT, ', '')
+        self.assertEqual(parse_binance_listing(article), {})
+
+    def test_archive_rejects_wrong_source_pair_date_and_invalid_structure(self):
+        good = {'date': '2026-01-01', 'at': 1767225600, 'url': 'https://www.binance.com/en/support/announcement/detail/' + 'a' * 32}
+        payload = {'items': {'binance': {'AAA/USDT': good, 'BBB/USDC': good,
+                   'CCC/USDT': {**good, 'url': 'https://example.com'},
+                   'DDD/USDT': {**good, 'date': '2026-01-02'},
+                   'EEE/USDT': {**good, 'at': True}, 'FFF/USDT': {**good, 'at': 9999999999}}}}
+        with patch('spot_listing_notices.Path.read_text', return_value=json.dumps(payload)):
+            self.assertEqual(set(archived_global_dates()['binance']), {'AAA/USDT'})
+        for payload in [[], {'items': []}, {'items': {'binance': []}}]:
+            with patch('spot_listing_notices.Path.read_text', return_value=json.dumps(payload)):
+                self.assertEqual(archived_global_dates()['binance'], {})
+
+    def test_checked_in_global_archive_passes_source_and_timestamp_validation(self):
+        raw = json.loads(Path(__file__).with_name('spot-listing-history.json').read_text(encoding='utf-8'))['items']
+        self.assertEqual(archived_global_dates(), raw)
+        self.assertGreater(len(raw['binance']), 100)
+        self.assertGreater(len(raw['coinbase']), 100)
+
+    def test_corrected_notice_overrides_same_source_withdrawal_date_in_cache(self):
+        now = 1794320000
+        corrected = {'date': '2026-11-01', 'url': 'https://www.binance.com/en/support/announcement/detail/' + 'a' * 32}
+        previous = {'binance': {'checkedAt': now - 1, 'items': {'AAA/USDT': {**corrected, 'date': '2026-11-02'}}}}
+        def unavailable(_):
+            raise TimeoutError()
+        with patch('spot_listing_notices.archived_global_dates', return_value={'binance': {'AAA/USDT': corrected}}):
+            _, dates, _, _ = collect_listing_notices(unavailable, unavailable, previous, now)
+        self.assertEqual(dates['binance']['AAA/USDT']['date'], '2026-11-01')
+        previous['binance']['checkedAt'] = 0
+        with patch('spot_listing_notices.binance_dates', return_value={'AAA/USDT': corrected}):
+            state, _, _, _ = collect_listing_notices(unavailable, unavailable, previous, now)
+        self.assertEqual(state['binance']['items']['AAA/USDT']['date'], '2026-11-01')
+
+    def test_coinbase_multiple_markets_uses_limit_only_not_created_or_resolved(self):
+        incident = {'id': 'a' * 12, 'name': 'AAA-USD & BBB-USD Markets Open', 'created_at': '2026-01-01T00:00:00Z',
+                    'incident_updates': [
+                        {'body': 'Our AAA-USD and BBB-USD trading pairs are in full-trading mode.', 'display_at': '2026-11-03T01:00:00Z'},
+                        {'body': 'AAA-USD and BBB-USD trading pairs will now enter limit-only mode.', 'display_at': '2026-11-02T17:00:00Z'},
+                        {'body': 'AAA-USD is now in post-only mode.', 'display_at': '2026-11-01T10:00:00Z'}]}
+        result = parse_coinbase_listing(incident)
+        self.assertEqual(set(result), {'AAA/USD', 'BBB/USD'})
+        self.assertEqual(result['AAA/USD']['date'], '2026-11-03')
+        incident['name'] = 'AAA & BBB Markets Open'
+        self.assertEqual(set(parse_coinbase_listing(incident)), {'AAA/USD', 'BBB/USD'})
+        incident['incident_updates'] = incident['incident_updates'][1:]
+        self.assertEqual(set(parse_coinbase_listing(incident)), {'AAA/USD', 'BBB/USD'})
+        incident['incident_updates'] = incident['incident_updates'][1:]
+        self.assertEqual(parse_coinbase_listing(incident), {})
+        incident['incident_updates'] = [{'body': 'Our AAA-USD pair is now in full-trading mode.', 'display_at': '2026-11-03T01:00:00Z'}]
+        result = parse_coinbase_listing(incident)['AAA/USD']
+        self.assertEqual(result['date'], '2026-11-03')
+        self.assertEqual(result['basis'], 'trading_confirmation')
+
     def test_bybit_listing_does_not_use_deposit_date(self):
         lines = NoticeBlocks("<p>New Spot Trading Pairs: KOR/USDT</p>"
                              "<p>KOR Deposits: Nov 3, 2026, 10:00AM UTC</p>"
