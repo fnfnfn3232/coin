@@ -18,8 +18,16 @@ async function main() {
       url: 'https://www.binance.com/en/support/announcement/detail/' + 'a'.repeat(32) } },
     coinbase: { 'BTC/USD': { date: '2021-01-03', at: Date.UTC(2021, 0, 2, 16) / 1000,
       url: 'https://status.exchange.coinbase.com/incidents/' + 'a'.repeat(12) } },
+    upbit: Object.fromEntries([['BTC', '2017-10-24'], ['ETH', '2020-02-03'], ['SOL', '2019-03-04']].map(([symbol, date]) =>
+      [`${symbol}/KRW`, { date, url: 'https://www.upbit.com/service_center/notice?id=123' }])),
   };
+  for (const [symbol, date] of [['ETH', '2023-02-04'], ['SOL', '2018-04-05']]) snapshot.spotListings.binance[`${symbol}/USDT`] = {
+    date, url: 'https://www.binance.com/en/support/announcement/detail/' + 'b'.repeat(32) };
   snapshot.futures.binance[0].onboardAt = Date.UTC(2022, 0, 1, 16);
+  snapshot.futures.binance[1].onboardAt = Date.UTC(2021, 0, 1, 16);
+  snapshot.futures.binance[2].onboardAt = Date.UTC(2022, 0, 2, 10);
+  snapshot.futures.binance[3].onboardAt = Date.now() + 86400000;
+  snapshot.futures.binance[4].onboardAt = 1600000000;
   const testRating = { slug: 'bitcoin', symbol: 'BTC', name: 'Bitcoin', grade: 'A+', date: '2026-10-19', score: 95.26 };
   snapshot.apywaRatings = { evaluationDate: testRating.date, error: '' };
   for (const rows of Object.values(snapshot.boards)) {
@@ -245,14 +253,50 @@ async function main() {
     assert.equal(identityChecks.wrongInfo, false, 'the AI detail panel never includes Gensyn documentation');
     await page.locator('#searchInput').fill('BTC');
     assert.ok(await page.locator('#tableBody tr').count() > 0);
-    assert.equal(await page.locator('#tableBody .spot-listing-cell time').first().textContent(), '2020-01-02');
+    assert.equal(await page.locator('#tableBody [data-listing-board="upbit"] time').first().textContent(), '2017-10-24');
+    assert.equal(await page.locator('#tableBody [data-listing-board="binance"] time').first().textContent(), '2020-01-02');
+    assert.equal(await page.locator('#thListingDate').isVisible(), false, 'native Binance date is not duplicated');
     await page.locator('#tabCoinbase').click();
     await page.locator('#searchInput').fill('BTC');
     assert.equal(await page.locator('#tableBody .spot-listing-cell time').first().textContent(), '2021-01-03');
     await page.locator('#tabBinance').click();
     await page.locator('#searchInput').fill('');
+    const listingCalls = calls.length;
+    for (const [headerId, newest, oldest] of [
+      ['thUpbitListingDate', ['ETH', 'SOL', 'BTC'], ['BTC', 'SOL', 'ETH']],
+      ['thBinanceListingDate', ['ETH', 'BTC', 'SOL'], ['SOL', 'BTC', 'ETH']],
+    ]) {
+      await page.evaluate(() => { state.page = 2; });
+      const header = page.locator('#' + headerId);
+      await header.click();
+      assert.equal(await header.getAttribute('aria-sort'), 'descending');
+      assert.equal(await page.evaluate(() => state.page), 1);
+      assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), newest);
+      await header.press('Enter');
+      assert.equal(await header.getAttribute('aria-sort'), 'ascending');
+      assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), oldest);
+      assert.equal(await page.evaluate(() => getRows().slice(3).every(row => listingDateSortValue(marketListingRow(row, marketListingSortBoard(), buildMarketListingLookup()), marketListingSortBoard()) === null)), true);
+    }
+    assert.equal(await page.evaluate(() => marketListingRow({ symbol: 'BTC', englishName: 'Different token', exchange: 'coinbase' }, 'binance', buildMarketListingLookup())), null, 'same ticker is not sufficient to copy a listing date');
+    for (const width of [1440, 1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      if (width < 820) {
+        await page.locator('#marketExchangeListingSort').selectOption('upbit-desc');
+        assert.equal(await page.locator('#thUpbitListingDate').getAttribute('aria-sort'), 'descending');
+        await page.locator('#marketExchangeListingSort').selectOption('binance-asc');
+        assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), ['SOL', 'BTC', 'ETH']);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (process.env.LISTING_SORT_SCREENSHOT_PREFIX) {
+        await page.locator('#tableBody tr').first().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${process.env.LISTING_SORT_SCREENSHOT_PREFIX}-market-${width}.png` });
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.equal(calls.length, listingCalls, 'both exchange date sorts use existing local data');
+    await page.locator('#thCap').click();
     assert.deepEqual(await page.locator('#marketTable thead th').allTextContents(),
-      ['순번', '코인', '심볼', '가격', '시세차이', '시총 ↓', '등급', '상장일', '선물상장', '유통 정보', '시총 출처']);
+      ['순번', '코인', '심볼', '가격', '시세차이', '시총 ↓', '등급', '상장일', '업비트 상장일', '바이낸스 상장일', '선물상장', '유통 정보', '시총 출처']);
     assert.equal(await page.locator('#tableBody tr').first().locator('.rating-cell').innerText(), 'A+');
     assert.equal(await page.locator('#tableBody tr').first().locator('.coin-rating').getAttribute('href'),
       'https://www.apywa.io/en/cryptocurrencies/bitcoin');
@@ -720,8 +764,27 @@ async function main() {
     const btcFutureDate = page.locator('tr[data-live-product="BTCUSDT"] [data-futures-listing-date]');
     assert.equal(await btcFutureDate.locator('time').textContent(), '2022-01-02', 'the futures contract date is not its spot date');
     assert.match(await btcFutureDate.locator('a').getAttribute('title'), /onboardDate/);
+    const futureDateHeader = page.locator('[data-futures-sort="listingDate"]');
+    const futureContracts = () => page.locator('.futures-table tbody tr').evaluateAll(rows => rows.slice(0, 3).map(row => row.dataset.liveProduct));
+    const futuresCalls = calls.length;
+    await page.evaluate(() => { futuresPage = 2; });
+    await futureDateHeader.click();
+    assert.deepEqual(await futureContracts(), ['BTCUSDT', 'SOLUSDT', 'ETHUSDT']);
+    assert.equal(await futureDateHeader.locator('..').getAttribute('aria-sort'), 'descending');
+    assert.equal(await page.evaluate(() => futuresPage), 1);
+    await futureDateHeader.press('Enter');
+    assert.deepEqual(await futureContracts(), ['ETHUSDT', 'BTCUSDT', 'SOLUSDT']);
+    assert.equal(await futureDateHeader.locator('..').getAttribute('aria-sort'), 'ascending');
+    assert.equal(await page.evaluate(() => getCurrentAppHistoryState().futuresSortKey), 'listingDate');
+    assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll('.futures-table tbody tr')).slice(3).every(row => !row.querySelector('[data-futures-listing-date] time'))), true);
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
+      if (width < 820) {
+        await page.locator('[data-futures-sort-select]').selectOption('listingDate-desc');
+        assert.deepEqual(await futureContracts(), ['BTCUSDT', 'SOLUSDT', 'ETHUSDT']);
+        await page.locator('[data-futures-sort-select]').selectOption('listingDate-asc');
+        assert.deepEqual(await futureContracts(), ['ETHUSDT', 'BTCUSDT', 'SOLUSDT']);
+      }
       assert.equal(await btcFutureDate.locator('time').isVisible(), true);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       if (width < 820) {
@@ -730,8 +793,11 @@ async function main() {
         assert.ok(label.x < value.x && Math.abs(label.y - value.y) < 4, 'mobile listing label and date share a row');
       }
       if (process.env.LISTING_SCREENSHOT_PREFIX) await page.screenshot({ path: `${process.env.LISTING_SCREENSHOT_PREFIX}-binance-futures-${width}.png` });
+      if (process.env.LISTING_SORT_SCREENSHOT_PREFIX) await page.screenshot({ path: `${process.env.LISTING_SORT_SCREENSHOT_PREFIX}-futures-${width}.png` });
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.equal(calls.length, futuresCalls, 'futures date sorting makes no extra API requests');
+    await page.locator('[data-futures-sort="cap"]').click();
     await page.locator('#futuresSearchForm input').fill('CTUSDT');
     const legacyCt = page.locator('tr[data-live-product="CTUSDT"] .futures-cap').last();
     assert.doesNotMatch(await legacyCt.textContent(), /138\.23|33,656|\$0/, 'legacy poisoned CT cap is not rendered or treated as zero');

@@ -238,10 +238,10 @@ async function main() {
     await page.waitForTimeout(50);
     await prices();
     await page.waitForFunction(() => document.querySelector('tr[data-live-product="KRW-BTC"] [data-price-difference]').textContent.includes('3.846%'));
-    assert.equal(await page.locator('#tableBody tr').first().locator('td').count(), 11);
+    assert.equal(await page.locator('#tableBody tr').first().locator('td').count(), 13);
     const headers = await page.locator('#marketTable th').allTextContents();
     assert.equal(headers[4].replace(/[ ↑↓]/g, ''), '시세차이');
-    assert.deepEqual(headers.slice(7, 10), ['상장일', '선물상장', '유통 정보']);
+    assert.deepEqual(headers.slice(7, 12), ['상장일', '업비트 상장일', '바이낸스 상장일', '선물상장', '유통 정보']);
     await page.locator('#thCap').click();
     await page.locator('.table-wrap').screenshot({ path: path.join(os.tmpdir(), 'price-difference-desktop.png') });
     await page.setViewportSize({ width: 390, height: 844 });
