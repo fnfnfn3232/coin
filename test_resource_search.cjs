@@ -256,6 +256,8 @@ async function main() {
     assert.equal(await page.locator('#tableBody [data-listing-board="upbit"] time').first().textContent(), '2017-10-24');
     assert.equal(await page.locator('#tableBody [data-listing-board="binance"] time').first().textContent(), '2020-01-02');
     assert.equal(await page.locator('#thListingDate').isVisible(), true);
+    assert.equal(await page.locator('#marketListingExchange, #marketExchangeListingSort').count(), 0, 'listing exchange dropdowns are removed on every viewport');
+    assert.equal(await page.locator('#marketListingTitle').textContent(), '상장일');
     assert.equal(await page.locator('#tableBody tr').first().locator('td.spot-listing-cell').count(), 1, 'both exchanges share one listing-date cell');
     assert.deepEqual(await page.locator('#tableBody tr').first().locator('.spot-listing-board').allTextContents(), ['업비트', '바이낸스']);
     assert.equal(await page.locator('#thUpbitListingDate, #thBinanceListingDate').count(), 0);
@@ -272,30 +274,31 @@ async function main() {
       await page.locator('#thCap').click();
       await page.evaluate(() => { state.page = 2; });
       const header = page.locator('#thListingDate');
-      const before = await page.evaluate(() => state.sortKey);
-      await page.locator('#marketListingExchange').dispatchEvent('click');
-      await page.locator('#marketListingExchange').dispatchEvent('keydown', { key: 'Enter', bubbles: true });
-      assert.equal(await page.evaluate(() => state.sortKey), before, 'opening the exchange menu never toggles the sort');
-      await page.locator('#marketListingExchange').selectOption(board);
+      const sortButton = page.locator(`#tableBody [data-market-listing-sort="${board}"]`).first();
+      await sortButton.click();
       assert.equal(await header.getAttribute('aria-sort'), 'descending');
       assert.equal(await page.evaluate(() => state.page), 1);
       assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), newest);
-      await header.press('Enter');
+      assert.equal(await sortButton.getAttribute('aria-pressed'), 'true');
+      assert.equal(await sortButton.locator('.spot-listing-arrow').textContent(), '↓');
+      await sortButton.press('Enter');
       assert.equal(await header.getAttribute('aria-sort'), 'ascending');
       assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), oldest);
       assert.equal(await page.evaluate(() => getRows().slice(3).every(row => listingDateSortValue(marketListingRow(row, marketListingSortBoard(), buildMarketListingLookup()), marketListingSortBoard()) === null)), true);
-      await page.locator('#marketListingTitle').click();
+      await sortButton.press('Space');
       assert.equal(await header.getAttribute('aria-sort'), 'descending');
       assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), newest);
-      assert.equal(await page.locator('#marketListingExchange').inputValue(), board);
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset.marketListingSort), board);
+      assert.equal(await page.locator('#marketListingTitle').textContent(), '상장일', 'the header stays a single plain line while dates sort');
     }
     assert.equal(await page.evaluate(() => marketListingRow({ symbol: 'BTC', englishName: 'Different token', exchange: 'coinbase' }, 'binance', buildMarketListingLookup())), null, 'same ticker is not sufficient to copy a listing date');
     for (const width of [1440, 1280, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       if (width < 820) {
-        await page.locator('#marketExchangeListingSort').selectOption('upbit-desc');
+        await page.locator('#tableBody [data-market-listing-sort="upbit"]').first().click();
         assert.equal(await page.locator('#thListingDate').getAttribute('aria-sort'), 'descending');
-        await page.locator('#marketExchangeListingSort').selectOption('binance-asc');
+        await page.locator('#tableBody [data-market-listing-sort="binance"]').first().click();
+        await page.locator('#tableBody [data-market-listing-sort="binance"]').first().click();
         assert.deepEqual(await page.evaluate(() => getRows().slice(0, 3).map(row => row.symbol)), ['SOL', 'BTC', 'ETH']);
         assert.ok(await page.evaluate(() => {
           const saved = data.spotListings.upbit['BTC/KRW'];
@@ -311,6 +314,15 @@ async function main() {
           }
         }), 'long date prefixes still fit the combined mobile cell');
       }
+      if (width > 820) assert.ok(await page.evaluate(() => {
+        const centers = ['thRating', 'marketListingTitle', 'thFdv'].map(id => {
+          const range = document.createRange();
+          range.selectNodeContents(document.getElementById(id));
+          const box = range.getBoundingClientRect();
+          return box.y + box.height / 2;
+        });
+        return Math.max(...centers) - Math.min(...centers) < 2;
+      }), 'listing heading shares its neighboring headings baseline');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       if (process.env.LISTING_SORT_SCREENSHOT_PREFIX) {
         await page.locator('#tableBody tr').first().scrollIntoViewIfNeeded();

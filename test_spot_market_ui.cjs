@@ -260,10 +260,11 @@ async function main() {
     assert.equal(await btc.locator('.asset-risk-badge.delisting').count(), 0, 'a USDC notice cannot affect USDT');
     assert.equal(await page.locator('tr[data-live-product="REUSEDUSDT"] .asset-risk-badge.delisting').count(), 0);
     const listingHeader = page.locator('#thListingDate');
-    await page.locator('#marketListingTitle').click();
+    const nativeListingSort = page.locator('#tableBody [data-market-listing-sort="native"]').first();
+    await nativeListingSort.click();
     assert.equal(await listingHeader.getAttribute('aria-sort'), 'descending');
     assert.deepEqual(await page.evaluate(() => getRows().map(row => row.symbol)), ['KOR', 'BTC', 'AI', 'REUSED']);
-    await listingHeader.press('Enter');
+    await nativeListingSort.press('Enter');
     assert.equal(await listingHeader.getAttribute('aria-sort'), 'ascending');
     assert.deepEqual(await page.evaluate(() => getRows().map(row => row.symbol)), ['BTC', 'KOR', 'AI', 'REUSED']);
     assert.match(await kor.locator('.cap-sub').textContent(), /참고 시총/);
@@ -315,7 +316,7 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('[data-live-exchange="bitget"] [data-live-price-main]')?.textContent === '123.45 USDT');
     assert.equal(await page.evaluate(() => getBoardRows('bitget')[0].marketCapUsd), 1e12);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator('#marketExchangeListingSort').selectOption('native-desc');
+    await page.locator('#tableBody [data-market-listing-sort="native"]').first().click();
     assert.equal(await listingHeader.getAttribute('aria-sort'), 'descending');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     if (process.env.SPOT_SCREENSHOT_PREFIX) await btc.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-390.png' });
