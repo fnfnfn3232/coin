@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-hA7/yWlBBpic8sg94lCwho+0LRcVYrIPeZPbEaRN2F4='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-rWOsn761aoYRmwPO1Y8AFW4b0GNLbeq/6+hjEqQ3L8Y='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -18749,9 +18749,9 @@
         if (result.percent === undefined) return `<span class="price-difference-value price-difference-state" title="${escapeAttr(result.reason)}">${escapeHtml(result.label || "확인 불가")}</span>`;
         const percent = Math.abs(result.percent) < 0.0005 ? 0 : result.percent;
         const sign = percent > 0 ? "+" : "";
-        const delta = `${result.difference > 0 ? "+" : result.difference < 0 ? "-" : ""}${result.currency === "KRW" ? formatNumber(Math.abs(result.difference), 2) + "원" : "$" + formatNumber(Math.abs(result.difference), 6)}`;
+        const referencePrice = result.currency === "KRW" ? formatKrwPrice(result.referencePrice) : formatUsdPrice(result.referencePrice);
         const source = result.comparisonType === "domestic" ? `국내 · ${boardShortLabel(result.referenceBoard)}` : comparisonExchangeLabel(result.referenceBoard);
-        return `<div class="price-difference-value ${percent > 0 ? "positive" : percent < 0 ? "negative" : ""}" title="${escapeAttr(result.title)}">${sign}${percent.toFixed(3)}%</div><div class="price-difference-sub">${escapeHtml(delta)}</div><div class="price-difference-source">${escapeHtml(source)}</div>`;
+        return `<div class="price-difference-value ${percent > 0 ? "positive" : percent < 0 ? "negative" : ""}" title="${escapeAttr(result.title)}">${sign}${percent.toFixed(3)}%</div><div class="price-difference-sub">${escapeHtml(referencePrice)}</div><div class="price-difference-source">${escapeHtml(source)}</div>`;
       }
 
       function refreshPriceDifferenceCells() {

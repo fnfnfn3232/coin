@@ -213,7 +213,20 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('tr[data-live-product="KRW-BTC"] [data-price-difference]').textContent.includes('%'));
     const expected = (135000 / (100 * 1.01 * 1300) - 1) * 100;
     assert.ok((await cell('BTC').innerText()).includes(`+${expected.toFixed(3)}%`));
-    assert.match(await cell('BTC').innerText(), /3,700원/);
+    assert.equal(await cell('BTC').locator('.price-difference-sub').textContent(), '131,300원');
+    assert.equal(await cell('ETH').locator('.price-difference-sub').textContent(), '13,130원');
+    const smallReference = await page.evaluate(() => {
+      const row = data.boards.upbit.find(item => item.symbol === 'ETH');
+      const reference = priceDifferenceReference(row);
+      const saved = reference.priceUsd;
+      try {
+        reference.priceUsd = 0.0001;
+        const element = document.createElement('div');
+        element.innerHTML = renderPriceDifference(row);
+        return element.querySelector('.price-difference-sub').textContent;
+      } finally { reference.priceUsd = saved; }
+    });
+    assert.equal(smallReference, '0.1313원', 'small converted prices retain precision and never show a signed delta');
     assert.match(await cell('BTC').locator('[title]').getAttribute('title'), /currency-converter.live.*장중 참고.*1300.*Coinbase USDT\/USD 1.01/);
     assert.equal(await cell('AI').innerText(), '비교 없음');
     assert.equal(await cell('CLASH').innerText(), '자산 미확인');
@@ -221,23 +234,25 @@ async function main() {
     assert.ok(await page.evaluate(() => !!priceDifferenceReference(data.boards.upbit.find(row => row.symbol === 'NEO'))));
     assert.match(await cell('ETH').innerText(), /^-/);
     assert.equal(fxCalls, 1);
-    console.log('PASS: timestamped intraday FX, USDT depeg conversion, positive/negative deltas, missing listings and ticker collisions');
+    console.log('PASS: timestamped intraday FX, USDT depeg conversion, KRW reference prices, positive/negative premiums, missing listings and ticker collisions');
 
     await emit('binance', { data: { s: 'BTCUSDT', c: '101' } });
     const updated = (135000 / (101 * 1.01 * 1300) - 1) * 100;
     await page.waitForFunction(expected => document.querySelector('tr[data-live-product="KRW-BTC"] [data-price-difference]').textContent.includes(expected), updated.toFixed(3));
+    assert.equal(await cell('BTC').locator('.price-difference-sub').textContent(), '132,613원');
     await page.locator('#thPriceDifference').click();
     assert.equal(await page.locator('#thPriceDifference').getAttribute('aria-sort'), 'descending');
     assert.equal(await page.locator('#tableBody tr').first().getAttribute('data-live-product'), 'KRW-BTC');
     await page.locator('#thPriceDifference').press('Enter');
     assert.equal(await page.locator('#thPriceDifference').getAttribute('aria-sort'), 'ascending');
     assert.equal(await page.locator('#tableBody tr').first().getAttribute('data-live-product'), 'KRW-ETH');
-    console.log('PASS: overseas-only ticks update the visible delta; bidirectional sorting keeps missing comparisons last');
+    console.log('PASS: overseas-only ticks update the KRW reference price; bidirectional sorting keeps missing comparisons last');
 
     await page.locator('#priceDifferenceBoard').selectOption('coinbase');
     await page.waitForTimeout(50);
     await prices();
     await page.waitForFunction(() => document.querySelector('tr[data-live-product="KRW-BTC"] [data-price-difference]').textContent.includes('3.846%'));
+    assert.equal(await cell('BTC').locator('.price-difference-sub').textContent(), '130,000원');
     assert.equal(await page.locator('#tableBody tr').first().locator('td').count(), 11);
     const headers = await page.locator('#marketTable th').evaluateAll(headers => headers.map(header =>
       header.id === 'thListingDate' ? header.querySelector('#marketListingTitle').textContent : header.textContent));
@@ -383,7 +398,10 @@ async function main() {
         state.board = 'bithumb';
         resetComparisonIdentityCache();
         const b = getPriceDifference(bithumb);
+        const element = document.createElement('div');
+        element.innerHTML = renderPriceDifference(bithumb);
         return { upbit: a.percent, bithumb: b.percent, boards: [a.referenceBoard, b.referenceBoard],
+          referencePrice: element.querySelector('.price-difference-sub').textContent,
           products: [liveSpotProductId(upbit, 'upbit'), liveSpotProductId(bithumb, 'bithumb')] };
       } finally {
         priceDifferenceAdditionalRows = original.additional;
@@ -395,6 +413,7 @@ async function main() {
     assert.equal(superformFallback.upbit, 12.5);
     assert.ok(Math.abs(superformFallback.bithumb - (1200 / 1350 - 1) * 100) < 1e-9);
     assert.deepEqual(superformFallback.boards, ['bithumb', 'upbit']);
+    assert.equal(superformFallback.referencePrice, '1,350원');
     assert.deepEqual(superformFallback.products, ['KRW-UP2', 'UP_KRW']);
     console.log('PASS: Superform UP2/UP/SUPERFORM uses native live subscriptions, Gate priority and bidirectional domestic fallback without FX');
     await emit('bybit', { topic: 'tickers.BYBITONLYUSDT', type: 'snapshot', data: { symbol: 'BYBITONLYUSDT', lastPrice: '21' } });
@@ -572,6 +591,8 @@ async function main() {
       await bootPage.evaluate(async () => { priceDifferenceFxRetryAt = 0; await requestPriceDifferenceFx(); });
       assert.equal(await bootPage.evaluate(() => priceDifferenceFx.rate), 1310);
       assert.notEqual(await bootPage.evaluate(() => getPriceDifference(data.boards.upbit.find(row => row.symbol === 'BTC')).percent), previous);
+      assert.equal(await bootPage.locator('tr[data-live-product="KRW-BTC"] .price-difference-sub').textContent(),
+        await bootPage.evaluate(() => formatKrwPrice(getPriceDifference(data.boards.upbit.find(row => row.symbol === 'BTC')).referencePrice)));
       assert.equal(await bootPage.evaluate(() => usableComparisonFx({ ...priceDifferenceFx, asOf: Date.now() - 600000 })), false);
       assert.equal(await bootPage.evaluate(() => usableComparisonFx({ ...priceDifferenceFx, frequency: 'daily' })), false);
       assert.match(await bootPage.locator('#priceDifferenceFxStatus').textContent(), /하나은행 고시/);
