@@ -100,3 +100,16 @@ test("wallet clocks, null heights, invalid identifiers and duplicate identities 
   assert.throws(() => normalizeMonitorWallets([row, row], now), /duplicate/);
   assert.throws(() => normalizeMonitorWallets([{ ...row, net_type: "https://evil" }], now));
 });
+
+test("Bithumb network codes match verified Upbit network identifiers, not token tickers", async () => {
+  const f = fixture(), value = await f.run();
+  value.wallets.push({ symbol: "BTC", net: "BTC", name: "Bitcoin", wallet: "working", blockAt: f.now(), height: 1000, block: "normal" });
+  value.chains["upbit:BTC"] = { state: "normal", checkedAt: f.now(), blockAt: f.now(), height: 1000, source: "upbit" };
+  value.catalogs.bithumb.rows.push({ symbol: "BTC", name: "Bitcoin" });
+  value.networks.BTC = { coinType: "C0100", at: f.now(), networks: [{ key: "N0100", name: "BTC" }] };
+  let row = publicChainMonitor(value, f.now()).rows.find(row => row.exchange === "bithumb" && row.symbol === "BTC" && row.scope === "supported");
+  assert.equal(row.chain, "upbit:BTC"); assert.equal(row.blockState, "normal");
+  value.networks.BTC.networks[0].name = "An unrelated chain";
+  row = publicChainMonitor(value, f.now()).rows.find(row => row.exchange === "bithumb" && row.symbol === "BTC" && row.scope === "supported");
+  assert.equal(row.blockState, "unknown", "the coin ticker alone is never a chain mapping");
+});

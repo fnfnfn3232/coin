@@ -270,9 +270,10 @@ export function chainMonitorRows(value, now = Date.now()) {
   if (!value) return rows;
   const byName = new Map(), bySymbol = new Map();
   for (const row of value.wallets) {
-    const name = cmName(row.name);
-    if (!byName.has(name)) byName.set(name, new Map());
-    byName.get(name).set(row.net, row);
+    for (const name of new Set([cmName(row.name), cmName(row.net)])) {
+      if (!byName.has(name)) byName.set(name, new Map());
+      byName.get(name).set(row.net, row);
+    }
     if (!bySymbol.has(row.symbol)) bySymbol.set(row.symbol, []);
     bySymbol.get(row.symbol).push(row);
   }

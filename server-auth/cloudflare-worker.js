@@ -4791,6 +4791,7 @@ export class BoardStore {
         coinCounts: Object.fromEntries(["upbit", "bithumb"].map(board => [board, new Set(result.rows.filter(row => row.exchange === board).map(row => row.symbol)).size])),
         rowCount: result.rows.length, blockCovered: result.rows.filter(row => ["normal", "node_delayed", "halt_suspected", "checking"].includes(row.blockState)).length,
         blockUnknown: result.rows.filter(row => row.scope !== "asset" && ["unknown", "source_error"].includes(row.blockState)).length,
+        unconnectedNetworks: [...new Set(result.rows.filter(row => row.scope === "supported" && row.blockState === "unknown").map(row => row.network))].slice(0, 30),
         anomalies: result.rows.filter(row => ["node_delayed", "halt_suspected"].includes(row.blockState)).map(row => ({ exchange: row.exchange, symbol: row.symbol, network: row.network, state: row.blockState })),
         cfx: result.rows.filter(row => row.symbol === "CFX"), events: result.events.slice(0, 5) }, 200, this.env);
     }
