@@ -6,7 +6,7 @@ let failed = 0;
 for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coinbase", "gateio", "bybit", "bitget", "okx", "coinbase_futures", "kucoin_spot", "bithumb_audit", "audit", "bootstrap", "delivery", "telegram"]) {
   try {
     let result;
-    const versionAttempts = ["delivery", "telegram"].includes(board) ? 25 : 13;
+    const versionAttempts = ["delivery", "telegram", "chain_monitor"].includes(board) ? 25 : 13;
     for (let attempt = 0; attempt < versionAttempts; attempt += 1) {
       let response;
       for (let transportAttempt = 0; transportAttempt < 3; transportAttempt += 1) {
@@ -44,7 +44,7 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
         implementation: result.implementation, securityVersion: result.securityVersion, deliveryVersion: result.deliveryVersion, coinContentVersion: result.coinContentVersion,
         coinRetentionVersion: result.coinRetentionVersion, coinContentIndexVersion: result.coinContentIndexVersion, exchange: result.exchange, error: result.error,
       }));
-      await new Promise(resolve => setTimeout(resolve, ["delivery", "telegram"].includes(board) ? 15000 : 5000));
+      await new Promise(resolve => setTimeout(resolve, ["delivery", "telegram", "chain_monitor"].includes(board) ? 15000 : 5000));
     }
     if (board === "audit") {
       const rows = result.local.map(item => {
