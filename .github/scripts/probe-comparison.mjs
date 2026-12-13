@@ -29,7 +29,8 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
       if (!response.ok) throw new Error(`probe_http_${response.status}`);
       result = await response.json();
       if (result.implementation === 7 && (board !== "kucoin_spot" || result.kucoinVersion === 1)
-        && (board !== "chain_monitor" || result.monitorVersion === 2 && result.rowCount > 0 && result.coverage?.configured > 100)
+        && (board !== "chain_monitor" || result.monitorVersion === 2 && result.rowCount > 0
+          && result.coverage?.configured > 100 && result.coverage?.responding > 100)
         && (board !== "bithumb_audit" || result.auditVersion === 1)
         && (board !== "delivery" || (result.securityVersion === 1 && result.deliveryVersion === 1 && result.coinContentVersion === 3 && result.coinRetentionVersion === 2 && result.coinContentIndexVersion === 1))
         && (board !== "telegram" || result.telegramVersion === 9 && result.channels?.some(channel => channel.channel === "shrimp_notice"))) {
@@ -43,6 +44,7 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
       if (attempt === versionAttempts - 1) throw new Error("new_worker_not_propagated:" + JSON.stringify({
         implementation: result.implementation, securityVersion: result.securityVersion, deliveryVersion: result.deliveryVersion, coinContentVersion: result.coinContentVersion,
         coinRetentionVersion: result.coinRetentionVersion, coinContentIndexVersion: result.coinContentIndexVersion, exchange: result.exchange, error: result.error,
+        ...(board === "chain_monitor" ? { monitorVersion: result.monitorVersion, coverage: result.coverage } : {}),
       }));
       await new Promise(resolve => setTimeout(resolve, ["delivery", "telegram", "chain_monitor"].includes(board) ? 15000 : 5000));
     }
