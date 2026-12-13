@@ -19,7 +19,7 @@ const cmSymbol = value => typeof value === "string" && /^[A-Z0-9]{1,40}$/.test(v
 const cmLabel = value => typeof value === "string" && value.trim().length > 0 && value.length <= 100 && !/[\x00-\x1f]/.test(value);
 const cmFresh = (at, now, age = 3 * CM_MINUTE) => Number.isFinite(at) && at > 0 && at <= now + 10000 && now - at < age;
 const cmChain = (name, net) => CM_CHAIN_ALIASES.get(cmName(name)) || CM_CHAIN_ALIASES.get(cmName(net));
-const cmThreshold = net => ({ BTC: 60, BCH: 60, BSV: 60, LTC: 20, DOGE: 10, DASH: 20, ZEC: 15, DCR: 30, RVN: 15 })[net] * CM_MINUTE || 5 * CM_MINUTE;
+const cmThreshold = net => ({ BTC: 60, BCH: 60, BSV: 60, XEC: 60, BTG: 60, LTC: 20, DOGE: 10, DASH: 20, ZEC: 15, DCR: 30, RVN: 15 })[net] * CM_MINUTE || 5 * CM_MINUTE;
 
 export async function readChainMonitor(storage) {
   return storage.transaction(async tx => {

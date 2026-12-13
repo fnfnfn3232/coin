@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collectChainMonitor, publicChainMonitor, readChainMonitor, normalizeMonitorWallets } from "./chain-monitor.js";
 
-function fixture() {
+function fixture({ slowPoW = false } = {}) {
   const map = new Map();
   const storage = { get: async key => structuredClone(map.get(key)), put: async (key, value) => {
     assert.ok(Buffer.byteLength(JSON.stringify(value)) < 128 * 1024); map.set(key, structuredClone(value));
@@ -13,6 +13,7 @@ function fixture() {
     { market: "KRW-ETH", korean_name: "Ethereum", english_name: "Ethereum" },
     { market: "KRW-TOKEN", korean_name: "Token", english_name: "Token" },
     { market: "BTC-OTHER", korean_name: "Other", english_name: "Other" }];
+  if (slowPoW) listed.push({ market: "KRW-XEC", korean_name: "eCash", english_name: "eCash" });
   const wallet = (symbol, net, name) => ({ currency: symbol, net_type: net, network_name: name,
     wallet_state: walletPaused && symbol === "TOKEN" ? "paused" : "working", block_state: "normal",
     block_height: 100, block_updated_at: new Date(now - 1000).toISOString() });
@@ -20,7 +21,8 @@ function fixture() {
     calls.push({ url, options });
     if (failed) throw new Error("offline");
     if (url.includes("market/all")) return Response.json(removed ? listed.filter(row => row.market !== "KRW-TOKEN") : listed);
-    if (url.includes("status/network/wallet")) return Response.json([wallet("CFX", "CFX", "Conflux"), wallet("ETH", "ETH", "Ethereum"), wallet("TOKEN", "ETH", "Ethereum")]);
+    if (url.includes("status/network/wallet")) return Response.json([wallet("CFX", "CFX", "Conflux"), wallet("ETH", "ETH", "Ethereum"), wallet("TOKEN", "ETH", "Ethereum"),
+      ...(slowPoW ? [{ ...wallet("XEC", "XEC", "eCash"), block_updated_at: new Date(now - 20 * 60000).toISOString() }] : [])]);
     if (url.includes("assetsstatus")) return Response.json({ status: "0000", data: { CFX: { deposit_status: 1, withdrawal_status: 1 }, ETH: { deposit_status: 1, withdrawal_status: 1 }, TOKEN: { deposit_status: 0, withdrawal_status: 1 } } });
     if (url.includes("coin-inout")) {
       const symbol = url.endsWith("C0101") ? "CFX" : "ETH";
@@ -112,4 +114,10 @@ test("Bithumb network codes match verified Upbit network identifiers, not token 
   value.networks.BTC.networks[0].name = "An unrelated chain";
   row = publicChainMonitor(value, f.now()).rows.find(row => row.exchange === "bithumb" && row.symbol === "BTC" && row.scope === "supported");
   assert.equal(row.blockState, "unknown", "the coin ticker alone is never a chain mapping");
+});
+
+test("ten-minute PoW chains do not trigger a five-minute false stall alert", async () => {
+  const f = fixture({ slowPoW: true }); await f.run(); f.advance(); const value = await f.run();
+  assert.equal(publicChainMonitor(value, f.now()).rows.find(row => row.exchange === "upbit" && row.symbol === "XEC").blockState, "normal");
+  assert.equal(value.events.some(event => event.kind === "block" && event.network === "eCash"), false);
 });
