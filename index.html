@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-rWOsn761aoYRmwPO1Y8AFW4b0GNLbeq/6+hjEqQ3L8Y='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-3Zuhj0etWBRsmv7lBywGRLcKHS/xmtxTmzQYX/ZuUXs='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -7045,6 +7045,29 @@
     .resource-tab { flex: 0 0 auto; min-height: 46px; padding: 0 3px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font-size: 16px; font-weight: 600; white-space: nowrap; letter-spacing: 0; }
     .resource-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
     .resource-tab:hover { color: var(--accent); background: transparent; }
+    .chain-monitor-notice { position: fixed; right: 20px; bottom: 20px; z-index: 80; max-width: min(360px, calc(100% - 40px)); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; background: var(--panel); color: var(--text); text-align: left; font-size: 13px; }
+    .chain-monitor-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .chain-monitor-title h2 { margin: 0; font-size: 24px; }
+    .chain-monitor-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+    .chain-monitor-toolbar select, .chain-monitor-toolbar input { min-height: 40px; max-width: 100%; }
+    .chain-monitor-toolbar form { display: flex; gap: 8px; max-width: 100%; }
+    .chain-monitor-toolbar input { width: 220px; min-width: 0; }
+    .chain-monitor-table { width: 100%; min-width: 960px; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+    .chain-monitor-table thead { display: table-header-group !important; }
+    .chain-monitor-table tbody { display: table-row-group !important; }
+    .chain-monitor-table tr { display: table-row !important; padding: 0; }
+    .chain-monitor-table td { display: table-cell !important; }
+    .chain-monitor-table td::before { content: none !important; }
+    .chain-monitor-table th, .chain-monitor-table td { padding: 14px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    .chain-monitor-table th { color: var(--muted); font-weight: 600; }
+    .chain-monitor-table td span, .chain-monitor-table td small { display: block; margin-top: 4px; }
+    .chain-monitor-table small { color: var(--muted); font-size: 12px; }
+    .chain-monitor-table th:nth-child(2) { width: 13%; }
+    .chain-monitor-table th:nth-child(3) { width: 17%; }
+    .chain-monitor-table .monitor-warning { color: #d99824; }
+    .chain-monitor-table .monitor-danger { color: #ef5966; }
+    .chain-monitor-table .monitor-normal { color: #20ad87; }
+    .chain-monitor-table .monitor-unknown { color: var(--muted); }
     .l2-fees-head h2 { margin: 0; font-size: 24px; letter-spacing: 0; }
     .l2-fees-head { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 22px; }
     .l2-fees-head a { font-size: 14px; color: var(--accent); white-space: nowrap; }
@@ -7110,11 +7133,13 @@
             <button id="futuresToggleBtn" type="button" role="menuitem"></button>
             <button id="rankingToggleBtn" type="button" role="menuitem"></button>
             <button id="auditToggleBtn" type="button" role="menuitem"></button>
+            <button id="chainMonitorToggleBtn" type="button" role="menuitem">체인·입출금 감시</button>
           </div>
         </div>
       </div>
     </div>
   </header>
+  <button id="chainMonitorNotice" class="chain-monitor-notice" type="button" hidden aria-live="polite"></button>
   <main class="shell" id="appShell">
     <section class="panel hero">
       <div class="title-row hero-news">
@@ -7720,8 +7745,8 @@
     const MARKET_BOARDS = ["binance", "upbit", "bithumb", "coinbase", "robinhood", ...EXTRA_SPOT_BOARDS];
     const publicSpotBoards = new Map();
     const SCREEN_NAV_ITEMS = ["market", "news", "board", "resources"];
-    const RESOURCE_MENU_ITEMS = ["futures", "ranking", "audit", "l2fees", "l1fees"];
-    const RESOURCE_TOP_LEVEL_ITEMS = ["futures", "ranking", "audit"];
+    const RESOURCE_MENU_ITEMS = ["futures", "ranking", "audit", "l2fees", "l1fees", "chainmonitor"];
+    const RESOURCE_TOP_LEVEL_ITEMS = ["futures", "ranking", "audit", "chainmonitor"];
     const DEFI_VIEW_MODES = ["ranking", "l2fees", "l1fees"];
     const RESOURCE_MENU_LABEL_DEFAULTS = {
       futures: "선물",
@@ -7729,6 +7754,7 @@
       audit: "실사 보유량",
       l2fees: "L2 수수료",
       l1fees: "L1 수수료",
+      chainmonitor: "체인·입출금 감시",
     };
     const UPBIT_AUDIT_DATA_URL = "./upbit-audit-202607.json";
     const UPBIT_AUDIT_PAGE_SIZE = 50;
@@ -8115,6 +8141,7 @@
       const rankingToggleBtn = document.getElementById("rankingToggleBtn");
       const futuresToggleBtn = document.getElementById("futuresToggleBtn");
       const auditToggleBtn = document.getElementById("auditToggleBtn");
+      const chainMonitorToggleBtn = document.getElementById("chainMonitorToggleBtn");
       const resourcesMenuBtn = document.getElementById("resourcesMenuBtn");
       const screenSettingsSaveBtn = document.getElementById("screenSettingsSaveBtn");
       const screenSettingsResetBtn = document.getElementById("screenSettingsResetBtn");
@@ -9655,7 +9682,9 @@
       const CHAIN_FEES_CACHE_KEY = "blockscope_chain_fees_v1";
       let chainFeesCacheSubject = "";
       let chainFeesGeneration = 0;
-      const RESOURCE_SEARCH_SELECTOR = '#rankingSearchForm input[name="rankingQuery"], #futuresSearchForm input[name="futuresQuery"], #auditSearchForm input[name="auditQuery"], #bithumbAuditSearchForm input[name="query"], #l2FeesSearchForm input[name="query"]';
+      const chainMonitorState = { data: null, pending: null, checkedAt: 0, generation: 0, error: false,
+        mode: "alerts", exchange: "all", query: "", page: 1, seenAt: 0 };
+      const RESOURCE_SEARCH_SELECTOR = '#rankingSearchForm input[name="rankingQuery"], #futuresSearchForm input[name="futuresQuery"], #auditSearchForm input[name="auditQuery"], #bithumbAuditSearchForm input[name="query"], #l2FeesSearchForm input[name="query"], #chainMonitorSearch input[name="query"]';
       let adminServerPassword = "";
       let serverUsageStats = null;
       let serverUsageError = "";
@@ -13484,7 +13513,9 @@
           return;
         }
         if (RESOURCE_MENU_ITEMS.includes(state.viewMode)) {
-          if (chainFeesStates[state.viewMode]) {
+          if (state.viewMode === "chainmonitor") {
+            renderChainMonitorPanel();
+          } else if (chainFeesStates[state.viewMode]) {
             renderChainFeesPanel();
           } else if (state.viewMode === "ranking") {
             renderRankingPanel();
@@ -13513,6 +13544,95 @@
         }
         renderNewsPanel();
       }
+
+      const MONITOR_BLOCK_LABELS = { normal: "블록 진행 정상", node_delayed: "거래소 블록 갱신 지연", halt_suspected: "블록 진행 중단 의심",
+        source_error: "조회 장애", checking: "연속 확인 중", unknown: "블록 감시 미연결" };
+      const MONITOR_WALLET_LABELS = { working: "입출금 가능", paused: "입출금 중단", deposit_only: "출금 중단", withdraw_only: "입금 중단", unsupported: "입출금 미지원", unknown: "입출금 확인 불가" };
+      const monitorTime = at => at ? new Date(at).toLocaleString("ko-KR", { hour12: false }) : "-";
+      const monitorAlert = row => ["node_delayed", "halt_suspected"].includes(row.blockState)
+        || ["unknown", "source_error"].includes(row.blockState) && ["node_delayed", "halt_suspected"].includes(row.lastKnownBlockState)
+        || ["paused", "deposit_only", "withdraw_only"].includes(row.wallet)
+        || row.wallet === "unknown" && ["paused", "deposit_only", "withdraw_only"].includes(row.lastKnownWallet);
+      function monitorTone(value) {
+        return ["paused", "halt_suspected", "deposit_only", "withdraw_only"].includes(value) ? "monitor-danger"
+          : value === "node_delayed" ? "monitor-warning" : ["working", "normal"].includes(value) ? "monitor-normal" : "monitor-unknown";
+      }
+
+      async function requestChainMonitor(force = false) {
+        const monitor = chainMonitorState;
+        if (!siteAuthConfirmed || isSiteLocked() || document.hidden || !navigator.onLine || monitor.pending) return;
+        if (Date.now() - monitor.checkedAt < (force ? 5000 : 60000)) return;
+        monitor.checkedAt = Date.now();
+        const generation = monitor.generation;
+        const pending = fetchServerAuth("/api/chain-monitor", { timeoutMs: 15000 }).then(payload => {
+          if (generation !== monitor.generation || isSiteLocked()) return;
+          if (payload?.version !== 1 || !Array.isArray(payload.rows) || payload.rows.length > 10000
+            || !Array.isArray(payload.events) || payload.events.length > 200) throw new Error("invalid_monitor_payload");
+          const previousAt = monitor.data?.checkedAt || 0;
+          monitor.data = payload; monitor.error = false;
+          const events = payload.events.filter(event => event.at > Math.max(previousAt, monitor.seenAt));
+          const notice = document.getElementById("chainMonitorNotice");
+          const alerts = payload.rows.filter(monitorAlert).length;
+          if (previousAt && events.length && state.viewMode !== "chainmonitor") {
+            notice.textContent = `체인·입출금 상태 변경 ${events.length}건`;
+            notice.dataset.monitorTarget = "history";
+            notice.hidden = false;
+          } else if (!previousAt && alerts && !payload.stale && state.viewMode !== "chainmonitor") {
+            notice.textContent = `체인·입출금 이상 ${alerts}건`;
+            notice.dataset.monitorTarget = "alerts";
+            notice.hidden = false;
+          }
+          chainMonitorToggleBtn.textContent = `${getResourceMenuLabel("chainmonitor")}${alerts ? ` (${alerts})` : ""}`;
+        }).catch(() => { if (generation === monitor.generation) monitor.error = true; }).finally(() => {
+          if (generation !== monitor.generation) return;
+          if (monitor.pending === pending) monitor.pending = null;
+          if (state.viewMode === "chainmonitor" && !isSiteLocked()) renderChainMonitorPanel();
+        });
+        monitor.pending = pending;
+        return pending;
+      }
+
+      function renderChainMonitorPanel() {
+        const monitor = chainMonitorState, payload = monitor.data;
+        const now = Date.now(), stale = monitor.error || payload?.stale || !payload?.checkedAt || now - payload.checkedAt > 180000;
+        const all = (payload?.rows || []).map(row => stale ? { ...row, lastKnownBlockState: row.lastKnownBlockState || row.blockState,
+          lastKnownWallet: row.lastKnownWallet || row.wallet, blockState: "source_error", wallet: "unknown" } : row);
+        const query = monitor.query.trim().toLowerCase();
+        const filter = row => (monitor.exchange === "all" || row.exchange === monitor.exchange)
+          && (!query || `${row.symbol} ${row.name} ${row.network}`.toLowerCase().includes(query));
+        const alerts = all.filter(monitorAlert);
+        const unknown = all.filter(row => row.scope !== "asset" && ["unknown", "source_error", "checking"].includes(row.blockState));
+        const history = monitor.mode === "history";
+        const events = (payload?.events || []).filter(event => event.targets?.some(target => (monitor.exchange === "all" || target.exchange === monitor.exchange)
+          && (!query || `${target.symbol} ${event.network}`.toLowerCase().includes(query))));
+        const source = history ? events : (monitor.mode === "alerts" ? alerts : monitor.mode === "unknown" ? unknown : all).filter(filter);
+        const pages = Math.max(1, Math.ceil(source.length / 50));
+        monitor.page = Math.min(pages, monitor.page);
+        const visible = source.slice((monitor.page - 1) * 50, monitor.page * 50);
+        const text = value => escapeHtml(String(value ?? ""));
+        monitor.seenAt = payload?.checkedAt || monitor.seenAt;
+        document.getElementById("chainMonitorNotice").hidden = true;
+        renderResourceSearchPanel(`<section class="audit-shell">${renderResourceTabs()}
+          <div class="chain-monitor-title"><h2>체인·입출금 감시</h2><span class="muted" role="status">${stale ? "조회 지연" : payload?.errors?.length ? "일부 조회 지연" : "감시 중"} · ${text(monitorTime(payload?.checkedAt))}</span></div>
+          <nav class="resource-tabs" aria-label="감시 상태">${[["alerts", `이상 상태 ${alerts.length}`], ["all", `전체 ${all.length}`], ["unknown", `확인 불가 ${unknown.length}`], ["history", "변경 이력"]].map(([mode, label]) =>
+            `<button type="button" class="resource-tab${monitor.mode === mode ? " active" : ""}" data-monitor-mode="${mode}" aria-pressed="${monitor.mode === mode}">${text(label)}</button>`).join("")}</nav>
+          <div class="chain-monitor-toolbar"><select id="chainMonitorExchange" aria-label="감시 거래소">${[["all", "전체 거래소"], ["upbit", "업비트 원화"], ["bithumb", "빗썸 원화"]].map(([key, label]) => `<option value="${key}"${monitor.exchange === key ? " selected" : ""}>${label}</option>`).join("")}</select>
+            <form id="chainMonitorSearch"><input name="query" type="search" aria-label="감시 코인·체인 검색" placeholder="코인·체인 검색" maxlength="80" value="${escapeAttr(monitor.query)}"><button type="submit">검색</button></form><button type="button" data-monitor-refresh>새로고침</button>
+            <span class="muted">${source.length}건 · ${monitor.page} / ${pages}</span></div>
+          ${!payload ? `<p class="muted" role="status">${monitor.error ? "감시 정보를 불러오지 못했습니다." : "감시 정보를 확인하는 중입니다."}</p>` : !visible.length ? `<p class="muted" role="status">${stale ? "조회 지연으로 현재 상태를 확인할 수 없습니다." : history ? "상태 변경 이력이 없습니다." : monitor.mode === "alerts" ? "감지된 이상 상태가 없습니다." : "조건에 맞는 항목이 없습니다."}</p>` :
+          `<div class="audit-table-wrap"><table class="chain-monitor-table"><thead><tr>${(history ? ["감지 시각", "거래소", "코인", "체인", "상태 변경"] : ["거래소", "코인", "체인", "블록 상태", "마지막 블록", "입출금", "확인 시각"]).map(label => `<th>${label}</th>`).join("")}</tr></thead><tbody>${visible.map(row => history
+            ? `<tr><td>${text(monitorTime(row.at))}</td><td>${text([...new Set(row.targets.map(target => target.exchange === "upbit" ? "업비트" : "빗썸"))].join(" · "))}</td><td>${text([...new Set(row.targets.map(target => target.symbol))].join(" · "))}</td><td>${text(row.network)}</td><td class="${monitorTone(row.state)}">${text(row.recovered ? "정상 복구" : row.kind === "block" ? MONITOR_BLOCK_LABELS[row.state] : MONITOR_WALLET_LABELS[row.state])}</td></tr>`
+            : `<tr data-monitor-row="${escapeAttr(row.id)}"><td>${row.exchange === "upbit" ? "업비트" : "빗썸"}</td><td><strong>${text(row.name)}</strong><small>${text(row.symbol)}</small></td><td>${text(row.network)}${row.scope === "related" ? "<small>참고 네트워크</small>" : row.scope === "asset" ? "<small>코인 전체 상태</small>" : ""}</td>
+              <td class="${monitorTone(row.blockState)}">${row.scope === "asset" ? "-" : text(MONITOR_BLOCK_LABELS[row.blockState] || "확인 불가")}${["unknown", "source_error"].includes(row.blockState) && ["node_delayed", "halt_suspected"].includes(row.lastKnownBlockState) ? `<small>마지막 확인: ${text(MONITOR_BLOCK_LABELS[row.lastKnownBlockState])}</small>` : ""}<small>${row.scope === "asset" ? "" : row.source === "rpc" ? `RPC ${text(row.samples)}개 응답` : row.source === "upbit" ? "업비트 노드 기준" : ""}</small></td><td>${row.scope === "asset" ? "-" : text(monitorTime(row.blockAt))}${row.height ? `<small>#${text(row.height)}</small>` : ""}</td><td class="${monitorTone(row.wallet)}">${row.scope === "related" ? "-" : text(MONITOR_WALLET_LABELS[row.wallet] || "확인 불가")}${row.scope !== "related" && row.wallet === "unknown" && ["paused", "deposit_only", "withdraw_only"].includes(row.lastKnownWallet) ? `<small>마지막 확인: ${text(MONITOR_WALLET_LABELS[row.lastKnownWallet])}</small>` : ""}<small>${row.walletAt ? text(monitorTime(row.walletAt)) : ""}</small></td><td>${text(monitorTime(row.sourceCheckedAt))}</td></tr>`).join("")}</tbody></table></div>`}
+          ${pages > 1 ? `<div class="audit-pages"><button type="button" data-monitor-page="${Math.max(1, monitor.page - 1)}"${monitor.page === 1 ? " disabled" : ""}>이전</button><button type="button" data-monitor-page="${Math.min(pages, monitor.page + 1)}"${monitor.page === pages ? " disabled" : ""}>다음</button></div>` : ""}</section>`);
+      }
+
+      chainMonitorToggleBtn.addEventListener("click", () => setViewMode("chainmonitor"));
+      document.getElementById("chainMonitorNotice").addEventListener("click", event => { chainMonitorState.mode = event.currentTarget.dataset.monitorTarget === "history" ? "history" : "alerts"; setViewMode("chainmonitor"); });
+      newsPanel.addEventListener("change", event => {
+        if (event.target.id !== "chainMonitorExchange" || !["all", "upbit", "bithumb"].includes(event.target.value)) return;
+        chainMonitorState.exchange = event.target.value; chainMonitorState.page = 1; renderChainMonitorPanel();
+      });
 
       function renderResourceTabs() {
         const activeView = DEFI_VIEW_MODES.includes(state.viewMode) ? "ranking" : state.viewMode;
@@ -13590,6 +13710,11 @@
             if (!force && bithumbAuditState.query === query) return true;
             bithumbAuditState.query = query;
             bithumbAuditState.page = 1;
+            break;
+          case "chainMonitorSearch":
+            if (!force && chainMonitorState.query === query) return true;
+            chainMonitorState.query = query;
+            chainMonitorState.page = 1;
             break;
           case "l2FeesSearchForm": {
             const fees = chainFeesStates[state.viewMode];
@@ -13691,6 +13816,7 @@
 
       function primeChainFees() {
         if (!siteAuthConfirmed || isSiteLocked()) return;
+        requestChainMonitor();
         const subject = `${siteSessionRole}:${siteSessionSubject}`;
         if (chainFeesCacheSubject !== subject) {
           chainFeesCacheSubject = subject;
@@ -13726,6 +13852,9 @@
       }
 
       function clearChainFeesCache() {
+        chainMonitorState.generation += 1;
+        Object.assign(chainMonitorState, { data: null, pending: null, checkedAt: 0, error: false, seenAt: 0 });
+        document.getElementById("chainMonitorNotice").hidden = true;
         chainFeesGeneration += 1;
         chainFeesCacheSubject = "";
         for (const fees of Object.values(chainFeesStates)) {
@@ -16749,6 +16878,7 @@
           futures: futuresToggleBtn,
           ranking: rankingToggleBtn,
           audit: auditToggleBtn,
+          chainmonitor: chainMonitorToggleBtn,
         };
         orderedResourceMenuItems().forEach((item) => {
           const button = resourceButtons[item];
@@ -19855,6 +19985,7 @@
         rankingToggleBtn.classList.toggle("active", DEFI_VIEW_MODES.includes(state.viewMode));
         futuresToggleBtn.classList.toggle("active", isFuturesMode);
         auditToggleBtn.classList.toggle("active", isAuditMode);
+        chainMonitorToggleBtn.classList.toggle("active", state.viewMode === "chainmonitor");
         const isResourcesMode = state.viewMode === "resources" || RESOURCE_MENU_ITEMS.includes(state.viewMode);
         appShell.classList.toggle("resource-mode", isResourcesMode);
         resourcesMenuBtn?.classList.toggle("active", isResourcesMode);
@@ -19879,6 +20010,7 @@
           requestUpbitAuditData();
         }
         if (chainFeesStates[state.viewMode]) requestChainFees();
+        if (state.viewMode === "chainmonitor") requestChainMonitor();
         if (isNewsMode) {
           requestLiveNewsRefresh(false);
         }
@@ -21928,6 +22060,15 @@
         if (RESOURCE_MENU_ITEMS.includes(button.dataset.resourceView)) {
           resetViewSearchState(button.dataset.resourceView);
           setViewMode(button.dataset.resourceView);
+        } else if (["alerts", "all", "unknown", "history"].includes(button.dataset.monitorMode)) {
+          chainMonitorState.mode = button.dataset.monitorMode;
+          chainMonitorState.page = 1;
+          renderChainMonitorPanel();
+        } else if (button.dataset.monitorPage) {
+          chainMonitorState.page = Math.max(1, Number(button.dataset.monitorPage) || 1);
+          renderChainMonitorPanel();
+        } else if (button.hasAttribute("data-monitor-refresh")) {
+          requestChainMonitor(true);
         } else if (["l2fees", "l1fees"].includes(button.dataset.defiView)) {
           resetViewSearchState(button.dataset.defiView);
           setViewMode(button.dataset.defiView);
@@ -22449,10 +22590,12 @@
       }, LIVE_NEWS_REFRESH_MS);
       window.setInterval(() => {
         if (chainFeesStates[state.viewMode]) requestChainFees();
+        requestChainMonitor();
         requestBybitFutures();
       }, 60000);
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden && chainFeesStates[state.viewMode]) requestChainFees();
+        if (!document.hidden) requestChainMonitor();
       });
       render();
       if (location.hostname.endsWith(".github.io") && window.createAppUpdateGuard) window.createAppUpdateGuard({

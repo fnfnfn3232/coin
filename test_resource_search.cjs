@@ -715,8 +715,8 @@ async function main() {
         await page.locator(`[data-resource-view="${mode}"]`).click();
       }
     }
-    assert.equal(await page.locator('.resource-tab').count(), 3);
-    assert.deepEqual(await page.locator('.resource-tab').evaluateAll(tabs => tabs.map(tab => tab.dataset.resourceView)), ['futures', 'audit', 'ranking']);
+    assert.equal(await page.locator('.resource-tab').count(), 4);
+    assert.deepEqual(await page.locator('.resource-tab').evaluateAll(tabs => tabs.map(tab => tab.dataset.resourceView)), ['futures', 'audit', 'ranking', 'chainmonitor']);
     assert.equal(await page.locator('[data-resource-view="ranking"]').textContent(), '디파이');
     assert.equal(await page.locator('[data-resource-view="l1fees"], [data-resource-view="l2fees"]').count(), 0);
     await openResource('ranking');

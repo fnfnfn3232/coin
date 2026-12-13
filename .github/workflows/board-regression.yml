@@ -31,6 +31,7 @@ on:
       - "comparison-identity.test.cjs"
       - "test_board_*.cjs"
       - "test_price_difference.cjs"
+      - "test_chain_monitor_ui.cjs"
       - "test_comparison_health.cjs"
       - ".github/scripts/comparison-health.cjs"
       - "server-auth/**"
@@ -63,6 +64,7 @@ on:
       - "comparison-identity.test.cjs"
       - "test_board_*.cjs"
       - "test_price_difference.cjs"
+      - "test_chain_monitor_ui.cjs"
       - "test_comparison_health.cjs"
       - ".github/scripts/comparison-health.cjs"
       - "server-auth/**"
@@ -88,6 +90,7 @@ jobs:
         run: |
           node .github/scripts/verify-commit-privacy.cjs
           node security-policy.cjs
+          node --test server-auth/chain-monitor.test.mjs
           node --test test_audit_report.cjs test_app_update.cjs test_futures_health.mjs test_comparison_health.cjs comparison-identity.test.cjs server-auth/board-permissions.test.mjs server-auth/security-regression.test.mjs server-auth/backup-regression.test.mjs
       - name: Install isolated browser test tools
         run: |
@@ -100,6 +103,7 @@ jobs:
           node test_board_links.cjs
           node test_board_upload.cjs
           node test_price_difference.cjs
+          node test_chain_monitor_ui.cjs
           node test_resource_search.cjs
           node test_content_cache.cjs
           node test_market_startup.cjs

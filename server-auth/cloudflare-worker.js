@@ -1,5 +1,6 @@
 import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
+import { collectChainMonitor, readChainMonitor, publicChainMonitor } from "./chain-monitor.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -407,13 +408,14 @@ const GITHUB_OIDC_REPOSITORY = "fnfnfn3232/coin";
 const GITHUB_OIDC_AUDIENCE = "coin-board-auth-market-data";
 const SCREEN_MARKET_BOARDS = EXCHANGE_HISTORY_IDS;
 const SCREEN_NAV_ITEMS = ["market", "news", "board", "resources"];
-const SCREEN_RESOURCE_ITEMS = ["futures", "ranking", "audit", "l2fees", "l1fees"];
+const SCREEN_RESOURCE_ITEMS = ["futures", "ranking", "audit", "l2fees", "l1fees", "chainmonitor"];
 const SCREEN_RESOURCE_LABEL_DEFAULTS = {
   futures: "선물",
   ranking: "랭킹",
   audit: "실사 보유량",
   l2fees: "L2 수수료",
   l1fees: "L1 수수료",
+  chainmonitor: "체인·입출금 감시",
 };
 const DEFAULT_SCREEN_SETTINGS = {
   navOrder: ["market", "news", "board", "resources"],
@@ -2008,6 +2010,7 @@ function isProtectedContentPath(url) {
     || url.pathname === "/api/coinbase-futures"
     || url.pathname === "/api/kucoin-spot"
     || url.pathname === "/api/bithumb-audit"
+    || url.pathname === "/api/chain-monitor"
     || url.pathname === "/api/admin/refresh-history"
     || url.pathname === "/api/l2-fees"
     || url.pathname === "/api/l1-fees"
@@ -3167,6 +3170,19 @@ export class BoardStore {
     this.comparisonCatalogPromises = new Map();
     this.boardPostsOperation = Promise.resolve();
     this.l2FeesPromise = null;
+    this.chainMonitorPromise = null;
+  }
+
+  async refreshChainMonitor() {
+    if (!this.chainMonitorPromise) this.chainMonitorPromise = collectChainMonitor(this.state.storage, () => this.readMarketData())
+      .finally(() => { this.chainMonitorPromise = null; });
+    return this.chainMonitorPromise;
+  }
+
+  async handleChainMonitorRequest() {
+    const value = await readChainMonitor(this.state.storage);
+    if (!value || Date.now() - value.checkedAt >= 60000) this.state.waitUntil(this.refreshChainMonitor().catch(() => {}));
+    return jsonResponse(publicChainMonitor(value), 200, this.env);
   }
 
   async readMembers(storage = this.state.storage) {
@@ -4768,6 +4784,16 @@ export class BoardStore {
   }
 
   async probeComparisonSource(exchange) {
+    if (exchange === "chain_monitor") {
+      const value = await this.refreshChainMonitor();
+      const result = publicChainMonitor(value);
+      return jsonResponse({ implementation: 7, monitorVersion: 1, checkedAt: result.checkedAt, stale: result.stale, errors: result.errors,
+        coinCounts: Object.fromEntries(["upbit", "bithumb"].map(board => [board, new Set(result.rows.filter(row => row.exchange === board).map(row => row.symbol)).size])),
+        rowCount: result.rows.length, blockCovered: result.rows.filter(row => ["normal", "node_delayed", "halt_suspected", "checking"].includes(row.blockState)).length,
+        blockUnknown: result.rows.filter(row => row.scope !== "asset" && ["unknown", "source_error"].includes(row.blockState)).length,
+        anomalies: result.rows.filter(row => ["node_delayed", "halt_suspected"].includes(row.blockState)).map(row => ({ exchange: row.exchange, symbol: row.symbol, network: row.network, state: row.blockState })),
+        cfx: result.rows.filter(row => row.symbol === "CFX"), events: result.events.slice(0, 5) }, 200, this.env);
+    }
     const started = Date.now();
     if (exchange === "bithumb_audit") {
       const market = await this.readMarketData();
@@ -6205,6 +6231,11 @@ export class BoardStore {
       return jsonResponse({ ok: comparisonFxUsable(fx) && !fx.stale, source: fx.source, asOf: fx.asOf }, 200, this.env);
     }
 
+    if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/chain-monitor-warm") {
+      const value = await this.refreshChainMonitor();
+      return jsonResponse({ ok: true, checkedAt: value.checkedAt, errors: value.errors }, 200, this.env);
+    }
+
     if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/telegram-catchup") {
       const result = await this.refreshTelegramIssues(true);
       await this.repairTelegramArchive();
@@ -6358,6 +6389,10 @@ export class BoardStore {
     }
     if (request.method === "GET" && url.pathname === "/api/bithumb-audit") {
       return this.recordApiResponse(await this.handleBithumbAuditRequest(url));
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/chain-monitor") {
+      return this.recordApiResponse(await this.handleChainMonitorRequest());
     }
 
     if (request.method === "GET" && ["/api/l2-fees", "/api/l1-fees"].includes(url.pathname)) {
@@ -6911,6 +6946,10 @@ export default {
       if (!env.BOARD_STORE) return jsonResponse({ error: "auth_storage_unavailable" }, 503, env);
       return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
     }
+    if (url.pathname === "/api/chain-monitor" && request.method === "GET") {
+      if (!env.BOARD_STORE) return jsonResponse({ error: "monitor_storage_unavailable" }, 503, env);
+      return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
+    }
     if (["/api/l2-fees", "/api/l1-fees"].includes(url.pathname) && request.method === "GET") {
       if (!env.BOARD_STORE) return jsonResponse({ error: "l2_fees_storage_not_configured" }, 503, env);
       return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
@@ -6947,6 +6986,8 @@ export default {
     }
     if (event?.cron === COMPARISON_FX_WARM_CRON) {
       if (!env.BOARD_STORE) return;
+      ctx.waitUntil(env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(new Request(
+        "https://board-store/internal/chain-monitor-warm", { method: "POST" })));
       ctx.waitUntil(env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(new Request(
         "https://board-store/internal/comparison-fx-warm", { method: "POST" })));
       ctx.waitUntil(env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(new Request(
