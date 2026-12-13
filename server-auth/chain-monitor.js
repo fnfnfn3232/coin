@@ -51,7 +51,7 @@ async function cmWrite(storage, value) {
 async function cmJson(fetcher, url, rpc = null) {
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 6500);
   try {
-    const response = await fetcher(url, { signal: controller.signal, redirect: "error",
+    const response = await fetcher(url, { signal: controller.signal, redirect: "manual",
       headers: { Accept: "application/json", ...(rpc ? { "Content-Type": "application/json" } : {}) },
       ...(rpc ? { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...rpc }) } : {}),
       cf: { cacheTtl: 0, cacheEverything: false } });
@@ -258,6 +258,7 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
   }
   value.eventStates = Object.fromEntries(Object.entries(value.eventStates).filter(([key]) => groups.has(key)));
   value.events = value.events.filter(event => now - event.at < 30 * 86400000).slice(0, 200);
+  while (JSON.stringify(value.events).length > 160000) value.events.pop();
   const used = new Set(rows.map(row => row.chain));
   for (const key of Object.keys(value.chains)) if (!used.has(key)) delete value.chains[key];
   await cmWrite(storage, value);
