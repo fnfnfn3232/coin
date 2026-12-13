@@ -29,7 +29,7 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
       if (!response.ok) throw new Error(`probe_http_${response.status}`);
       result = await response.json();
       if (result.implementation === 7 && (board !== "kucoin_spot" || result.kucoinVersion === 1)
-        && (board !== "chain_monitor" || result.monitorVersion === 3 && result.probeVersion === 2 && result.rowCount > 0
+        && (board !== "chain_monitor" || result.monitorVersion === 4 && result.probeVersion === 3 && result.rowCount > 0
           && result.coverage?.configured > 100 && result.coverage?.responding > 100 && Array.isArray(result.unavailable))
         && (board !== "bithumb_audit" || result.auditVersion === 1)
         && (board !== "delivery" || (result.securityVersion === 1 && result.deliveryVersion === 1 && result.coinContentVersion === 3 && result.coinRetentionVersion === 2 && result.coinContentIndexVersion === 1))

@@ -31,6 +31,7 @@ function fixture({ slowPoW = false } = {}) {
     }
     if (url.includes("blockchair")) return Response.json({ data: { blocks: 1000, best_block_time: new Date(now - 20 * 60000).toISOString() } });
     const rpc = JSON.parse(options.body);
+    if (rpc.method === "eth_chainId") return Response.json({ result: "0x1" });
     const stale = stopped && url.includes("evm.conflux");
     return Response.json({ result: { number: "0x64", epochNumber: "0x64",
       timestamp: "0x" + Math.floor((now - (stale ? 19 * 3600000 : 1000)) / 1000).toString(16) } });
@@ -48,7 +49,7 @@ test("KRW-only monitoring distinguishes Conflux Core/eSpace, confirms stalls twi
   let data = publicChainMonitor(value, f.now());
   assert.equal(data.rows.some(row => row.symbol === "OTHER"), false);
   assert.equal(data.rows.find(row => row.symbol === "CFX" && row.chain === "conflux-espace").blockState, "checking");
-  assert.equal(f.calls.filter(call => call.url === "https://ethereum-rpc.publicnode.com").length, 1);
+  assert.equal(f.calls.filter(call => call.url === "https://eth.drpc.org" && JSON.parse(call.options.body).method === "eth_getBlockByNumber").length, 1);
   assert.equal(f.calls.some(call => call.url.endsWith("C0103")), false, "same symbol but wrong project cannot supply chain mapping");
   f.advance(); value = await f.run(); data = publicChainMonitor(value, f.now());
   assert.equal(data.rows.find(row => row.symbol === "CFX" && row.chain === "conflux-espace").blockState, "halt_suspected");
@@ -190,6 +191,9 @@ test("probe shards reject user endpoints, wrong EVM networks and oversize batche
   const wrong = await probeChainMonitorBatch(["bifrost"], {}, async () => Response.json({ result: "0x1" }));
   assert.equal(wrong.bifrost.samples, 0); assert.equal(wrong.bifrost.proposed, "source_error");
   assert.ok(wrong.bifrost.providers.every(row => row.error === "wrong_evm_chain"));
+  const wrongSolana = await probeChainMonitorBatch(["solana"], {}, async () => Response.json({ result: "testnet-genesis" }));
+  assert.equal(wrongSolana.solana.samples, 0);
+  assert.ok(wrongSolana.solana.providers.every(row => row.error === "wrong_solana_network"));
   const registry = monitorChainRegistry();
   assert.ok(registry.length > 100);
   assert.equal(new Set(registry.map(row => row.id)).size, registry.length);
@@ -233,7 +237,7 @@ test("every watched registered chain is dispatched each cycle in bounded shards,
   const view = publicChainMonitor(result, now);
   assert.equal(view.coverage.configured, registry.length);
   assert.equal(view.coverage.responding, registry.length);
-  assert.equal(view.probeVersion, 2, "production readiness must include a completed expanded probe cycle");
+  assert.equal(view.probeVersion, 3, "production readiness must include a completed expanded probe cycle");
   assert.equal(view.coverage.unidentifiedAssets, registry.length);
   assert.equal(view.coverage.total, registry.length, "unidentified assets must not inflate the unique-chain denominator");
 });

@@ -3,7 +3,7 @@ const CM_MINUTE = 60000;
 const CM_WALLET_URL = "https://ccx.upbit.com/api/v1/status/network/wallet";
 const CM_BITHUMB_URL = "https://api.bithumb.com/public/assetsstatus/ALL";
 const CM_CHAINS = [
-  { id: "ethereum", names: ["Ethereum", "ETH", "Ethereum (ERC20)", "ETH (ERC20)", "ERC20"], urls: ["https://ethereum-rpc.publicnode.com", "https://cloudflare-eth.com"] },
+  { id: "ethereum", names: ["Ethereum", "ETH", "Ethereum (ERC20)", "ETH (ERC20)", "ERC20"], chainId: 1, urls: ["https://eth.drpc.org", "https://mainnet.gateway.tenderly.co"] },
   { id: "bsc", names: ["BNB Smart Chain", "BSC", "BEP20"], urls: ["https://bsc-dataseed.binance.org", "https://bsc-rpc.publicnode.com"] },
   { id: "polygon", names: ["Polygon", "POLYGON", "MATIC"], urls: ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"] },
   { id: "arbitrum", names: ["Arbitrum One", "ARBITRUM"], urls: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"] },
@@ -85,7 +85,7 @@ CM_CHAINS.push(
   cmNative("digibyte", ["DigiByte", "DGB"], "height", ["https://chainz.cryptoid.info/dgb/api.dws?q=getblockcount"]),
   cmNative("bitcoin-cash", ["Bitcoin Cash", "BCH"], "blockchair", ["https://api.blockchair.com/bitcoin-cash/stats"], 60),
   cmNative("ecash", ["eCash", "XEC"], "blockchair", ["https://api.blockchair.com/ecash/stats"], 60),
-  cmNative("solana", ["Solana", "SOL"], "solana", ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"]),
+  cmNative("solana", ["Solana", "SOL"], "solana", ["https://api.mainnet.solana.com", "https://solana-rpc.publicnode.com", "https://solana.api.onfinality.io/public"]),
   cmNative("sui", ["Sui", "SUI"], "sui-graphql", ["https://graphql.mainnet.sui.io/graphql", "https://sui-mainnet.mystenlabs.com/graphql"]),
   cmNative("aptos", ["Aptos", "APT"], "aptos", ["https://fullnode.mainnet.aptoslabs.com/v1", "https://aptos-rest.publicnode.com/v1"]),
   cmNative("ton", ["The Open Network", "TON", "GRAM"], "ton", [{ url: "https://mainnet-v4.tonhubapi.com/block/latest", protocol: "ton-info" }, "https://tonapi.io/v2/blockchain/masterchain-head"]),
@@ -350,7 +350,8 @@ export function parseMonitorHead(protocol, payload) {
       return { height: Number(block?.height), at: Number(block?.timestamp?.unix) * 1000 };
     }
     case "quarkchain-root": {
-      if (Number(row?.networkId) !== 1 || row?.syncing !== false) throw new Error("wrong_quarkchain_network");
+      if (Number(row?.networkId) !== 1) throw new Error("wrong_quarkchain_network");
+      if (row?.syncing !== false) throw new Error("unsynced_quarkchain_node");
       return { height: Number(row.rootHeight), at: Number(row.rootTimestamp) * 1000 };
     }
     case "paycoin": return { height: Number(row?.block_height) - 1, at: null };
@@ -371,6 +372,11 @@ async function cmHead(chain, endpoint, previous, fetcher, now) {
   if (protocol === "starknet" && !cmFresh(validatedAt, now, 86400000)) {
     const identity = await rpc("starknet_chainId");
     if (identity.result !== "0x534e5f4d41494e") throw new Error("wrong_starknet_network");
+    validatedAt = now;
+  }
+  if (protocol === "solana" && !cmFresh(validatedAt, now, 86400000)) {
+    const identity = await rpc("getGenesisHash");
+    if (identity.result !== "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d") throw new Error("wrong_solana_network");
     validatedAt = now;
   }
   const requests = {
@@ -544,7 +550,7 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
         height: probe.height || previous?.height || null, source: "rpc" }
       : previous?.source === "rpc" ? previous : value.chains[chain.id];
   }
-  value.probeVersion = 2;
+  value.probeVersion = 3;
   const rows = chainMonitorRows(value, now), groups = new Map();
   for (const row of rows) {
     const key = `block:${row.chain}`;
