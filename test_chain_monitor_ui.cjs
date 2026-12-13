@@ -58,6 +58,8 @@ async function main() {
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      assert.ok(await page.locator('.chain-monitor-table').evaluate(table => table.getBoundingClientRect().width >= 960));
+      assert.equal(await page.locator('.chain-monitor-table').evaluate(table => getComputedStyle(table).display), 'table');
       await page.screenshot({ path: path.join(process.env.MONITOR_QA_DIR || require('node:os').tmpdir(), `chain-monitor-${width}.png`) });
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
