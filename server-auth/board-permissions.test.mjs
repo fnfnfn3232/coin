@@ -4,7 +4,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
-  .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
+  .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
 const {
@@ -134,6 +134,19 @@ async function fixture({ read = true, write = false } = {}) {
   });
   return { store, storage, member, request, rawRequest, post, adminToken, memberToken, adminPassword, env };
 }
+
+test('chain probe shards are internal-only and reject arbitrary URLs, batches and stale clocks', async () => {
+  const f = await fixture();
+  assert.equal((await f.request('/internal/chain-probe-batch', 'POST', { ids: ['ethereum'], at: Date.now() }, '')).status, 404);
+  assert.equal((await f.request('/api/chain-monitor', 'GET', undefined, '')).status, 401);
+  for (const body of [{ ids: ['https://127.0.0.1/'], at: Date.now() }, { ids: Array(7).fill('ethereum'), at: Date.now() },
+    { ids: ['ethereum'], at: Date.now() - 600000 }, { ids: [], at: Date.now() }]) {
+    const response = await f.store.fetch(new Request('https://board-store/internal/chain-probe-batch', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }));
+    assert.equal(response.status, 400);
+  }
+});
 
 test('member login commits recheck current membership, credentials and permissions after password verification', async () => {
   for (const action of ['revoke', 'board-revoke', 'board-write-revoke', 'delete', 'password-change', 'unrelated-signup']) {

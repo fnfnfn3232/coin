@@ -29,7 +29,7 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
       if (!response.ok) throw new Error(`probe_http_${response.status}`);
       result = await response.json();
       if (result.implementation === 7 && (board !== "kucoin_spot" || result.kucoinVersion === 1)
-        && (board !== "chain_monitor" || result.monitorVersion === 1 && result.rowCount > 0)
+        && (board !== "chain_monitor" || result.monitorVersion === 2 && result.rowCount > 0 && result.coverage?.configured > 100)
         && (board !== "bithumb_audit" || result.auditVersion === 1)
         && (board !== "delivery" || (result.securityVersion === 1 && result.deliveryVersion === 1 && result.coinContentVersion === 3 && result.coinRetentionVersion === 2 && result.coinContentIndexVersion === 1))
         && (board !== "telegram" || result.telegramVersion === 9 && result.channels?.some(channel => channel.channel === "shrimp_notice"))) {

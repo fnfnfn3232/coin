@@ -1,6 +1,6 @@
 import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
-import { collectChainMonitor, readChainMonitor, publicChainMonitor } from "./chain-monitor.js";
+import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -3174,7 +3174,13 @@ export class BoardStore {
   }
 
   async refreshChainMonitor() {
-    if (!this.chainMonitorPromise) this.chainMonitorPromise = collectChainMonitor(this.state.storage, () => this.readMarketData())
+    if (!this.chainMonitorPromise) this.chainMonitorPromise = collectChainMonitor(this.state.storage, () => this.readMarketData(), fetch, Date.now(), async (ids, previous, at) => {
+      const shard = this.env.BOARD_STORE.get(this.env.BOARD_STORE.idFromName(`chain-monitor-probe:${ids[0]}`));
+      const response = await shard.fetch(new Request("https://board-store/internal/chain-probe-batch", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, previous, at }) }));
+      if (!response.ok) throw new Error("chain_probe_batch_failed");
+      return response.json();
+    })
       .finally(() => { this.chainMonitorPromise = null; });
     return this.chainMonitorPromise;
   }
@@ -4787,12 +4793,12 @@ export class BoardStore {
     if (exchange === "chain_monitor") {
       const value = await this.refreshChainMonitor();
       const result = publicChainMonitor(value);
-      return jsonResponse({ implementation: 7, monitorVersion: 1, checkedAt: result.checkedAt, stale: result.stale, errors: result.errors,
+      return jsonResponse({ implementation: 7, monitorVersion: 2, checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         coinCounts: Object.fromEntries(["upbit", "bithumb"].map(board => [board, new Set(result.rows.filter(row => row.exchange === board).map(row => row.symbol)).size])),
-        rowCount: result.rows.length, blockCovered: result.rows.filter(row => ["normal", "node_delayed", "halt_suspected", "checking"].includes(row.blockState)).length,
+        rowCount: result.rows.length, blockCovered: result.rows.filter(row => ["normal", "node_delayed", "rpc_delayed", "halt_suspected", "checking"].includes(row.blockState)).length,
         blockUnknown: result.rows.filter(row => row.scope !== "asset" && ["unknown", "source_error"].includes(row.blockState)).length,
         unconnectedNetworks: [...new Set(result.rows.filter(row => row.scope === "supported" && row.blockState === "unknown").map(row => row.network))].slice(0, 30),
-        anomalies: result.rows.filter(row => ["node_delayed", "halt_suspected"].includes(row.blockState)).map(row => ({ exchange: row.exchange, symbol: row.symbol, network: row.network, state: row.blockState })),
+        anomalies: result.rows.filter(row => ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.blockState)).map(row => ({ exchange: row.exchange, symbol: row.symbol, network: row.network, state: row.blockState })),
         cfx: result.rows.filter(row => row.symbol === "CFX"), events: result.events.slice(0, 5) }, 200, this.env);
     }
     const started = Date.now();
@@ -6235,6 +6241,12 @@ export class BoardStore {
     if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/chain-monitor-warm") {
       const value = await this.refreshChainMonitor();
       return jsonResponse({ ok: true, checkedAt: value.checkedAt, errors: value.errors }, 200, this.env);
+    }
+    if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/chain-probe-batch") {
+      const body = await parseJsonBody(request);
+      if (!Number.isFinite(body?.at) || Math.abs(Date.now() - body.at) > 300000) return jsonResponse({ error: "invalid_probe_clock" }, 400, this.env);
+      try { return jsonResponse(await probeChainMonitorBatch(body.ids, body.previous || {}, fetch, body.at), 200, this.env); }
+      catch { return jsonResponse({ error: "invalid_probe_batch" }, 400, this.env); }
     }
 
     if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/telegram-catchup") {

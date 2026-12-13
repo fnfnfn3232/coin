@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectChainMonitor, publicChainMonitor, readChainMonitor, normalizeMonitorWallets } from "./chain-monitor.js";
+import { collectChainMonitor, publicChainMonitor, readChainMonitor, normalizeMonitorWallets, parseMonitorHead, probeChainMonitorBatch, monitorChainRegistry } from "./chain-monitor.js";
 
 function fixture({ slowPoW = false } = {}) {
   const map = new Map();
@@ -29,6 +29,7 @@ function fixture({ slowPoW = false } = {}) {
       return Response.json({ status: 200, data: { coinType: url.split("/").at(-1), coinSymbol: symbol,
         networkInfoList: [{ networkKey: "N0100", networkName: symbol === "CFX" ? "Conflux" : "Ethereum", isDepositAvailable: true, isWithdrawAvailable: true }] } });
     }
+    if (url.includes("blockchair")) return Response.json({ data: { blocks: 1000, best_block_time: new Date(now - 20 * 60000).toISOString() } });
     const rpc = JSON.parse(options.body);
     const stale = stopped && url.includes("evm.conflux");
     return Response.json({ result: { number: "0x64", epochNumber: "0x64",
@@ -106,11 +107,11 @@ test("wallet clocks, null heights, invalid identifiers and duplicate identities 
 test("Bithumb network codes match verified Upbit network identifiers, not token tickers", async () => {
   const f = fixture(), value = await f.run();
   value.wallets.push({ symbol: "BTC", net: "BTC", name: "Bitcoin", wallet: "working", blockAt: f.now(), height: 1000, block: "normal" });
-  value.chains["upbit:BTC"] = { state: "normal", checkedAt: f.now(), blockAt: f.now(), height: 1000, source: "upbit" };
+  value.chains.bitcoin = { state: "normal", checkedAt: f.now(), blockAt: f.now(), height: 1000, source: "rpc" };
   value.catalogs.bithumb.rows.push({ symbol: "BTC", name: "Bitcoin" });
   value.networks.BTC = { coinType: "C0100", at: f.now(), networks: [{ key: "N0100", name: "BTC" }] };
   let row = publicChainMonitor(value, f.now()).rows.find(row => row.exchange === "bithumb" && row.symbol === "BTC" && row.scope === "supported");
-  assert.equal(row.chain, "upbit:BTC"); assert.equal(row.blockState, "normal");
+  assert.equal(row.chain, "bitcoin"); assert.equal(row.blockState, "normal");
   value.networks.BTC.networks[0].name = "An unrelated chain";
   row = publicChainMonitor(value, f.now()).rows.find(row => row.exchange === "bithumb" && row.symbol === "BTC" && row.scope === "supported");
   assert.equal(row.blockState, "unknown", "the coin ticker alone is never a chain mapping");
@@ -120,4 +121,113 @@ test("ten-minute PoW chains do not trigger a five-minute false stall alert", asy
   const f = fixture({ slowPoW: true }); await f.run(); f.advance(); const value = await f.run();
   assert.equal(publicChainMonitor(value, f.now()).rows.find(row => row.exchange === "upbit" && row.symbol === "XEC").blockState, "normal");
   assert.equal(value.events.some(event => event.kind === "block" && event.network === "eCash"), false);
+});
+
+test("native head adapters validate chain-specific shapes, units, mainnet identity and synchronization", () => {
+  const at = Date.now(), seconds = Math.floor(at / 1000), iso = new Date(at).toISOString();
+  const cases = [
+    ["cosmos", { result: { node_info: { network: "cosmoshub-4" }, sync_info: { catching_up: false, latest_block_height: "100", latest_block_time: iso } } }],
+    ["sui-graphql", { data: { checkpoint: { sequenceNumber: 100, timestamp: iso } } }],
+    ["aptos", { chain_id: 1, block_height: "100", ledger_timestamp: String(at * 1000) }],
+    ["hedera", { blocks: [{ number: 100, timestamp: { to: String(at / 1000) } }] }],
+    ["ton", { workchain_id: -1, global_id: -239, seqno: 100, gen_utime: seconds }],
+    ["tron", { block_header: { raw_data: { number: 100, timestamp: at } } }],
+    ["near", { result: { header: { height: 100, timestamp_nanosec: String(at * 1000000) } } }],
+    ["eos", { head_block_num: 100, head_block_time: iso.replace('Z', '') }],
+    ["graphene", { result: { head_block_number: 100, time: iso.replace('Z', '') } }],
+    ["xrp", { result: { validated: true, ledger: { ledger_index: "100", close_time: seconds - 946684800 } } }],
+    ["vechain", { number: 100, timestamp: seconds }],
+    ["multiversx", [{ shard: 4294967295, nonce: 100, timestamp: seconds }]],
+    ["ckb", { result: { number: "0x64", timestamp: "0x" + at.toString(16) } }],
+    ["qtum", { height: 100, blockTime: seconds }],
+    ["casper", { result: { block_with_signatures: { block: { Version2: { header: { height: 100, timestamp: iso } } } } } }],
+    ["ark", { data: { height: 100, timestamp: { unix: seconds } } }],
+    ["sia", { index: { height: 100 }, prevTimestamps: [iso] }],
+    ["mina", { data: { bestChain: [{ protocolState: { consensusState: { blockHeight: "100" }, blockchainState: { date: String(at) } } }] } }],
+    ["starknet", { result: { block_number: 100, timestamp: seconds } }],
+    ["stacks", { results: [{ height: 100, block_time: seconds }] }],
+    ["luniverse", { result: true, data: { blocks: { items: [{ number: "100", timestamp: seconds }] } } }],
+    ["quarkchain-root", { networkId: 1, syncing: false, rootHeight: 100, rootTimestamp: seconds }],
+  ];
+  for (const [protocol, payload] of cases) {
+    const result = parseMonitorHead(protocol, payload);
+    assert.equal(result.height, 100, protocol);
+    assert.ok(Math.abs(result.at - at) < 1001, `${protocol} timestamp units`);
+  }
+  assert.throws(() => parseMonitorHead("aptos", { chain_id: 2 }), /wrong/);
+  assert.throws(() => parseMonitorHead("cosmos", { result: { sync_info: { catching_up: true } } }), /unsynced/);
+  assert.throws(() => parseMonitorHead("bitcoin", { chain: "test", blocks: 100 }), /wrong/);
+  assert.throws(() => parseMonitorHead("xrp", { result: { validated: false } }), /unvalidated/);
+});
+
+test("height-only probes observe progression without inventing block times, retain clocks on failure and detect a sustained halt", async () => {
+  let now = Date.now(), height = 100, offline = false;
+  const fetcher = async () => { if (offline) throw new Error("offline"); return Response.json({ result: { number: "0x" + height.toString(16) } }); };
+  let result = await probeChainMonitorBatch(["bittensor"], {}, fetcher, now);
+  assert.equal(result.bittensor.proposed, "checking"); assert.equal(result.bittensor.blockAt, null);
+  now += 60000; height++;
+  result = await probeChainMonitorBatch(["bittensor"], result, fetcher, now);
+  assert.equal(result.bittensor.proposed, "normal"); assert.equal(result.bittensor.progressAt, now);
+  now += 60000; offline = true;
+  result = await probeChainMonitorBatch(["bittensor"], result, fetcher, now);
+  assert.equal(result.bittensor.proposed, "source_error");
+  now += 6 * 60000; offline = false;
+  result = await probeChainMonitorBatch(["bittensor"], result, fetcher, now);
+  assert.equal(result.bittensor.proposed, "halt_suspected"); assert.equal(result.bittensor.blockAt, null);
+  height--; now += 60000;
+  result = await probeChainMonitorBatch(["bittensor"], result, fetcher, now);
+  assert.equal(result.bittensor.proposed, "source_error", 'a regressed node cannot establish a halt or recovery');
+});
+
+test("probe shards reject user endpoints, wrong EVM networks and oversize batches; every registered protocol is sampled", async () => {
+  await assert.rejects(() => probeChainMonitorBatch(["https://127.0.0.1/"]), /invalid/);
+  await assert.rejects(() => probeChainMonitorBatch(Array(7).fill("ethereum")), /invalid/);
+  const wrong = await probeChainMonitorBatch(["bifrost"], {}, async () => Response.json({ result: "0x1" }));
+  assert.equal(wrong.bifrost.samples, 0); assert.equal(wrong.bifrost.proposed, "source_error");
+  assert.ok(wrong.bifrost.providers.every(row => row.error === "wrong_evm_chain"));
+  const registry = monitorChainRegistry();
+  assert.ok(registry.length > 100);
+  assert.equal(new Set(registry.map(row => row.id)).size, registry.length);
+});
+
+test("single-source stalls stay warnings, MEVerse microseconds are normalized and native requests use correct methods", async () => {
+  const now = Date.now(), old = Math.floor((now - 3600000) / 1000);
+  const single = await probeChainMonitorBatch(["qtum"], {}, async () => Response.json({ height: 100, blockTime: old }), now);
+  assert.equal(single.qtum.proposed, "rpc_delayed");
+  const meverse = await probeChainMonitorBatch(["meverse"], {}, async (url, options) => {
+    const rpc = JSON.parse(options.body);
+    return Response.json({ result: rpc.method === "eth_chainId" ? "0x1d5e" : { number: "0x64", timestamp: "0x" + Math.floor(now * 1000).toString(16) } });
+  }, now);
+  assert.equal(meverse.meverse.proposed, "normal");
+  assert.ok(Math.abs(meverse.meverse.blockAt - now) < 1);
+  const casper = await probeChainMonitorBatch(["casper"], {}, async (url, options) => {
+    assert.equal(JSON.parse(options.body).method, "chain_get_block");
+    return Response.json({ result: { block_with_signatures: { block: { Version2: { header: { height: 100, timestamp: new Date(now).toISOString() } } } } } });
+  }, now);
+  assert.equal(casper.casper.proposed, "normal");
+  let idle = await probeChainMonitorBatch(["paycoin"], {}, async () => Response.json({ block_height: 101 }), now);
+  idle = await probeChainMonitorBatch(["paycoin"], idle, async () => Response.json({ block_height: 101 }), now + 3600000);
+  assert.equal(idle.paycoin.proposed, "progress_idle", "transaction-driven chains cannot establish a halt from inactivity alone");
+  assert.equal(idle.paycoin.blockAt, null);
+});
+
+test("every watched registered chain is dispatched each cycle in bounded shards, not a six-chain rotation", async () => {
+  const now = Date.now(), f = fixture(), registry = monitorChainRegistry().slice(0, 23), batches = [];
+  const markets = registry.map((chain, index) => ({ market: `KRW-TEST${index}`, korean_name: chain.names[0], english_name: chain.names[0] }));
+  const fetcher = async url => Response.json(url.includes("market/all") ? markets : url.includes("network/wallet")
+    ? registry.map((chain, index) => ({ currency: `TEST${index}`, net_type: `NET${index}`, network_name: chain.names[0], wallet_state: "working",
+      block_state: "normal", block_height: 100, block_updated_at: new Date(now).toISOString() }))
+    : { status: "0000", data: { TEST0: { deposit_status: 1, withdrawal_status: 1 } } });
+  const dispatch = async (ids, previous, at) => {
+    assert.ok(ids.length <= 6); assert.equal(at, now); batches.push(ids);
+    return Object.fromEntries(ids.map(id => [id, { checkedAt: at, proposed: "normal", blockAt: at, height: 100, samples: 2 }]));
+  };
+  const result = await collectChainMonitor(f.storage, async () => null, fetcher, now, dispatch);
+  assert.equal(new Set(batches.flat()).size, registry.length);
+  assert.equal(batches.length, 4);
+  const view = publicChainMonitor(result, now);
+  assert.equal(view.coverage.configured, registry.length);
+  assert.equal(view.coverage.responding, registry.length);
+  assert.equal(view.coverage.unidentifiedAssets, registry.length);
+  assert.equal(view.coverage.total, registry.length, "unidentified assets must not inflate the unique-chain denominator");
 });
