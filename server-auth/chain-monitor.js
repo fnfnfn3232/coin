@@ -7,7 +7,7 @@ const CM_CHAINS = [
   { id: "bsc", names: ["BNB Smart Chain", "BSC", "BEP20"], urls: ["https://bsc-dataseed.binance.org", "https://bsc-rpc.publicnode.com"] },
   { id: "polygon", names: ["Polygon", "POLYGON", "MATIC"], urls: ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"] },
   { id: "arbitrum", names: ["Arbitrum One", "ARBITRUM"], urls: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"] },
-  { id: "base", names: ["Base", "BASE"], urls: ["https://mainnet.base.org", "https://base-rpc.publicnode.com"] },
+  { id: "base", names: ["Base", "BASE"], chainId: 8453, urls: ["https://base.gateway.tenderly.co", "https://base.drpc.org"] },
   { id: "optimism", names: ["Optimism", "OP"], urls: ["https://mainnet.optimism.io", "https://optimism-rpc.publicnode.com"] },
   { id: "avalanche", names: ["Avalanche C-Chain", "AVAXC"], urls: ["https://api.avax.network/ext/bc/C/rpc", "https://avalanche-c-chain-rpc.publicnode.com"] },
   { id: "conflux-core", names: ["Conflux", "Conflux Core Space", "CFX"], core: true, urls: ["https://main.confluxrpc.com", "https://main.confluxrpc.org"] },
@@ -24,7 +24,7 @@ CM_CHAINS.push(
   cmEvm("celo", ["Celo", "Celo L2", "CELO"], 42220, ["https://forno.celo.org", "https://celo-rpc.publicnode.com"]),
   cmEvm("chiliz", ["Chiliz Chain", "CHZ"], 88888, ["https://rpc.chiliz.com", "https://chiliz-rpc.publicnode.com"]),
   cmEvm("cronos-evm", ["Cronos", "Cronos EVM"], 25, ["https://evm.cronos.org", "https://cronos-evm-rpc.publicnode.com"]),
-  cmEvm("etc", ["Ethereum Classic", "ETC"], 61, ["https://etc.blockscout.com/api/eth-rpc", "https://rpc.etcplanets.com"]),
+  cmEvm("etc", ["Ethereum Classic", "ETC"], 61, ["https://etc.blockscout.com/api/eth-rpc", "https://geth-at.etc-network.info"]),
   cmEvm("ethw", ["Ethereum(PoW)", "ETHW"], 10001, ["https://mainnet.ethereumpow.org", "https://ethw.drpc.org"]),
   cmEvm("filecoin", ["Filecoin", "FIL"], 314, ["https://api.node.glif.io/rpc/v1", "https://rpc.ankr.com/filecoin"]),
   cmEvm("flare", ["Flare", "FLR"], 14, ["https://flare-api.flare.network/ext/C/rpc", "https://flare.solidifi.app/ext/C/rpc"]),
@@ -81,20 +81,20 @@ CM_CHAINS.push(
   cmNative("bsv", ["Bitcoin SV", "BSV"], "bitcoin", ["https://bsv-rpc.publicnode.com"], 60),
   cmNative("dash", ["Dash", "DASH"], "bitcoin", ["https://dash-rpc.publicnode.com"], 20),
   cmNative("litecoin", ["Litecoin", "LTC"], "height", ["https://litecoinspace.org/api/blocks/tip/height", "https://chainz.cryptoid.info/ltc/api.dws?q=getblockcount"], 20),
-  cmNative("dogecoin", ["Dogecoin", "DOGE"], "blockchair", ["https://api.blockchair.com/dogecoin/stats"], 10),
+  cmNative("dogecoin", ["Dogecoin", "DOGE"], "blockchair", ["https://api.blockchair.com/dogecoin/stats", { url: "https://api.blockcypher.com/v1/doge/main", protocol: "doge-height" }], 10),
   cmNative("digibyte", ["DigiByte", "DGB"], "height", ["https://chainz.cryptoid.info/dgb/api.dws?q=getblockcount"]),
   cmNative("bitcoin-cash", ["Bitcoin Cash", "BCH"], "blockchair", ["https://api.blockchair.com/bitcoin-cash/stats"], 60),
   cmNative("ecash", ["eCash", "XEC"], "blockchair", ["https://api.blockchair.com/ecash/stats"], 60),
   cmNative("solana", ["Solana", "SOL"], "solana", ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"]),
   cmNative("sui", ["Sui", "SUI"], "sui-graphql", ["https://graphql.mainnet.sui.io/graphql", "https://sui-mainnet.mystenlabs.com/graphql"]),
   cmNative("aptos", ["Aptos", "APT"], "aptos", ["https://fullnode.mainnet.aptoslabs.com/v1", "https://aptos-rest.publicnode.com/v1"]),
-  cmNative("ton", ["The Open Network", "TON", "GRAM"], "ton", ["https://tonapi.io/v2/blockchain/masterchain-head", { url: "https://toncenter.com/api/v2/getMasterchainInfo", protocol: "ton-info" }]),
+  cmNative("ton", ["The Open Network", "TON", "GRAM"], "ton", [{ url: "https://mainnet-v4.tonhubapi.com/block/latest", protocol: "ton-info" }, "https://tonapi.io/v2/blockchain/masterchain-head"]),
   cmNative("hedera", ["Hedera", "HBAR"], "hedera", ["https://mainnet.mirrornode.hedera.com/api/v1/blocks?limit=1&order=desc", "https://mainnet-public.mirrornode.hedera.com/api/v1/blocks?limit=1&order=desc"]),
   cmNative("cardano", ["Cardano", "ADA"], "cardano", ["https://api.koios.rest/api/v1/tip"]),
   cmNative("tron", ["Tron", "TRX"], "tron", ["https://api.trongrid.io/wallet/getnowblock", "https://tron-rpc.publicnode.com/wallet/getnowblock"]),
   cmNative("xrp", ["XRP Ledger", "XRP"], "xrp", ["https://s1.ripple.com:51234", "https://xrplcluster.com"]),
   cmNative("stellar", ["Stellar", "Stellar Network", "XLM"], "stellar", ["https://horizon.stellar.org/ledgers?order=desc&limit=1"]),
-  cmNative("near", ["NEAR Protocol", "NEAR"], "near", ["https://rpc.mainnet.near.org", "https://near.lava.build"]),
+  cmNative("near", ["NEAR Protocol", "NEAR"], "near", ["https://rpc.mainnet.fastnear.com", "https://rpc.mainnet.near.org"]),
   cmNative("tezos", ["Tezos", "XTZ"], "tezos", ["https://rpc.tzkt.io/mainnet/chains/main/blocks/head/header", "https://mainnet.api.tez.ie/chains/main/blocks/head/header"]),
   cmNative("waves", ["Waves", "WAVES"], "waves", ["https://nodes.wavesnodes.com/blocks/headers/last", "https://nodes.wavesexplorer.com/blocks/headers/last"]),
   cmNative("vechain", ["VeChain", "VET"], "vechain", ["https://mainnet.vechain.org/blocks/best", "https://node-mainnet.vechain.energy/blocks/best"]),
@@ -105,7 +105,7 @@ CM_CHAINS.push(
   cmNative("bittensor", ["Bittensor Network", "Bittensor", "TAO"], "substrate", ["https://entrypoint-finney.opentensor.ai:443", "https://bittensor-finney.api.onfinality.io/public"]),
   cmNative("avail", ["Avail DA", "Avail"], "substrate", ["https://avail-rpc.publicnode.com", "https://mainnet-rpc.avail.so/rpc"]),
   cmNative("polymesh", ["Polymesh", "POLYX"], "substrate", ["https://mainnet-rpc.polymesh.network"]),
-  cmNative("enjin", ["Enjin", "ENJ"], "substrate", ["https://rpc.matrix.blockchain.enjin.io"]),
+  cmNative("enjin", ["Enjin", "ENJ"], "substrate", ["https://rpc.matrix.blockchain.enjin.io", "https://enjin-matrix-chain.matrixed.link"]),
   cmNative("vaulta", ["Vaulta", "A"], "eos", ["https://eos.greymass.com/v1/chain/get_info", "https://eos.eosusa.io/v1/chain/get_info"]),
   cmNative("wax", ["WAX", "WAXP"], "eos", ["https://wax.greymass.com/v1/chain/get_info", "https://wax.eosusa.io/v1/chain/get_info"]),
   cmNative("xpr", ["XPR Network"], "eos", ["https://proton.greymass.com/v1/chain/get_info", "https://proton.eosusa.io/v1/chain/get_info"]),
@@ -151,6 +151,8 @@ const cmSymbol = value => typeof value === "string" && /^[A-Z0-9]{1,40}$/.test(v
 const cmLabel = value => typeof value === "string" && value.trim().length > 0 && value.length <= 100 && !/[\x00-\x1f]/.test(value);
 const cmFresh = (at, now, age = 3 * CM_MINUTE) => Number.isFinite(at) && at > 0 && at <= now + 10000 && now - at < age;
 const cmChain = (name, net) => CM_CHAIN_ALIASES.get(cmName(name)) || CM_CHAIN_ALIASES.get(cmName(net));
+const cmUnregisteredChain = (name, net) => ["internetcomputerprotocol", "internetcomputer", "icp"].includes(cmName(name)) || net === "ICP" ? "unmonitored:icp"
+  : cmName(name) === "canton" || net === "CC" ? "unmonitored:canton" : "";
 const cmThreshold = net => ({ BTC: 60, BCH: 60, BSV: 60, XEC: 60, BTG: 60, LTC: 20, DOGE: 10, DASH: 20, ZEC: 15, DCR: 30, RVN: 15 })[net] * CM_MINUTE || 5 * CM_MINUTE;
 
 export async function readChainMonitor(storage) {
@@ -273,7 +275,11 @@ export function parseMonitorHead(protocol, payload) {
     }
     case "esplora": return { height: Number(row?.[0]?.height), at: Number(row?.[0]?.timestamp) * 1000 };
     case "height": return { height: Number(row), at: null };
-    case "blockchair": return { height: Number(row?.data?.blocks) - 1, at: cmUtc(row?.data?.best_block_time) };
+    case "blockchair": return { height: row?.data?.best_block_height != null ? Number(row.data.best_block_height) : Number(row?.data?.blocks) - 1, at: cmUtc(row?.data?.best_block_time) };
+    case "doge-height": {
+      if (row?.name !== "DOGE.main") throw new Error("wrong_dogecoin_network");
+      return { height: Number(row.height), at: null };
+    }
     case "solana": return { height: Number(row?.absoluteSlot), at: null };
     case "sui-graphql": return { height: Number(payload?.data?.checkpoint?.sequenceNumber), at: cmUtc(payload?.data?.checkpoint?.timestamp) };
     case "sui-checkpoint": case "iota-checkpoint": return { height: Number(row?.sequenceNumber), at: Number(row?.timestampMs) };
@@ -285,7 +291,10 @@ export function parseMonitorHead(protocol, payload) {
       if (Number(row?.workchain_id) !== -1 || Number(row?.global_id) !== -239) throw new Error("wrong_ton_network");
       return { height: Number(row.seqno), at: Number(row.gen_utime) * 1000 };
     }
-    case "ton-info": return { height: Number(row?.last?.seqno), at: null };
+    case "ton-info": {
+      if (row?.last?.workchain != null && Number(row.last.workchain) !== -1) throw new Error("not_ton_masterchain");
+      return { height: Number(row?.last?.seqno), at: null };
+    }
     case "hedera": return { height: Number(row?.blocks?.[0]?.number), at: Number(row?.blocks?.[0]?.timestamp?.to) * 1000 };
     case "cardano": return { height: Number(row?.[0]?.block_height ?? row?.[0]?.block_no), at: Number(row?.[0]?.block_time) * 1000 };
     case "tron": return { height: Number(row?.block_header?.raw_data?.number), at: Number(row?.block_header?.raw_data?.timestamp) };
@@ -499,7 +508,7 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
   value.errors = errors; value.checkedAt = now;
   const observations = new Map();
   for (const row of value.wallets) {
-    const id = cmChain(row.name, row.net)?.id || `upbit:${row.net}`;
+    const id = cmChain(row.name, row.net)?.id || cmUnregisteredChain(row.name, row.net) || `upbit:${row.net}`;
     const current = observations.get(id);
     if (!current || (row.blockAt || 0) > (current.blockAt || 0)) observations.set(id, row);
   }
@@ -535,6 +544,7 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
         height: probe.height || previous?.height || null, source: "rpc" }
       : previous?.source === "rpc" ? previous : value.chains[chain.id];
   }
+  value.probeVersion = 2;
   const rows = chainMonitorRows(value, now), groups = new Map();
   for (const row of rows) {
     const key = `block:${row.chain}`;
@@ -581,7 +591,8 @@ export function chainMonitorRows(value, now = Date.now()) {
     const known = cmChain(network.name, network.net);
     const matches = byName.get(cmName(network.name));
     const match = matches?.size === 1 ? matches.values().next().value : null;
-    const chain = known?.id || (exchange === "upbit" ? `upbit:${network.net}` : match ? `upbit:${match.net}` : `bithumb:${network.key || market.symbol}`);
+    const chain = known?.id || cmUnregisteredChain(network.name, network.net)
+      || (exchange === "upbit" ? `upbit:${network.net}` : match ? `upbit:${match.net}` : `bithumb:${network.key || market.symbol}`);
     const observation = value.chains[chain];
     const blockState = !cmFresh(value.checkedAt, now) || observation && !cmFresh(observation.checkedAt, now) ? "source_error" : observation?.state || "unknown";
     rows.push({ id: `${exchange}:${market.symbol}:${scope}:${network.net || network.key || known?.id || "unknown"}`,
@@ -590,7 +601,7 @@ export function chainMonitorRows(value, now = Date.now()) {
       lastKnownBlockState: observation?.lastKnownState || "unknown", lastKnownWallet: wallet,
       directConfigured: Boolean(known), directProtocol: known?.protocol || (known?.core ? "conflux" : known ? "evm" : ""),
       progressAt: observation?.progressAt || null,
-      monitorReason: known ? known.transactionDriven ? "거래 기반 블록 생성 · 시간만으로 중단 판정 불가" : "" : network.name === "지원 체인 확인 중" ? "거래소 지원 체인 정보 확인 필요"
+      monitorReason: known ? known.transactionDriven ? "거래 기반 블록 생성 · 시간만으로 중단 판정 불가" : known.protocol === "quarkchain-root" ? "루트 체인 기준 · 개별 샤드 미포함" : "" : network.name === "지원 체인 확인 중" ? "거래소 지원 체인 정보 확인 필요"
         : ["CC", "Canton", "ICP", "Internet Computer"].some(name => cmName(name) === cmName(network.name) || name === network.net)
           ? "공개 단일 블록 높이가 없는 네트워크" : "공개 메인넷 조회기 추가 검증 필요",
       sourceCheckedAt: observation?.checkedAt || 0, samples: observation?.samples || 0,
@@ -628,7 +639,7 @@ export function publicChainMonitor(value, now = Date.now()) {
   const stale = !value || !cmFresh(value.checkedAt, now);
   const networkRows = rows.filter(row => row.scope !== "asset");
   const chains = [...new Map(networkRows.filter(row => row.network !== "지원 체인 확인 중").map(row => [row.chain, row])).values()];
-  return { version: 2, checkedAt: value?.checkedAt || 0, stale, errors: value?.errors || [],
+  return { version: 2, probeVersion: value?.probeVersion || 1, checkedAt: value?.checkedAt || 0, stale, errors: value?.errors || [],
     coverage: { total: chains.length, configured: chains.filter(row => row.directConfigured).length,
       responding: chains.filter(row => row.source === "rpc" && row.samples > 0 && row.blockState !== "source_error").length,
       exchangeOnly: chains.filter(row => !row.directConfigured && row.source === "upbit").length,

@@ -4797,7 +4797,7 @@ export class BoardStore {
         .map(row => [row.chain, { chain: row.chain, network: row.network, samples: row.samples,
           proposed: value.probes?.[row.chain]?.proposed,
           sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error })) }])).values()];
-      return jsonResponse({ implementation: 7, monitorVersion: 2, checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
+      return jsonResponse({ implementation: 7, monitorVersion: 3, probeVersion: result.probeVersion, checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
         coinCounts: Object.fromEntries(["upbit", "bithumb"].map(board => [board, new Set(result.rows.filter(row => row.exchange === board).map(row => row.symbol)).size])),
         rowCount: result.rows.length, blockCovered: result.rows.filter(row => ["normal", "node_delayed", "rpc_delayed", "halt_suspected", "checking"].includes(row.blockState)).length,

@@ -158,6 +158,11 @@ test("native head adapters validate chain-specific shapes, units, mainnet identi
   assert.throws(() => parseMonitorHead("cosmos", { result: { sync_info: { catching_up: true } } }), /unsynced/);
   assert.throws(() => parseMonitorHead("bitcoin", { chain: "test", blocks: 100 }), /wrong/);
   assert.throws(() => parseMonitorHead("xrp", { result: { validated: false } }), /unvalidated/);
+  assert.equal(parseMonitorHead("blockchair", { data: { blocks: 150, best_block_height: 100, best_block_time: iso } }).height, 100,
+    "total block counts can include orphaned blocks and are not the canonical tip height");
+  assert.deepEqual(parseMonitorHead("doge-height", { name: "DOGE.main", height: 100 }), { height: 100, at: null });
+  assert.throws(() => parseMonitorHead("doge-height", { name: "DOGE.test", height: 100 }), /wrong/);
+  assert.throws(() => parseMonitorHead("ton-info", { last: { workchain: 0, seqno: 100 } }), /masterchain/);
 });
 
 test("height-only probes observe progression without inventing block times, retain clocks on failure and detect a sustained halt", async () => {
@@ -228,6 +233,20 @@ test("every watched registered chain is dispatched each cycle in bounded shards,
   const view = publicChainMonitor(result, now);
   assert.equal(view.coverage.configured, registry.length);
   assert.equal(view.coverage.responding, registry.length);
+  assert.equal(view.probeVersion, 2, "production readiness must include a completed expanded probe cycle");
   assert.equal(view.coverage.unidentifiedAssets, registry.length);
   assert.equal(view.coverage.total, registry.length, "unidentified assets must not inflate the unique-chain denominator");
+});
+
+test("unregistered ICP network aliases share coverage without becoming a direct or global-chain health claim", async () => {
+  const f = fixture(), value = await f.run(), at = f.now();
+  value.catalogs.upbit.rows = [{ symbol: "ICP", name: "Internet Computer" }];
+  value.catalogs.bithumb.rows = [{ symbol: "ICP", name: "Internet Computer" }];
+  value.wallets = [{ symbol: "ICP", net: "ICP", name: "Internet Computer Protocol", wallet: "working" }];
+  value.networks.ICP = { at, networks: [{ name: "Internet Computer", key: "N0100" }] };
+  const result = publicChainMonitor(value, at);
+  assert.equal(result.coverage.total, 1);
+  assert.equal(result.coverage.configured, 0);
+  assert.equal(result.coverage.unconnected.length, 1);
+  assert.ok(result.rows.filter(row => row.scope === "supported").every(row => !row.directConfigured));
 });
