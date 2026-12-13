@@ -138,7 +138,7 @@ CM_CHAINS.push(
   cmNative("stacks", ["Stacks", "STX"], "stacks", ["https://api.hiro.so/extended/v1/block?limit=1", "https://api.mainnet.hiro.so/extended/v1/block?limit=1"]),
   cmNative("aelf", ["AELF", "ELF"], "aelf", ["https://aelf-public-node.aelf.io/api/blockChain/chainStatus", "https://explorer.aelf.io/api/blockChain/chainStatus"]),
   cmNative("iost", ["IOST"], "iost", ["https://api.iost.io/getChainInfo", "https://api.iost.in/getChainInfo"]),
-  cmNative("mina", ["Mina", "MINA"], "mina", ["https://api.minascan.io/node/mainnet/v1/graphql", "https://proxy.mainnet.minaexplorer.com/graphql"]),
+  cmNative("mina", ["Mina", "MINA"], "mina", ["https://api.minascan.io/node/mainnet/v1/graphql", "https://proxy.mainnet.minaexplorer.com/graphql"], 20),
   cmNative("casper", ["Casper", "CSPR"], "casper", ["https://node.mainnet.casper.network/rpc", "https://rpc.mainnet.casperlabs.io/rpc"]),
   cmNative("sia", ["Siacoin", "Sia", "SC"], "sia", ["https://api.siascan.com/consensus/state"], 60),
   cmNative("luniverse", ["Luniverse", "LUNI"], "luniverse", ["https://api.luniverse.io/scan/v1.0/chains/0/blocks?limit=1"]),
