@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 
 const workerUrl = new URL("./cloudflare-worker.js", import.meta.url);
 const source = (await readFile(workerUrl, "utf8"))
-  .replace('import { chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor } from "./chain-monitor.js";', ''))
+  .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor } from "./chain-monitor.js";', ''))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));

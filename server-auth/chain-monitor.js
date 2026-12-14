@@ -417,18 +417,29 @@ async function cmProbe(chain, fetcher, now, previous = {}) {
       const observedSince = old.observedSince > 0 && old.observedSince <= now ? old.observedSince : now;
       const progressAt = advanced ? now : old.progressAt || null;
       const idleSince = progressAt || observedSince;
+      // Learn cadence from actual height advances; failures and sparse chains cannot establish an early halt warning.
+      const previousHeadAt = old.headCheckedAt || old.checkedAt || now;
+      const elapsed = head.at && old.at && head.at > old.at ? head.at - old.at : now - previousHeadAt;
+      const cadence = advanced && elapsed > 0 && now - previousHeadAt <= 180000 ? elapsed / (head.height - old.height) : null;
+      const cadences = (Array.isArray(old.cadences) ? old.cadences : []).filter(value => Number.isFinite(value) && value > 0).slice(-6);
+      if (cadence > 0) { cadences.push(cadence); if (cadences.length > 6) cadences.shift(); }
+      const cadenceMs = Math.max(0, ...cadences), cadenceSamples = Math.min(3, cadences.length);
+      const earlyThresholdMs = !chain.transactionDriven && threshold <= 5 * CM_MINUTE && cadenceSamples >= 3 && cadenceMs > 0 && cadenceMs <= 30000
+        ? Math.max(90000, cadenceMs * 10) : 0;
+      const earlyDelayed = !regressed && earlyThresholdMs > 0 && now - idleSince >= earlyThresholdMs;
       const status = regressed ? "error" : head.at !== null ? now - head.at > threshold ? "stale" : "fresh"
         : now - idleSince > threshold ? "stale" : progressAt ? "fresh" : "checking";
       return { url, height: head.height, at: head.at, progressAt, observedSince, checkedAt: now, validatedAt: head.validatedAt,
-        status, error: regressed ? "height_regression" : "" };
+        headCheckedAt: now, cadences, cadenceMs, cadenceSamples, earlyThresholdMs, earlyDelayed, status, error: regressed ? "height_regression" : "" };
     } catch (error) {
       return { ...old, url, status: "error", error: String(error?.message || "rpc_unavailable").slice(0, 80), checkedAt: now };
     }
   }));
   const good = providers.filter(row => row.status !== "error"), fresh = good.filter(row => row.status === "fresh");
   const stale = good.filter(row => row.status === "stale"), newest = [...good].sort((a, b) => (b.at || b.progressAt || 0) - (a.at || a.progressAt || 0))[0];
+  const earlyWarning = good.length >= 2 && good.every(row => row.earlyDelayed) && !stale.length;
   return { providers, samples: good.length, checkedAt: now, blockAt: newest?.at || null, progressAt: newest?.progressAt || null,
-    height: newest?.height || null, proposed: fresh.length ? stale.length ? "source_error" : "normal"
+    height: newest?.height || null, proposed: earlyWarning ? "early_warning" : fresh.length ? stale.length ? "source_error" : "normal"
       : stale.length && chain.transactionDriven ? "progress_idle"
         : stale.length >= 2 ? "halt_suspected" : stale.length === 1 ? "rpc_delayed" : good.length ? "checking" : "source_error" };
 }
@@ -555,15 +566,16 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
       continue;
     }
     value.chains[chain.id] = probe.checkedAt === now
-      ? { ...cmTransition(previous, probe.proposed, now), ...probe, blockAt: probe.blockAt || previous?.blockAt || null,
+      ? { ...cmTransition(previous, probe.proposed, now, probe.proposed === "early_warning"), ...probe, blockAt: probe.blockAt || previous?.blockAt || null,
         height: probe.height || previous?.height || null, source: "rpc" }
       : previous?.source === "rpc" ? previous : value.chains[chain.id];
   }
-  value.probeVersion = 4;
+  value.probeVersion = 5;
   const rows = chainMonitorRows(value, now), groups = new Map();
   for (const row of rows) {
     const key = `block:${row.chain}`;
-    if (!groups.has(key)) groups.set(key, { key, kind: "block", state: row.blockState, network: row.network, targets: [] });
+    if (!groups.has(key)) groups.set(key, { key, kind: "block", state: row.blockState, network: row.network,
+      blockAt: row.blockAt, progressAt: row.progressAt, height: row.height, samples: row.samples, source: row.source, targets: [] });
     groups.get(key).targets.push({ exchange: row.exchange, symbol: row.symbol });
     if (row.wallet !== "unknown") groups.set(`wallet:${row.id}`, { key: `wallet:${row.id}`, kind: "wallet", state: row.wallet, network: row.network,
       targets: [{ exchange: row.exchange, symbol: row.symbol }] });
@@ -572,11 +584,12 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
   for (const group of groups.values()) {
     const previous = value.eventStates[group.key];
     const normal = group.kind === "block" ? "normal" : "working";
-    const anomaly = group.kind === "block" ? ["node_delayed", "rpc_delayed", "halt_suspected"].includes(group.state) : ![normal, "unsupported"].includes(group.state);
+    const anomaly = group.kind === "block" ? ["early_warning", "node_delayed", "rpc_delayed", "halt_suspected"].includes(group.state) : ![normal, "unsupported"].includes(group.state);
     if ((anomaly || group.state === normal && previous?.incident) && previous?.state !== group.state) {
       const targets = [...new Map(group.targets.map(row => [`${row.exchange}:${row.symbol}`, row])).values()];
       value.events.unshift({ id: `${now}:${group.key}`, kind: group.kind, state: group.state, at: now,
-        network: group.network, targets, recovered: group.state === normal });
+        network: group.network, targets, recovered: group.state === normal,
+        ...(group.kind === "block" ? { blockAt: group.blockAt, progressAt: group.progressAt, height: group.height, samples: group.samples, source: group.source } : {}) });
     }
     // A failed query never closes a previously detected incident.
     if (!["source_error", "checking", "unknown", "progress_idle", "backup_monitor"].includes(group.state)) value.eventStates[group.key] = { state: group.state, incident: anomaly };

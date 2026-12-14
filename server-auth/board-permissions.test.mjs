@@ -4,7 +4,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
-  .replace('import { chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor } from "./chain-monitor.js";', ''))
+  .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor } from "./chain-monitor.js";', ''))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
@@ -160,6 +160,16 @@ test('Telegram alert settings require active login and a fresh administrator pas
   assert.equal(response.status, 200); assert.equal((await response.json()).configured, false);
   assert.equal((await f.request('/api/admin/chain-alerts/connect', 'POST', { adminPassword: f.adminPassword, chatId: 'attacker' }, f.adminToken)).status, 400);
   assert.equal((await f.request('/api/admin/chain-alerts/status', 'GET', undefined, f.adminToken)).status, 404);
+});
+
+test('Telegram holdings enrichment reuses stored market and KRW quote caches without calling an upstream API', async () => {
+  const f = await fixture(), now = Date.now();
+  f.store.readMarketData = async () => ({ generatedAt: Math.floor(now / 1000), boards: { upbit: [{ symbol: 'ETH', pair: 'ETH/KRW', priceKrw: 2 }] },
+    upbitAudit: { referenceAt: new Date(now - 86400000).toISOString(), rows: [[1, 'ETH', '100', '101']] } });
+  await f.storage.put('price-difference-quotes-v1:upbit', { observedAt: now, prices: { ETH: 3 } });
+  const result = await f.store.readChainAlertExposure([{ exchange: 'upbit', symbol: 'ETH' }]);
+  assert.equal(result['upbit:ETH'].quantity, '101'); assert.equal(result['upbit:ETH'].valueKrw, 303);
+  assert.equal(result['upbit:ETH'].priceAt, now);
 });
 
 test('member login commits recheck current membership, credentials and permissions after password verification', async () => {

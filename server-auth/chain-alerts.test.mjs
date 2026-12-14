@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { manageChainAlerts, chainAlertStatus, deliverChainAlerts } from "./chain-alerts.js";
+import { buildChainAlertExposure, manageChainAlerts, chainAlertStatus, deliverChainAlerts } from "./chain-alerts.js";
 
 class Storage {
   constructor(db = new DatabaseSync(":memory:"), data = new Map()) {
@@ -140,4 +140,90 @@ test("disabled, cleared and retired settings cannot receive new alerts; invalid 
   assert.equal((await chainAlertStatus(f.storage, f.now())).lastError, "alert_secret_unavailable");
   await f.run("clear"); assert.equal((await chainAlertStatus(f.storage)).configured, false);
   assert.equal(f.calls.length, 0);
+});
+
+test("holdings use the latest actual audit, validated Bithumb identity and fresh exchange KRW quotes without inventing missing balances", () => {
+  const now = Date.now(), at = new Date(now - 86400000).toISOString();
+  const market = { generatedAt: (now - 1200000) / 1000, boards: {
+    upbit: [{ symbol: "AAA", name: "알파", pair: "AAA/KRW", priceKrw: 99 }, { symbol: "ZERO", pair: "ZERO/KRW", priceKrw: 5 }],
+    bithumb: [{ symbol: "AAA", name: "알파", englishName: "Alpha", coinType: "C0100", pair: "AAA/KRW", priceKrw: 9 }],
+  }, upbitAudit: { referenceAt: new Date(now - 2 * 86400000).toISOString(), rows: [[1, "AAA", "1", "2"]] },
+  upbitAuditReports: [{ referenceAt: at, rows: [[1, "AAA", "9", "1,250"], [2, "ZERO", "0", "0"]] }],
+  bithumbAudit: { source: "bithumb_internal_supply", assets: { AAA: { coinType: "C0100", englishName: "Alpha", quantity: "10.5", sourceAt: (now - 1000) / 1000 } } } };
+  const targets = [{ exchange: "upbit", symbol: "AAA" }, { exchange: "upbit", symbol: "ZERO" }, { exchange: "upbit", symbol: "NEW" }, { exchange: "bithumb", symbol: "AAA" }];
+  const quotes = { upbit: { observedAt: now, prices: { AAA: 2.5 } }, bithumb: { observedAt: now, prices: { AAA: 3 } } };
+  let result = buildChainAlertExposure(market, quotes, targets, now);
+  assert.equal(result["upbit:AAA"].quantity, "1250"); assert.equal(result["upbit:AAA"].valueKrw, 3125);
+  assert.equal(result["upbit:AAA"].quantityAt, Date.parse(at)); assert.equal(result["upbit:AAA"].reportBased, true);
+  assert.equal(result["bithumb:AAA"].valueKrw, 31.5); assert.equal(result["bithumb:AAA"].reportBased, false);
+  assert.equal(result["upbit:ZERO"].quantity, "0"); assert.equal(result["upbit:ZERO"].valueKrw, 0);
+  assert.equal(result["upbit:NEW"].quantity, null); assert.equal(result["upbit:NEW"].valueKrw, null);
+  result = buildChainAlertExposure(market, {}, targets, now, { AAA: { coinType: "C0100", englishName: "Wrong Project", quantity: "9999", sourceAt: now / 1000 } });
+  assert.equal(result["bithumb:AAA"].quantity, "10.5", "an identically named ticker is not sufficient to replace a verified balance");
+  assert.equal(result["bithumb:AAA"].priceStale, true);
+  market.bithumbAudit.assets.AAA.englishName = "Wrong Project";
+  assert.equal(buildChainAlertExposure(market, quotes, targets, now)["bithumb:AAA"].quantity, null);
+  market.upbitAuditReports[0].rows.push([3, "AAA", "2", "2"]);
+  assert.equal(buildChainAlertExposure(market, quotes, targets, now)["upbit:AAA"].quantity, null, "duplicate report identities cannot silently choose one balance");
+});
+
+test("early warnings include chain evidence, per-exchange holdings, valuation and source times; enrichment failure cannot suppress an alert", async () => {
+  const f = fixture(); await f.connect(); const value = monitor(f.now(), "early_warning");
+  value.events[0].blockAt = f.now() - 120000; value.events[0].height = 100;
+  let reads = 0;
+  const exposure = async () => { reads++; return { "upbit:AAA": { name: "알파", quantity: "9007199254740993.001", quantityAt: f.now() - 86400000,
+    valueKrw: 123000, priceKrw: 10, priceAt: f.now() } }; };
+  await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now(), exposure);
+  await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now(), exposure);
+  assert.equal(reads, 1); assert.equal(f.calls.length, 1);
+  const text = f.calls[0].body.text;
+  assert.match(text, /조기 경보/); assert.match(text, /마지막 블록:.*#100/);
+  assert.match(text, /알파 \(AAA\)/); assert.match(text, /9,007,199,254,740,993\.001개/);
+  assert.match(text, /내부시총\(보유평가액\): 약 123,000원/); assert.match(text, /실시간 아님/);
+  assert.match(text, /체인별 수량이 아닙니다/); assert.match(text, /보유수량\(실사\): 미확인/);
+  f.advance(60000); const next = monitor(f.now());
+  await deliverChainAlerts(f.storage, f.env, next, f.fetcher, f.now(), async () => { throw new Error("unavailable"); });
+  assert.match(f.calls.at(-1).body.text, /블록 진행 중단 의심/);
+  assert.match(f.calls.at(-1).body.text, /내부시총\(보유평가액\): 미확인/);
+});
+
+test("large incidents retain every affected coin in bounded durable pages and new incidents take precedence over continuation pages", async () => {
+  const f = fixture(); await f.connect(); const value = monitor(f.now());
+  value.catalogs.upbit.rows = Array.from({ length: 200 }, (_, index) => ({ symbol: `ASSET${index}`, name: `Asset ${index}` }));
+  value.wallets = value.catalogs.upbit.rows.map(row => ({ symbol: row.symbol, net: "ETH", name: "Ethereum", wallet: "working" }));
+  await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
+  assert.ok((await chainAlertStatus(f.storage, f.now())).pending > 0);
+  f.advance(60000); const before = f.calls.length;
+  value.checkedAt = f.now(); value.chains.ethereum.checkedAt = f.now();
+  value.catalogs.upbit.rows.push({ symbol: "CFX", name: "Conflux" });
+  value.wallets.push({ symbol: "CFX", net: "CFXEVM", name: "Conflux eSpace", wallet: "working" });
+  value.chains["conflux-espace"] = { state: "halt_suspected", since: f.now(), checkedAt: f.now(), source: "rpc", samples: 2 };
+  value.events.unshift({ id: `${f.now()}:block:conflux-espace`, kind: "block", state: "halt_suspected", at: f.now(), network: "Conflux eSpace" });
+  await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
+  assert.match(f.calls[before].body.text, /Conflux eSpace/, "a new chain incident must not wait behind holdings continuation pages");
+  for (let turn = 0; turn < 20 && (await chainAlertStatus(f.storage, f.now())).pending; turn++)
+    await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
+  const messages = f.calls.map(call => call.body.text), all = messages.join("\n");
+  assert.ok(messages.every(text => text.length <= 3500));
+  for (let index = 0; index < 200; index++) assert.equal(all.split(`(ASSET${index})`).length - 1, 1);
+  assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
+});
+
+test("partial page insertion rolls back both the queue and event cursor so retry preserves the complete incident", async () => {
+  const f = fixture(); await f.connect(); const value = monitor(f.now()), exec = f.storage.sql.exec;
+  value.catalogs.upbit.rows = Array.from({ length: 60 }, (_, index) => ({ symbol: `ASSET${index}`, name: `Asset ${index}` }));
+  value.wallets = value.catalogs.upbit.rows.map(row => ({ symbol: row.symbol, net: "ETH", name: "Ethereum", wallet: "working" }));
+  let inserts = 0;
+  f.storage.sql.exec = (sql, ...bindings) => {
+    if (sql.startsWith("INSERT OR IGNORE INTO chain_alert_outbox") && ++inserts === 2) throw new Error("synthetic_queue_write_failure");
+    return exec(sql, ...bindings);
+  };
+  await assert.rejects(() => deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now()), /queue_write_failure/);
+  assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
+  assert.equal(await f.storage.get("chain-alert-cursor-v1"), undefined);
+  f.storage.sql.exec = exec;
+  await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
+  while ((await chainAlertStatus(f.storage, f.now())).pending) await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
+  const text = f.calls.map(call => call.body.text).join("\n");
+  for (let index = 0; index < 60; index++) assert.equal(text.split(`(ASSET${index})`).length - 1, 1);
 });

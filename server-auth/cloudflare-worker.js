@@ -1,7 +1,7 @@
 import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
-import { chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";
+import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -3183,7 +3183,7 @@ export class BoardStore {
       if (!response.ok) throw new Error("chain_probe_batch_failed");
       return response.json();
     }).then(async value => {
-      if (!this.chainAlertDeliveryPromise) this.chainAlertDeliveryPromise = deliverChainAlerts(this.state.storage, this.env, value)
+      if (!this.chainAlertDeliveryPromise) this.chainAlertDeliveryPromise = deliverChainAlerts(this.state.storage, this.env, value, fetch, Date.now(), targets => this.readChainAlertExposure(targets))
         .catch(() => { console.error("chain_alert_delivery_failed"); }).finally(() => { this.chainAlertDeliveryPromise = null; });
       if (this.state.waitUntil) this.state.waitUntil(this.chainAlertDeliveryPromise);
       else await this.chainAlertDeliveryPromise;
@@ -3191,6 +3191,14 @@ export class BoardStore {
     })
       .finally(() => { this.chainMonitorPromise = null; });
     return this.chainMonitorPromise;
+  }
+
+  async readChainAlertExposure(targets) {
+    const [market, upbit, bithumb] = await Promise.all([this.readMarketData(),
+      this.state.storage.get("price-difference-quotes-v1:upbit"), this.state.storage.get("price-difference-quotes-v1:bithumb")]);
+    const wanted = new Set(targets.filter(target => target.exchange === "bithumb").map(target => target.symbol));
+    const live = Object.fromEntries([...(this.bithumbAuditCache?.values() || [])].map(entry => entry.value).filter(row => wanted.has(row.symbol)).map(row => [row.symbol, row]));
+    return buildChainAlertExposure(market, { upbit, bithumb }, targets, Date.now(), live);
   }
 
   async handleChainMonitorRequest() {
@@ -4806,19 +4814,22 @@ export class BoardStore {
           proposed: value.probes?.[row.chain]?.proposed,
           sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error })) }])).values()];
       const alertStatus = await chainAlertStatus(this.state.storage);
-      return jsonResponse({ implementation: 7, monitorVersion: 6, probeVersion: result.probeVersion,
+      const exposure = Object.values(await this.readChainAlertExposure(result.rows.filter(row => row.scope === "supported")));
+      return jsonResponse({ implementation: 7, monitorVersion: 7, probeVersion: result.probeVersion, alertFormatVersion: 2,
         referenceRows: result.rows.filter(row => row.scope === "related").length,
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
         notifications: { configured: alertStatus.configured, connected: alertStatus.connected, enabled: alertStatus.enabled,
           pending: alertStatus.pending, lastError: alertStatus.lastError },
+        holdingsCoverage: { targets: exposure.length, quantities: exposure.filter(row => row.quantity !== null).length,
+          valuations: exposure.filter(row => row.valueKrw !== null).length },
         backupMonitoring: [...new Map(result.rows.filter(row => row.source === "upbit_backup").map(row => [row.chain,
           { chain: row.chain, state: row.blockState, blockAt: row.blockAt, checkedAt: row.sourceCheckedAt }])).values()],
         coinCounts: Object.fromEntries(["upbit", "bithumb"].map(board => [board, new Set(result.rows.filter(row => row.exchange === board).map(row => row.symbol)).size])),
-        rowCount: result.rows.length, blockCovered: result.rows.filter(row => ["normal", "node_delayed", "rpc_delayed", "halt_suspected", "checking", "backup_monitor"].includes(row.blockState)).length,
+        rowCount: result.rows.length, blockCovered: result.rows.filter(row => ["normal", "early_warning", "node_delayed", "rpc_delayed", "halt_suspected", "checking", "backup_monitor"].includes(row.blockState)).length,
         blockUnknown: result.rows.filter(row => row.scope !== "asset" && ["unknown", "source_error"].includes(row.blockState)).length,
         unconnectedNetworks: [...new Set(result.rows.filter(row => row.scope === "supported" && row.blockState === "unknown").map(row => row.network))].slice(0, 30),
-        anomalies: result.rows.filter(row => ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.blockState)).map(row => ({ exchange: row.exchange, symbol: row.symbol, network: row.network, state: row.blockState })),
+        anomalies: result.rows.filter(row => ["early_warning", "node_delayed", "rpc_delayed", "halt_suspected"].includes(row.blockState)).map(row => ({ exchange: row.exchange, symbol: row.symbol, network: row.network, state: row.blockState })),
         cfx: result.rows.filter(row => row.symbol === "CFX"), events: result.events.slice(0, 5) }, 200, this.env);
     }
     const started = Date.now();

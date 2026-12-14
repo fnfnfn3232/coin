@@ -263,7 +263,7 @@ test("every watched registered chain is dispatched each cycle in bounded shards,
   const view = publicChainMonitor(result, now);
   assert.equal(view.coverage.configured, registry.length);
   assert.equal(view.coverage.responding, registry.length);
-  assert.equal(view.probeVersion, 4, "production readiness must include a completed fallback-capable probe cycle");
+  assert.equal(view.probeVersion, 5, "production readiness must include a completed early-warning-capable probe cycle");
   assert.equal(view.coverage.unidentifiedAssets, registry.length);
   assert.equal(view.coverage.total, registry.length, "unidentified assets must not inflate the unique-chain denominator");
 });
@@ -279,4 +279,34 @@ test("unregistered ICP network aliases share coverage without becoming a direct 
   assert.equal(result.coverage.configured, 0);
   assert.equal(result.coverage.unconnected.length, 1);
   assert.ok(result.rows.filter(row => row.scope === "supported").every(row => !row.directConfigured));
+});
+
+test("learned fast-chain stagnation alerts before the full halt threshold without labeling slow chains or one lagging source as a whole-chain early warning", async () => {
+  let now = Date.now(), height = 100, blockAt = now - 1000, divergent = false;
+  const fetcher = async (url, options) => {
+    const method = JSON.parse(options.body).method;
+    if (method === "eth_chainId") return Response.json({ result: "0x1" });
+    const fresh = divergent && url.includes("tenderly");
+    return Response.json({ result: { number: `0x${(height + (fresh ? 100 : 0)).toString(16)}`, timestamp: `0x${Math.floor((fresh ? now : blockAt) / 1000).toString(16)}` } });
+  };
+  let value = await probeChainMonitorBatch(["ethereum"], {}, fetcher, now);
+  for (let sample = 0; sample < 3; sample++) {
+    now += 60000; height += 5; blockAt = now - 1000;
+    value = await probeChainMonitorBatch(["ethereum"], value, fetcher, now);
+  }
+  now += 60000; value = await probeChainMonitorBatch(["ethereum"], value, fetcher, now);
+  assert.equal(value.ethereum.proposed, "normal");
+  now += 60000; value = await probeChainMonitorBatch(["ethereum"], value, fetcher, now);
+  assert.equal(value.ethereum.proposed, "early_warning");
+  assert.ok(now - value.ethereum.blockAt < 300000, "the warning must not wait for the original five-minute threshold");
+  const f = fixture();
+  const collected = await collectChainMonitor(f.storage, async () => null, async url => Response.json(url.includes("market/all")
+    ? [{ market: "KRW-ETH", korean_name: "Ethereum", english_name: "Ethereum" }]
+    : url.includes("network/wallet") ? [{ currency: "ETH", net_type: "ETH", network_name: "Ethereum", wallet_state: "working", block_state: "normal", block_height: height, block_updated_at: new Date(now).toISOString() }]
+      : { status: "0000", data: { ETH: { deposit_status: 1, withdrawal_status: 1 } } }), now, async () => value);
+  assert.equal(publicChainMonitor(collected, now).rows.find(row => row.chain === "ethereum").blockState, "early_warning");
+  assert.ok(collected.events.some(event => event.state === "early_warning" && event.height === height));
+  divergent = true; now += 60000;
+  value = await probeChainMonitorBatch(["ethereum"], value, fetcher, now);
+  assert.notEqual(value.ethereum.proposed, "early_warning");
 });

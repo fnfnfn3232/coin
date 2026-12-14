@@ -2,8 +2,8 @@ import { publicChainMonitor } from "./chain-monitor.js";
 
 const ALERT_CONFIG = "chain-alert-config-v1";
 const ALERT_CURSOR = "chain-alert-cursor-v1";
-const BLOCK_ALERTS = new Set(["halt_suspected", "rpc_delayed", "node_delayed"]);
-const LABELS = { halt_suspected: "블록 진행 중단 의심", rpc_delayed: "직접 조회 블록 지연", node_delayed: "거래소 노드 블록 갱신 지연", normal: "블록 진행 복구" };
+const BLOCK_ALERTS = new Set(["early_warning", "halt_suspected", "rpc_delayed", "node_delayed"]);
+const LABELS = { early_warning: "조기 경보 · 복수 조회처 블록 정체", halt_suspected: "블록 진행 중단 의심", rpc_delayed: "직접 조회 블록 지연", node_delayed: "거래소 노드 블록 갱신 지연", normal: "블록 진행 복구" };
 const tokenValid = token => typeof token === "string" && /^\d{5,20}:[A-Za-z0-9_-]{20,120}$/.test(token);
 const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map(value => value.toString(16).padStart(2, "0")).join("");
 
@@ -62,6 +62,8 @@ async function telegram(token, method, body = {}, fetcher = fetch) {
 
 function alertTable(storage) {
   storage.sql.exec("CREATE TABLE IF NOT EXISTS chain_alert_outbox_v1 (id TEXT PRIMARY KEY, config_id TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, next_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0)");
+  if (!storage.sql.exec("PRAGMA table_info(chain_alert_outbox_v1)").toArray().some(column => column.name === "priority"))
+    storage.sql.exec("ALTER TABLE chain_alert_outbox_v1 ADD COLUMN priority INTEGER NOT NULL DEFAULT 0");
   storage.sql.exec("CREATE INDEX IF NOT EXISTS chain_alert_outbox_due_v1 ON chain_alert_outbox_v1(config_id, sent_at, next_at, at)");
 }
 
@@ -128,23 +130,93 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
   return chainAlertStatus(storage, now);
 }
 
-function alertText(event) {
+const validTarget = target => ["upbit", "bithumb"].includes(target?.exchange) && /^[A-Z0-9]{1,40}$/.test(target.symbol || "");
+const positive = value => ["number", "string"].includes(typeof value) && value !== "" && Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
+const validClock = (at, now) => Number.isFinite(at) && at > 0 && at <= now + 60000;
+const alertTime = at => at ? new Date(at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", hour12: false }) : "미확인";
+function alertQuantity(value) {
+  const raw = String(value ?? "").trim();
+  if (!/^(?:\d{1,40}|\d{1,3}(?:,\d{3}){1,13})(?:\.\d{1,18})?$/.test(raw)) return null;
+  return raw.replaceAll(",", "");
+}
+
+export function buildChainAlertExposure(market, quotes, targets, now = Date.now(), liveAssets = {}) {
+  const reports = [...(Array.isArray(market?.upbitAuditReports) ? market.upbitAuditReports : []), market?.upbitAudit]
+    .filter(report => Array.isArray(report?.rows) && report.rows.length > 0 && validClock(Date.parse(report.referenceAt), now))
+    .sort((a, b) => Date.parse(b.referenceAt) - Date.parse(a.referenceAt));
+  const report = reports[0], reportRows = new Map();
+  for (const row of report?.rows || []) if (Array.isArray(row) && typeof row[1] === "string")
+    reportRows.set(row[1], reportRows.has(row[1]) ? null : row);
+  const boards = Object.fromEntries(["upbit", "bithumb"].map(exchange => [exchange,
+    new Map((market?.boards?.[exchange] || []).filter(row => row.pair === `${row.symbol}/KRW`).map(row => [row.symbol, row]))]));
+  const result = {};
+  for (const target of targets.filter(validTarget)) {
+    const { exchange, symbol } = target, row = boards[exchange].get(symbol);
+    let quantity = null, quantityAt = 0, quantityStale = false, reportBased = exchange === "upbit";
+    if (reportBased) {
+      quantity = alertQuantity(reportRows.get(symbol)?.[3]); quantityAt = Date.parse(report?.referenceAt) || 0;
+    } else if (row?.coinType && row.englishName) {
+      const seed = market?.bithumbAudit?.source === "bithumb_internal_supply" && market.bithumbAudit.assets?.[symbol];
+      const info = [seed, liveAssets[symbol]].filter(item => item?.coinType === row.coinType && item.englishName === row.englishName
+        && validClock(Number(item.sourceAt) * 1000, now) && alertQuantity(item.quantity) !== null)
+        .sort((a, b) => b.sourceAt - a.sourceAt)[0];
+      if (info) { quantity = alertQuantity(info.quantity); quantityAt = Number(info.sourceAt) * 1000; quantityStale = Boolean(info.quantityError) || now - quantityAt > 1800000; }
+    }
+    const live = quotes?.[exchange], liveAt = Number(live?.observedAt);
+    const freshPrice = validClock(liveAt, now) && now - liveAt <= 120000 ? positive(live.prices?.[symbol]) : null;
+    const snapshotAt = Number(market?.generatedAt) * 1000;
+    const snapshotPrice = validClock(snapshotAt, now) ? positive(row?.priceKrw) : null;
+    const priceKrw = freshPrice ?? snapshotPrice, priceAt = freshPrice !== null ? liveAt : snapshotPrice !== null ? snapshotAt : 0;
+    const valueKrw = quantity !== null && priceKrw !== null ? Number(quantity) * priceKrw : null;
+    result[`${exchange}:${symbol}`] = { name: String(row?.name || row?.koreanName || target.name || symbol).slice(0, 100), quantity,
+      quantityAt, quantityStale, reportBased, priceKrw, priceAt, priceStale: priceAt > 0 && (now - priceAt > 600000 || freshPrice === null && row?.priceStale === true),
+      valueKrw: Number.isFinite(valueKrw) ? valueKrw : null };
+  }
+  return result;
+}
+
+function exposureText(target, info = {}) {
+  const { exchange, symbol } = target;
+  const quantity = alertQuantity(info.quantity), [whole, fraction] = (quantity || "").split(".");
+  const amount = quantity !== null ? `${BigInt(whole).toLocaleString("ko-KR")}${fraction ? `.${fraction}` : ""}개` : "미확인";
+  const report = exchange === "upbit";
+  const value = Number.isFinite(info.valueKrw) && info.valueKrw !== null
+    ? `약 ${info.valueKrw.toLocaleString("ko-KR", { maximumFractionDigits: 0 })}원` : "미확인";
+  const source = report ? `실사보고서 ${alertTime(info.quantityAt)} · 수량 반올림, 실시간 아님`
+    : `수량 기준 ${alertTime(info.quantityAt)}${info.quantityStale ? " · 이전 자료" : ""}`;
+  return [`${exchange === "upbit" ? "업비트" : "빗썸"} · ${String(info.name || target.name || symbol).replace(/[\r\n]+/g, " ").slice(0, 100)} (${symbol})`,
+    `보유수량${report ? "(실사)" : "(내부 유통량)"}: ${amount}`, `내부시총(보유평가액): ${value}`, source,
+    `가격: ${positive(info.priceKrw) !== null ? `${Number(info.priceKrw).toLocaleString("ko-KR", { maximumFractionDigits: 8 })}원` : "미확인"} · ${alertTime(info.priceAt)}${info.priceStale ? " · 이전 가격" : ""}`].join("\n");
+}
+
+function alertText(event, exposure = {}) {
   const byExchange = new Map();
   for (const target of event.targets || []) {
-    if (!["upbit", "bithumb"].includes(target.exchange) || !/^[A-Z0-9]{1,40}$/.test(target.symbol || "")) continue;
+    if (!validTarget(target)) continue;
     if (!byExchange.has(target.exchange)) byExchange.set(target.exchange, new Set());
     byExchange.get(target.exchange).add(target.symbol);
   }
   const targets = [...byExchange].map(([exchange, symbols]) => `${exchange === "upbit" ? "업비트 원화" : "빗썸 원화"}: ${[...symbols].slice(0, 30).join(", ")}${symbols.size > 30 ? ` 외 ${symbols.size - 30}개` : ""}`).join("\n");
-  const time = new Date(event.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", hour12: false });
-  return [`[블록 감시] ${LABELS[event.state]}`, String(event.network || "").slice(0, 100), `감지: ${time} (한국시간)`, targets,
-    event.state === "halt_suspected" ? "복수 조회처에서 정체를 확인한 중단 의심입니다. 거래소 입출금 중단 확정은 아닙니다."
+  const caution = event.state === "early_warning" ? "평소 빠르게 진행하던 복수 조회처의 블록 높이가 함께 정체되어 먼저 알립니다. 중단 확정이나 거래소 입출금 중단 확정은 아닙니다."
+    : event.state === "halt_suspected" ? "복수 조회처에서 정체를 확인한 중단 의심입니다. 거래소 입출금 중단 확정은 아닙니다."
       : event.state === "rpc_delayed" ? "직접 조회처의 지연입니다. 체인 전체 중단 확정은 아닙니다."
-        : event.state === "node_delayed" ? "거래소 보조 노드의 갱신 지연입니다. 체인 전체 중단 확정은 아닙니다." : "블록 진행의 정상 복구를 확인했습니다.",
-    "https://fnfnfn3232.github.io/coin/"].filter(Boolean).join("\n").slice(0, 3500);
+      : event.state === "node_delayed" ? "거래소 보조 노드의 갱신 지연입니다. 체인 전체 중단 확정은 아닙니다." : "블록 진행의 정상 복구를 확인했습니다.";
+  const header = [`[블록 감시] ${LABELS[event.state]}`, String(event.network || "").slice(0, 100), `감지: ${alertTime(event.at)} (한국시간)`, targets,
+    event.blockAt ? `마지막 블록: ${alertTime(event.blockAt)}${event.height ? ` · #${event.height}` : ""}`
+      : event.progressAt ? `마지막 진행 관측: ${alertTime(event.progressAt)}${event.height ? ` · #${event.height}` : ""}` : "", caution].filter(Boolean).join("\n");
+  const footer = "보유수량은 코인 전체 기준이며 체인별 수량이 아닙니다. 내부시총은 보유수량×표시가격인 평가액입니다.\nhttps://fnfnfn3232.github.io/coin/";
+  const details = [...new Map((event.targets || []).filter(validTarget).map(target => [`${target.exchange}:${target.symbol}`, target])).values()]
+    .map(target => exposureText(target, exposure[`${target.exchange}:${target.symbol}`]));
+  const parts = []; let page = header;
+  for (const detail of details) {
+    if (page.length + detail.length + footer.length + 40 > 3500) { parts.push(page); page = `[블록 감시 보유정보] ${String(event.network || "").slice(0, 100)}\n감지: ${alertTime(event.at)}`; }
+    page += `\n\n${detail}`;
+  }
+  parts.push(page);
+  return parts.map((part, index) => `${part}\n\n${footer}${parts.length > 1 ? `\n${index + 1}/${parts.length}` : ""}`);
 }
 
-export async function deliverChainAlerts(storage, env, value, fetcher = fetch, now = Date.now()) {
+export async function deliverChainAlerts(storage, env, value, fetcher = fetch, now = Date.now(), readExposure = async () => ({})) {
   const config = await storage.get(ALERT_CONFIG);
   if (!config?.enabled || !config.chatId) return;
   alertTable(storage);
@@ -153,7 +225,7 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
   const targets = new Map();
   for (const row of rows) {
     if (!targets.has(row.chain)) targets.set(row.chain, []);
-    targets.get(row.chain).push({ exchange: row.exchange, symbol: row.symbol });
+    targets.get(row.chain).push({ exchange: row.exchange, symbol: row.symbol, name: row.name });
   }
   const events = (snapshot.stale ? [] : value.events || []).filter(event => event.kind === "block" && (BLOCK_ALERTS.has(event.state) || event.recovered && event.state === "normal") && event.at >= config.since && event.at <= now + 10000)
     .map(event => ({ ...event, chain: event.id.split(":block:")[1] })).filter(event => targets.has(event.chain));
@@ -161,9 +233,19 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
     const state = value.chains?.[chain];
     if (BLOCK_ALERTS.has(state?.state) && !events.some(event => event.chain === chain && event.state === state.state))
       events.push({ id: `seed:${chain}:${state.state}:${state.since || config.since}`, chain, at: Math.max(config.since, state.since || config.since),
-        state: state.state, network: rows.find(row => row.chain === chain).network, targets: list });
+        state: state.state, network: rows.find(row => row.chain === chain).network, targets: list,
+        blockAt: state.blockAt, progressAt: state.progressAt, height: state.height, samples: state.samples, source: state.source });
   }
   events.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  const previousCursor = await storage.get(ALERT_CURSOR) || {};
+  const due = events.filter(event => !previousCursor[event.chain] || event.at > previousCursor[event.chain].at
+    || event.at === previousCursor[event.chain].at && event.id > previousCursor[event.chain].id);
+  let exposure = {}, timeout;
+  if (due.length) try {
+    exposure = await Promise.race([Promise.resolve().then(() => readExposure(due.flatMap(event => targets.get(event.chain)))),
+      new Promise(resolve => { timeout = setTimeout(() => resolve({}), 2000); })]) || {};
+  } catch { /* Missing holdings must never suppress a block alert. */ }
+  finally { clearTimeout(timeout); }
   await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG);
     if (current?.id !== config.id || !current.enabled) return;
@@ -174,11 +256,12 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
       const old = cursor[event.chain];
       if (old && (event.at < old.at || event.at === old.at && event.id <= old.id)) continue;
       if (event.recovered && !old?.incident) { cursor[event.chain] = { at: event.at, id: event.id, incident: false }; continue; }
-      if (queued >= 4096) { overflow = true; break; }
-      storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at) VALUES (?, ?, ?, ?, ?)", `${config.id}:${event.id}`, config.id,
-        alertText({ ...event, targets: targets.get(event.chain) }), event.at, now);
+      const parts = alertText({ ...event, targets: targets.get(event.chain) }, exposure);
+      if (queued + parts.length > 4096) { overflow = true; break; }
+      for (let part = 0; part < parts.length; part++) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority) VALUES (?, ?, ?, ?, ?, ?)",
+        `${config.id}:${event.id}${part ? `:part:${String(part).padStart(5, "0")}` : ""}`, config.id, parts[part], event.at, now, part ? 1 : 0);
       cursor[event.chain] = { at: event.at, id: event.id, incident: BLOCK_ALERTS.has(event.state) };
-      queued++;
+      queued += parts.length;
     }
     await tx.put(ALERT_CURSOR, cursor);
     if (overflow || current.seed && !snapshot.stale) await tx.put(ALERT_CONFIG, { ...current, seed: overflow, ...(overflow ? { lastError: "telegram_queue_full" } : {}) });
@@ -194,7 +277,7 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
     const current = await storage.get(ALERT_CONFIG);
     if (current?.id !== config.id || !current.enabled) break;
     const item = await storage.transaction(async tx => {
-      const row = storage.sql.exec("SELECT id, text, attempts FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND next_at <= ? ORDER BY at, id LIMIT 1", config.id, now).toArray()[0];
+      const row = storage.sql.exec("SELECT id, text, attempts FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND next_at <= ? ORDER BY priority, at, id LIMIT 1", config.id, now).toArray()[0];
       if (!row) return null;
       storage.sql.exec("UPDATE chain_alert_outbox_v1 SET next_at = ?, attempts = attempts + 1 WHERE id = ?", now + 60000, row.id);
       return row;

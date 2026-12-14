@@ -63,7 +63,7 @@ async function main() {
     await page.evaluate(() => {
       const row = chainMonitorState.data.rows[0];
       chainMonitorState.data = { ...chainMonitorState.data, rows: [
-        ['HEALTHY', 'normal', 0], ['WALLET', 'normal', 0], ['NODE', 'node_delayed', 30],
+        ['HEALTHY', 'normal', 0], ['WALLET', 'normal', 0], ['NODE', 'node_delayed', 30], ['EARLY', 'early_warning', 60],
         ['HALTOLD', 'halt_suspected', 10], ['RPC', 'rpc_delayed', 40], ['HALTNEW', 'halt_suspected', 50],
         ['BACKUP', 'backup_monitor', 0], ['PRIOR', 'backup_monitor', 20],
       ].map(([symbol, blockState, stateSince]) => ({ ...row, id: symbol, symbol, chain: symbol, blockState, stateSince,
@@ -72,7 +72,8 @@ async function main() {
       renderChainMonitorPanel();
     });
     assert.deepEqual(await page.locator('[data-monitor-row]').evaluateAll(rows => rows.map(row => row.dataset.monitorRow)),
-      ['upbit:HALTNEW', 'upbit:PRIOR', 'upbit:HALTOLD', 'upbit:RPC', 'upbit:NODE']);
+      ['upbit:HALTNEW', 'upbit:PRIOR', 'upbit:HALTOLD', 'upbit:EARLY', 'upbit:RPC', 'upbit:NODE']);
+    assert.match(await page.locator('[data-monitor-row="upbit:EARLY"]').innerText(), /조기 경보/);
     assert.match(await page.locator('[data-monitor-row="upbit:PRIOR"]').innerText(), /마지막 확인: 블록 진행 중단 의심/);
     await page.locator('[data-monitor-mode="all"]').click();
     await page.locator('[data-monitor-row="upbit:BACKUP"] .monitor-chain-details summary').click();

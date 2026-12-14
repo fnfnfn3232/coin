@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-mYJrHtSX/ztUvSVIlcgjWEjRrxYOe/+Q/5N4aO+uIc4='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-FmYJzY4pCmuiy1ySjvpoYXea+Jqa3npa526d3k8k1JY='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -13578,22 +13578,22 @@
         renderNewsPanel();
       }
 
-      const MONITOR_BLOCK_LABELS = { normal: "블록 진행 정상", node_delayed: "거래소 블록 갱신 지연", rpc_delayed: "직접 조회 블록 지연", halt_suspected: "블록 진행 중단 의심",
+      const MONITOR_BLOCK_LABELS = { normal: "블록 진행 정상", early_warning: "조기 경보 · 블록 정체", node_delayed: "거래소 블록 갱신 지연", rpc_delayed: "직접 조회 블록 지연", halt_suspected: "블록 진행 중단 의심",
         source_error: "조회 장애", checking: "연속 확인 중", progress_idle: "새 블록 없음 · 중단 미확정", backup_monitor: "보조 감시 중", unknown: "블록 감시 미연결" };
       const MONITOR_WALLET_LABELS = { working: "입출금 가능", paused: "입출금 중단", deposit_only: "출금 중단", withdraw_only: "입금 중단", unsupported: "입출금 미지원", unknown: "입출금 확인 불가" };
       const monitorTime = at => at ? new Date(at).toLocaleString("ko-KR", { hour12: false }) : "-";
-      const monitorBlockAlert = row => ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.blockState)
-        || ["unknown", "source_error", "backup_monitor"].includes(row.blockState) && ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.lastKnownBlockState);
+      const monitorBlockAlert = row => ["early_warning", "node_delayed", "rpc_delayed", "halt_suspected"].includes(row.blockState)
+        || ["unknown", "source_error", "backup_monitor"].includes(row.blockState) && ["early_warning", "node_delayed", "rpc_delayed", "halt_suspected"].includes(row.lastKnownBlockState);
       const monitorAlert = row => monitorBlockAlert(row) || ["paused", "deposit_only", "withdraw_only"].includes(row.wallet)
         || row.wallet === "unknown" && ["paused", "deposit_only", "withdraw_only"].includes(row.lastKnownWallet);
       function monitorTone(value) {
         return ["paused", "halt_suspected", "deposit_only", "withdraw_only"].includes(value) ? "monitor-danger"
-          : ["node_delayed", "rpc_delayed"].includes(value) ? "monitor-warning" : ["working", "normal"].includes(value) ? "monitor-normal" : "monitor-unknown";
+          : ["early_warning", "node_delayed", "rpc_delayed"].includes(value) ? "monitor-warning" : ["working", "normal"].includes(value) ? "monitor-normal" : "monitor-unknown";
       }
 
       function monitorBlockPriority(row) {
         const state = ["source_error", "unknown", "backup_monitor"].includes(row.blockState) && monitorBlockAlert(row) ? row.lastKnownBlockState : row.blockState;
-        return ({ halt_suspected: 0, rpc_delayed: 1, node_delayed: 2, source_error: 3, unknown: 4, checking: 4, progress_idle: 4, backup_monitor: 5, normal: 10 })[state] ?? 4;
+        return ({ halt_suspected: 0, early_warning: 0.5, rpc_delayed: 1, node_delayed: 2, source_error: 3, unknown: 4, checking: 4, progress_idle: 4, backup_monitor: 5, normal: 10 })[state] ?? 4;
       }
 
       function groupMonitorCoins(rows) {
@@ -13624,7 +13624,7 @@
         const block = kind === "block", value = block ? row.blockState : row.wallet;
         const labels = block ? MONITOR_BLOCK_LABELS : MONITOR_WALLET_LABELS;
         const previous = block ? row.lastKnownBlockState : row.lastKnownWallet;
-        const incident = block ? ["node_delayed", "rpc_delayed", "halt_suspected"] : ["paused", "deposit_only", "withdraw_only"];
+        const incident = block ? ["early_warning", "node_delayed", "rpc_delayed", "halt_suspected"] : ["paused", "deposit_only", "withdraw_only"];
         return `<div class="${monitorTone(value)}">${escapeHtml(labels[value] || "확인 불가")}</div>${["source_error", "unknown", "backup_monitor"].includes(value) && incident.includes(previous)
           ? `<small>마지막 확인: ${escapeHtml(labels[previous])}</small>` : ""}`;
       }
@@ -13638,7 +13638,7 @@
         }
         const blockSummary = [...states.values()].map(rows => `${renderMonitorState({ ...rows[0], lastKnownBlockState: "unknown" }, "block")}${coin.networks.length > 1 ? `<small>${rows.length}개 체인</small>` : ""}`);
         const lastIncidents = [...new Set(coin.networks.filter(row => ["source_error", "unknown", "backup_monitor"].includes(row.blockState)
-          && ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.lastKnownBlockState)).map(row => row.lastKnownBlockState))];
+          && ["early_warning", "node_delayed", "rpc_delayed", "halt_suspected"].includes(row.lastKnownBlockState)).map(row => row.lastKnownBlockState))];
         const wallets = coin.asset ? [coin.asset] : coin.networks;
         const walletStates = [...new Set(wallets.map(row => row.wallet))].map(value => wallets.filter(row => row.wallet === value));
         const walletIncidents = [...new Set(wallets.filter(row => row.wallet === "unknown" && ["paused", "deposit_only", "withdraw_only"].includes(row.lastKnownWallet)).map(row => row.lastKnownWallet))];
