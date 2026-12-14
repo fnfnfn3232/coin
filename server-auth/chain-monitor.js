@@ -445,7 +445,7 @@ async function cmProbe(chain, fetcher, now, previous = {}) {
 }
 
 export function monitorChainRegistry() { return CM_CHAINS.map(chain => ({ id: chain.id, names: [...chain.names], providers: chain.urls.length,
-  haltAlertMinutes: Math.max(15, chain.thresholdMinutes || 5), protocol: chain.protocol || (chain.core ? "conflux" : "evm") })); }
+  haltAlertMinutes: Math.max(10, chain.thresholdMinutes || 5), protocol: chain.protocol || (chain.core ? "conflux" : "evm") })); }
 
 export async function probeChainMonitorBatch(ids, previous = {}, fetcher = fetch, now = Date.now()) {
   if (!Array.isArray(ids) || !ids.length || ids.length > 6 || new Set(ids).size !== ids.length
