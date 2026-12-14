@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-UTMJihWLtqZFdnlPrczgVhziscJjyMlT26VWgjmSChw='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-CMOAGZn4tofwXFWhP9jHCmGXE/+8V9WzKc1stUwBZhQ='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -13611,6 +13611,8 @@
         const wallets = coin.asset ? [coin.asset] : coin.networks;
         const walletStates = [...new Set(wallets.map(row => row.wallet))].map(value => wallets.filter(row => row.wallet === value));
         const walletIncidents = [...new Set(wallets.filter(row => row.wallet === "unknown" && ["paused", "deposit_only", "withdraw_only"].includes(row.lastKnownWallet)).map(row => row.lastKnownWallet))];
+        const networkWalletAlerts = coin.asset ? coin.networks.filter(row => ["paused", "deposit_only", "withdraw_only"].includes(row.wallet)
+          && row.wallet !== coin.asset.wallet || row.wallet === "unknown" && ["paused", "deposit_only", "withdraw_only"].includes(row.lastKnownWallet)) : [];
         const checked = coin.networks.map(row => row.sourceCheckedAt).filter(at => at > 0);
         return `<tr data-monitor-row="${escapeAttr(coin.id)}"><td>${coin.exchange === "upbit" ? "업비트" : "빗썸"}</td><td><strong>${text(coin.name)}</strong><small>${text(coin.symbol)}</small></td>
           <td><details class="monitor-chain-details"${expanded ? " open" : ""}><summary>${text(coin.networks.map(row => row.network).join(" · ") || "지원 체인 확인 중")}</summary><ul class="monitor-chain-list">${coin.networks.map(row => `<li><strong>${text(row.network)}</strong>${renderMonitorState(row, "block")}
@@ -13618,7 +13620,7 @@
             <small>${row.blockAt ? `마지막 블록 ${text(monitorTime(row.blockAt))}` : row.progressAt ? `진행 관측 ${text(monitorTime(row.progressAt))}` : "마지막 블록 미확인"}${row.height ? ` · #${text(row.height)}` : ""}</small>
             ${row.monitorReason ? `<small>${text(row.monitorReason)}</small>` : ""}${renderMonitorState(row, "wallet")}<small>${text(monitorTime(row.walletAt))}</small></li>`).join("")}</ul></details></td>
           <td>${blockSummary.join("") || text(MONITOR_BLOCK_LABELS.unknown)}${lastIncidents.map(value => `<small>마지막 확인: ${text(MONITOR_BLOCK_LABELS[value])}</small>`).join("")}${coin.networks.length === 1 ? `<small>${text(monitorTime(coin.networks[0].blockAt || coin.networks[0].progressAt))}</small>` : ""}</td>
-          <td>${walletStates.map(rows => `${renderMonitorState({ ...rows[0], lastKnownWallet: "unknown" }, "wallet")}${wallets.length > 1 ? `<small>${rows.length}개 체인</small>` : ""}`).join("") || text(MONITOR_WALLET_LABELS.unknown)}${walletIncidents.map(value => `<small>마지막 확인: ${text(MONITOR_WALLET_LABELS[value])}</small>`).join("")}${coin.asset ? "<small>코인 전체</small>" : ""}<small>${text(monitorTime(coin.asset?.walletAt || Math.max(0, ...wallets.map(row => row.walletAt || 0))))}</small></td>
+          <td>${walletStates.map(rows => `${renderMonitorState({ ...rows[0], lastKnownWallet: "unknown" }, "wallet")}${wallets.length > 1 ? `<small>${rows.length}개 체인</small>` : ""}`).join("") || text(MONITOR_WALLET_LABELS.unknown)}${walletIncidents.map(value => `<small>마지막 확인: ${text(MONITOR_WALLET_LABELS[value])}</small>`).join("")}${coin.asset ? "<small>코인 전체</small>" : ""}<small>${text(monitorTime(coin.asset?.walletAt || Math.max(0, ...wallets.map(row => row.walletAt || 0))))}</small>${networkWalletAlerts.map(row => `<small class="monitor-warning">${text(row.network)}: ${row.wallet === "unknown" ? `이전 ${text(MONITOR_WALLET_LABELS[row.lastKnownWallet])} · 현재 미확인` : text(MONITOR_WALLET_LABELS[row.wallet])}</small>`).join("")}</td>
           <td>${text(monitorTime(checked.length ? Math.min(...checked) : coin.asset?.walletAt))}</td></tr>`;
       }
 

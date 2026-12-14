@@ -87,6 +87,13 @@ async function main() {
       const rows = chainMonitorState.data.rows.filter(row => row.symbol === 'USDT').map(row => row.scope === 'supported' ? { ...row, blockState: 'halt_suspected' } : row);
       return groupMonitorCoins(rows).filter(coin => coin.alert).length;
     }), 1, 'several abnormal chains still count as one affected coin');
+    const restricted = await page.evaluate(() => {
+      const rows = chainMonitorState.data.rows.filter(row => row.symbol === 'USDT').map(row => row.chain === 'tron' ? { ...row, wallet: 'deposit_only' } : row);
+      const coin = groupMonitorCoins(rows)[0];
+      return { alert: coin.alert, html: renderMonitorCoin(coin) };
+    });
+    assert.equal(restricted.alert, true);
+    assert.match(restricted.html, /Tron: 출금 중단/, 'a healthy asset-wide status must not hide one restricted supported network');
     await page.screenshot({ path: path.join(process.env.MONITOR_QA_DIR || require('node:os').tmpdir(), 'chain-monitor-bithumb-coins.png') });
     await page.locator('#chainMonitorSearch input').fill('CFX');
     await page.locator('#chainMonitorSearch').evaluate(form => form.requestSubmit());
