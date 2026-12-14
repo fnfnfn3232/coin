@@ -1,6 +1,7 @@
 import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
+import { chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -3171,6 +3172,7 @@ export class BoardStore {
     this.boardPostsOperation = Promise.resolve();
     this.l2FeesPromise = null;
     this.chainMonitorPromise = null;
+    this.chainAlertDeliveryPromise = null;
   }
 
   async refreshChainMonitor() {
@@ -3180,6 +3182,12 @@ export class BoardStore {
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, previous, at }) }));
       if (!response.ok) throw new Error("chain_probe_batch_failed");
       return response.json();
+    }).then(async value => {
+      if (!this.chainAlertDeliveryPromise) this.chainAlertDeliveryPromise = deliverChainAlerts(this.state.storage, this.env, value)
+        .catch(() => { console.error("chain_alert_delivery_failed"); }).finally(() => { this.chainAlertDeliveryPromise = null; });
+      if (this.state.waitUntil) this.state.waitUntil(this.chainAlertDeliveryPromise);
+      else await this.chainAlertDeliveryPromise;
+      return value;
     })
       .finally(() => { this.chainMonitorPromise = null; });
     return this.chainMonitorPromise;
@@ -4797,12 +4805,17 @@ export class BoardStore {
         .map(row => [row.chain, { chain: row.chain, network: row.network, samples: row.samples,
           proposed: value.probes?.[row.chain]?.proposed,
           sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error })) }])).values()];
-      return jsonResponse({ implementation: 7, monitorVersion: 5, probeVersion: result.probeVersion,
+      const alertStatus = await chainAlertStatus(this.state.storage);
+      return jsonResponse({ implementation: 7, monitorVersion: 6, probeVersion: result.probeVersion,
         referenceRows: result.rows.filter(row => row.scope === "related").length,
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
+        notifications: { configured: alertStatus.configured, connected: alertStatus.connected, enabled: alertStatus.enabled,
+          pending: alertStatus.pending, lastError: alertStatus.lastError },
+        backupMonitoring: [...new Map(result.rows.filter(row => row.source === "upbit_backup").map(row => [row.chain,
+          { chain: row.chain, state: row.blockState, blockAt: row.blockAt, checkedAt: row.sourceCheckedAt }])).values()],
         coinCounts: Object.fromEntries(["upbit", "bithumb"].map(board => [board, new Set(result.rows.filter(row => row.exchange === board).map(row => row.symbol)).size])),
-        rowCount: result.rows.length, blockCovered: result.rows.filter(row => ["normal", "node_delayed", "rpc_delayed", "halt_suspected", "checking"].includes(row.blockState)).length,
+        rowCount: result.rows.length, blockCovered: result.rows.filter(row => ["normal", "node_delayed", "rpc_delayed", "halt_suspected", "checking", "backup_monitor"].includes(row.blockState)).length,
         blockUnknown: result.rows.filter(row => row.scope !== "asset" && ["unknown", "source_error"].includes(row.blockState)).length,
         unconnectedNetworks: [...new Set(result.rows.filter(row => row.scope === "supported" && row.blockState === "unknown").map(row => row.network))].slice(0, 30),
         anomalies: result.rows.filter(row => ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.blockState)).map(row => ({ exchange: row.exchange, symbol: row.symbol, network: row.network, state: row.blockState })),
@@ -6344,6 +6357,17 @@ export class BoardStore {
       );
     }
 
+    if (request.method === "POST" && /^\/api\/admin\/chain-alerts\/(status|setup|connect|test|enabled|clear)$/.test(url.pathname)) {
+      const access = await this.requireActiveAuth(request);
+      if (access) return access;
+      const body = await parseJsonBody(request);
+      if (typeof body?.adminPassword !== "string" || !body.adminPassword) return jsonResponse({ error: "auth_required" }, 401, this.env);
+      const denied = await this.checkAdminPassword(request, body.adminPassword);
+      if (denied) return denied;
+      try { return jsonResponse(await manageChainAlerts(this.state.storage, this.env, url.pathname.split("/").at(-1), body), 200, this.env); }
+      catch (error) { return jsonResponse({ error: /^(telegram_[a-z_]+|alert_secret_unavailable)$/.test(error.message) ? error.message : "telegram_unavailable" }, 400, this.env); }
+    }
+
     if (isProtectedContentPath(url)) {
       const authResponse = await this.requireActiveAuth(request);
       if (authResponse) return authResponse;
@@ -6905,6 +6929,12 @@ export default {
       if (!env.BOARD_STORE) return jsonResponse({ error: "member_storage_not_configured" }, 503, env);
       const id = env.BOARD_STORE.idFromName("free-board");
       return env.BOARD_STORE.get(id).fetch(request);
+    }
+    if (request.method === "POST" && /^\/api\/admin\/chain-alerts\/(status|setup|connect|test|enabled|clear)$/.test(url.pathname)) {
+      if (!env.BOARD_STORE) return jsonResponse({ error: "auth_storage_unavailable" }, 503, env);
+      const denied = await requireActiveStoredAuth(request, env);
+      if (denied) return denied;
+      return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
     }
     if (isProtectedContentPath(url)) {
       const authResponse = await requireActiveStoredAuth(request, env);

@@ -247,7 +247,7 @@ function cmTransition(previous, proposed, now, immediate = false) {
   const candidateCount = old.candidate === proposed ? (old.candidateCount || 0) + 1 : 1;
   const state = immediate || proposed === "unknown" || proposed === "source_error" || candidateCount >= 2 ? proposed : old.state || "checking";
   return { ...old, state, candidate: proposed, candidateCount: Math.min(2, candidateCount),
-    lastKnownState: ["unknown", "source_error", "checking", "progress_idle"].includes(state) ? old.lastKnownState || "unknown" : state,
+    lastKnownState: ["unknown", "source_error", "checking", "progress_idle", "backup_monitor"].includes(state) ? old.lastKnownState || "unknown" : state,
     since: state === old.state ? old.since || now : now };
 }
 
@@ -545,12 +545,21 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
     const probe = value.probes[chain.id];
     if (!cmFresh(probe?.checkedAt, now)) continue;
     const previous = previousChains[chain.id];
+    const backup = observations.get(chain.id);
+    if (probe.proposed === "source_error" && !probe.samples && backup?.height && backup.blockAt && backup.block !== "unknown"
+      && !errors.includes("upbit_status") && cmFresh(value.walletAt, now)) {
+      const proposed = backup.block !== "normal" || now - backup.blockAt > Math.max(cmThreshold(backup.net), (chain.thresholdMinutes || 5) * CM_MINUTE)
+        ? "node_delayed" : "backup_monitor";
+      value.chains[chain.id] = { ...cmTransition(previous, proposed, now), source: "upbit_backup", samples: 0,
+        blockAt: backup.blockAt, height: backup.height, checkedAt: value.walletAt, directFailure: true };
+      continue;
+    }
     value.chains[chain.id] = probe.checkedAt === now
       ? { ...cmTransition(previous, probe.proposed, now), ...probe, blockAt: probe.blockAt || previous?.blockAt || null,
         height: probe.height || previous?.height || null, source: "rpc" }
       : previous?.source === "rpc" ? previous : value.chains[chain.id];
   }
-  value.probeVersion = 3;
+  value.probeVersion = 4;
   const rows = chainMonitorRows(value, now), groups = new Map();
   for (const row of rows) {
     const key = `block:${row.chain}`;
@@ -570,7 +579,7 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
         network: group.network, targets, recovered: group.state === normal });
     }
     // A failed query never closes a previously detected incident.
-    if (!["source_error", "checking", "unknown", "progress_idle"].includes(group.state)) value.eventStates[group.key] = { state: group.state, incident: anomaly };
+    if (!["source_error", "checking", "unknown", "progress_idle", "backup_monitor"].includes(group.state)) value.eventStates[group.key] = { state: group.state, incident: anomaly };
   }
   value.eventStates = Object.fromEntries(Object.entries(value.eventStates).filter(([key]) => groups.has(key)));
   value.events = value.events.filter(event => now - event.at < 30 * 86400000).slice(0, 200);
@@ -607,6 +616,7 @@ export function chainMonitorRows(value, now = Date.now()) {
       lastKnownBlockState: observation?.lastKnownState || "unknown", lastKnownWallet: wallet,
       directConfigured: Boolean(known), directProtocol: known?.protocol || (known?.core ? "conflux" : known ? "evm" : ""),
       progressAt: observation?.progressAt || null,
+      stateSince: observation?.since || 0,
       monitorReason: known ? known.transactionDriven ? "거래 기반 블록 생성 · 시간만으로 중단 판정 불가" : known.protocol === "quarkchain-root" ? "루트 체인 기준 · 개별 샤드 미포함" : "" : network.name === "지원 체인 확인 중" ? "거래소 지원 체인 정보 확인 필요"
         : ["CC", "Canton", "ICP", "Internet Computer"].some(name => cmName(name) === cmName(network.name) || name === network.net)
           ? "공개 단일 블록 높이가 없는 네트워크" : "공개 메인넷 조회기 추가 검증 필요",
@@ -641,6 +651,7 @@ export function publicChainMonitor(value, now = Date.now()) {
   return { version: 2, probeVersion: value?.probeVersion || 1, checkedAt: value?.checkedAt || 0, stale, errors: value?.errors || [],
     coverage: { total: chains.length, configured: chains.filter(row => row.directConfigured).length,
       responding: chains.filter(row => row.source === "rpc" && row.samples > 0 && row.blockState !== "source_error").length,
+      backupMonitoring: chains.filter(row => row.source === "upbit_backup" && row.blockState !== "source_error").length,
       exchangeOnly: chains.filter(row => !row.directConfigured && row.source === "upbit").length,
       unidentifiedAssets: new Set(networkRows.filter(row => row.network === "지원 체인 확인 중").map(row => `${row.exchange}:${row.symbol}`)).size,
       unconnected: chains.filter(row => !row.directConfigured).map(row => ({ network: row.network, reason: row.monitorReason })) },

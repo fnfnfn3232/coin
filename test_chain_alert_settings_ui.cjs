@@ -1,0 +1,89 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+async function main() {
+  const root = __dirname, html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), snapshot = require('./test_market_fixture.cjs')();
+  const token = '12345678:' + 'x'.repeat(35), password = 'TestAdministrator1', errors = [], calls = [];
+  let status = { configured: false, connected: false, enabled: false }, ready = false, delayed = false, release;
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH || process.env.CHROME_PATH });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await context.addInitScript(() => { window.WebSocket = class { static OPEN = 1; constructor() { this.readyState = 0; } close() { this.readyState = 3; } send() {} }; });
+    await context.route('https://**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.hostname === 'fnfnfn3232.github.io') {
+        if (url.pathname === '/coin/') return route.fulfill({ body: html, contentType: 'text/html; charset=utf-8' });
+        if (url.pathname.endsWith('/data.js')) return route.fulfill({ body: `window.BOARD_DATA=${JSON.stringify(snapshot)};`, contentType: 'text/javascript' });
+        const file = path.resolve(root, '.' + url.pathname.replace(/^\/coin/, ''));
+        return route.fulfill({ body: file.startsWith(root + path.sep) && fs.existsSync(file) ? fs.readFileSync(file) : '', contentType: file.endsWith('.js') ? 'text/javascript' : 'application/octet-stream' });
+      }
+      if (url.pathname === '/api/session') return route.fulfill({ json: { authenticated: true, role: 'admin', subject: 'alert-test', boardReadApproved: true, expiresAt: Date.now() + 86400000, token: 'synthetic-session' } });
+      if (url.pathname === '/api/market-data') return route.fulfill({ json: snapshot });
+      if (url.pathname === '/api/chain-monitor') return route.fulfill({ json: { version: 2, checkedAt: Date.now(), rows: [], events: [] } });
+      if (url.pathname.startsWith('/api/admin/chain-alerts/')) {
+        const action = url.pathname.split('/').at(-1), body = route.request().postDataJSON();
+        assert.equal(body.adminPassword, password); calls.push(action);
+        if (action === 'status' && delayed) await new Promise(resolve => { release = resolve; });
+        if (action === 'setup') {
+          assert.equal(body.botToken, token);
+          status = { configured: true, connected: false, enabled: false, botUsername: 'BlockWatchBot', pairUrl: 'https://t.me/BlockWatchBot?start=chain_' + 'a'.repeat(32), pairUntil: Date.now() + 600000 };
+        }
+        if (action === 'connect') {
+          if (!ready) return route.fulfill({ status: 400, json: { error: 'telegram_start_required' } });
+          status = { configured: true, connected: true, enabled: true, botUsername: 'BlockWatchBot', pairUrl: '', lastSentAt: Date.now(), pending: 0 };
+        }
+        if (action === 'enabled') status = { ...status, enabled: body.enabled };
+        if (action === 'clear') status = { configured: false, connected: false, enabled: false };
+        return route.fulfill({ json: status });
+      }
+      return route.fulfill({ json: url.pathname === '/api/admin/verify' ? { ok: true } : {} });
+    });
+    const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
+    await page.goto('https://fnfnfn3232.github.io/coin/');
+    await page.waitForFunction(() => siteAuthConfirmed);
+    await page.locator('#resourcesMenuBtn').click(); await page.locator('[data-resource-view="chainmonitor"]').click();
+    await page.locator('[data-monitor-alert-settings]').click();
+    await page.locator('#adminPasswordInput').fill(password); await page.locator('#adminForm button[type="submit"]').click();
+    await page.waitForFunction(() => !chainAlertAdminPending && !document.getElementById('adminDashboard').hidden);
+    assert.equal(await page.locator('#chainAlertBotToken').getAttribute('type'), 'password');
+    assert.equal(await page.locator('#chainAlertTestBtn').isDisabled(), true);
+    await page.locator('#chainAlertBotToken').fill(token); await page.locator('#chainAlertSetupForm button').click();
+    await page.waitForFunction(() => !chainAlertAdminPending && chainAlertAdminStatus?.configured);
+    assert.equal(await page.locator('#chainAlertBotToken').inputValue(), '');
+    assert.match(await page.locator('#chainAlertBotLink').getAttribute('href'), /^https:\/\/t\.me\/BlockWatchBot\?start=chain_/);
+    assert.equal(await page.evaluate(value => JSON.stringify({ ...localStorage, ...sessionStorage }).includes(value), token), false);
+    await page.locator('#chainAlertConnectBtn').click();
+    await page.waitForFunction(() => !chainAlertAdminPending);
+    assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /봇 시작 메시지/);
+    ready = true; await page.locator('#chainAlertConnectBtn').click();
+    await page.waitForFunction(() => !chainAlertAdminPending && chainAlertAdminStatus?.connected);
+    assert.equal(await page.locator('#chainAlertEnabled').isChecked(), true);
+    assert.equal(await page.locator('#chainAlertBotLink').isVisible(), false);
+    await page.locator('#chainAlertTestBtn').click(); await page.waitForFunction(() => !chainAlertAdminPending);
+    assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /테스트 발송 완료/);
+    await page.locator('#chainAlertEnabled').uncheck(); await page.waitForFunction(() => !chainAlertAdminPending);
+    assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /알림 일시 중지/);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 }); await page.locator('#adminChainAlerts').scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      assert.ok(await page.locator('#chainAlertSetupForm').evaluate(form => form.scrollWidth <= form.clientWidth + 1));
+      await page.screenshot({ path: path.join(process.env.MONITOR_QA_DIR || require('node:os').tmpdir(), `chain-alert-settings-${width}.png`) });
+    }
+    await page.locator('#chainAlertClearBtn').click(); await page.waitForFunction(() => !chainAlertAdminPending);
+    assert.equal(await page.locator('#chainAlertTestBtn').isDisabled(), true);
+    delayed = true;
+    await page.locator('#chainAlertStatusBtn').click(); await page.waitForFunction(() => chainAlertAdminPending);
+    for (let attempt = 0; !release && attempt < 100; attempt++) await page.waitForTimeout(10);
+    assert.equal(typeof release, 'function');
+    status = { configured: true, connected: false, pairUrl: 'https://t.me/BlockWatchBot?start=chain_' + 'b'.repeat(32) };
+    await page.evaluate(() => closeAdminModal()); release();
+    await page.waitForTimeout(50);
+    assert.equal(await page.locator('#chainAlertBotLink').getAttribute('href'), null, 'a late response must not restore a private pairing link');
+    assert.equal(await page.evaluate(() => chainAlertAdminStatus), null);
+    assert.ok(calls.includes('test')); assert.deepEqual(errors, []);
+    console.log('PASS: administrator Telegram setup, token secrecy, pairing, test, enable/disable, disconnect, stale responses and desktop/mobile layouts');
+  } finally { await browser.close(); }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

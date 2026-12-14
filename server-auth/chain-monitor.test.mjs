@@ -7,7 +7,7 @@ function fixture({ slowPoW = false } = {}) {
   const storage = { get: async key => structuredClone(map.get(key)), put: async (key, value) => {
     assert.ok(Buffer.byteLength(JSON.stringify(value)) < 128 * 1024); map.set(key, structuredClone(value));
   }, delete: async key => map.delete(key), transaction: async callback => callback(storage) };
-  let now = Date.now(), stopped = true, failed = false, removed = false, walletPaused = false;
+  let now = Date.now(), stopped = true, failed = false, removed = false, walletPaused = false, rpcFailed = false, nodeDelayed = false;
   const calls = [];
   const listed = [{ market: "KRW-CFX", korean_name: "Conflux", english_name: "Conflux" },
     { market: "KRW-ETH", korean_name: "Ethereum", english_name: "Ethereum" },
@@ -16,8 +16,8 @@ function fixture({ slowPoW = false } = {}) {
   listed.push({ ...listed[1] }, { market: "USDT-USDONLY", korean_name: "USDT only", english_name: "USDT only" });
   if (slowPoW) listed.push({ market: "KRW-XEC", korean_name: "eCash", english_name: "eCash" });
   const wallet = (symbol, net, name) => ({ currency: symbol, net_type: net, network_name: name,
-    wallet_state: walletPaused && symbol === "TOKEN" ? "paused" : "working", block_state: "normal",
-    block_height: 100, block_updated_at: new Date(now - 1000).toISOString() });
+    wallet_state: walletPaused && symbol === "TOKEN" ? "paused" : "working", block_state: nodeDelayed ? "delayed" : "normal",
+    block_height: 100, block_updated_at: new Date(now - (nodeDelayed ? 600000 : 1000)).toISOString() });
   const fetcher = async (url, options) => {
     calls.push({ url, options });
     if (failed) throw new Error("offline");
@@ -32,6 +32,7 @@ function fixture({ slowPoW = false } = {}) {
         networkInfoList: [{ networkKey: "N0100", networkName: symbol === "CFX" ? "Conflux eSpace" : "Ethereum", isDepositAvailable: true, isWithdrawAvailable: true }] } });
     }
     if (url.includes("blockchair")) return Response.json({ data: { blocks: 1000, best_block_time: new Date(now - 20 * 60000).toISOString() } });
+    if (rpcFailed) throw new Error("rpc_rate_limited");
     const rpc = JSON.parse(options.body);
     if (rpc.method === "eth_chainId") return Response.json({ result: "0x1" });
     const stale = stopped && url.includes("evm.conflux");
@@ -43,7 +44,8 @@ function fixture({ slowPoW = false } = {}) {
     { symbol: "TOKEN", englishName: "Wrong Project", coinType: "C0103" } ] } });
   return { storage, calls, run: async () => collectChainMonitor(storage, readMarket, fetcher, now),
     advance: (ms = 60000) => { now += ms; }, stop: value => { stopped = value; }, fail: value => { failed = value; },
-    remove: () => { removed = true; }, pause: () => { walletPaused = true; }, now: () => now };
+    remove: () => { removed = true; }, pause: () => { walletPaused = true; }, now: () => now,
+    rpcFail: value => { rpcFailed = value; }, nodeDelay: value => { nodeDelayed = value; } };
 }
 
 test("KRW-only monitoring distinguishes Conflux Core/eSpace, confirms stalls twice and deduplicates shared-chain probes", async () => {
@@ -100,6 +102,24 @@ test("wallet suspension is independent from blocks; current listing refresh remo
   assert.ok(value.events.some(event => event.kind === "wallet" && event.state === "paused"));
   f.remove(); f.advance(5 * 60000); const next = await f.run();
   assert.equal(publicChainMonitor(next, f.now()).rows.some(row => row.symbol === "TOKEN"), false);
+});
+
+test("a blocked direct RPC switches to honestly labeled exchange-node monitoring and still detects node stagnation", async () => {
+  const f = fixture(); f.rpcFail(true);
+  await f.run(); f.advance(); let value = await f.run();
+  let row = publicChainMonitor(value, f.now()).rows.find(row => row.chain === "ethereum");
+  assert.equal(row.blockState, "backup_monitor"); assert.equal(row.source, "upbit_backup"); assert.equal(row.samples, 0);
+  assert.ok(row.blockAt); assert.equal(row.directConfigured, true);
+  assert.ok(publicChainMonitor(value, f.now()).coverage.backupMonitoring > 0);
+  assert.equal(value.events.some(event => event.kind === "block"), false, "query failure alone must not produce a network-halt alert");
+  f.nodeDelay(true); f.advance(); await f.run(); f.advance(); value = await f.run();
+  row = publicChainMonitor(value, f.now()).rows.find(row => row.chain === "ethereum");
+  assert.equal(row.blockState, "node_delayed");
+  assert.ok(value.events.some(event => event.kind === "block" && event.state === "node_delayed"));
+  assert.equal(value.events.some(event => event.state === "halt_suspected"), false, "a single exchange node cannot establish a whole-network halt");
+  f.rpcFail(false); f.stop(false); f.nodeDelay(false); f.advance(); await f.run(); f.advance(); value = await f.run();
+  row = publicChainMonitor(value, f.now()).rows.find(row => row.chain === "ethereum");
+  assert.equal(row.source, "rpc"); assert.equal(row.blockState, "normal");
 });
 
 test("wallet clocks, null heights, invalid identifiers and duplicate identities cannot produce healthy coverage", () => {
@@ -243,7 +263,7 @@ test("every watched registered chain is dispatched each cycle in bounded shards,
   const view = publicChainMonitor(result, now);
   assert.equal(view.coverage.configured, registry.length);
   assert.equal(view.coverage.responding, registry.length);
-  assert.equal(view.probeVersion, 3, "production readiness must include a completed expanded probe cycle");
+  assert.equal(view.probeVersion, 4, "production readiness must include a completed fallback-capable probe cycle");
   assert.equal(view.coverage.unidentifiedAssets, registry.length);
   assert.equal(view.coverage.total, registry.length, "unidentified assets must not inflate the unique-chain denominator");
 });

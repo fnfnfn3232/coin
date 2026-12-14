@@ -6,6 +6,7 @@ import test from "node:test";
 import { decryptBackup, restoreBackup } from "./restore-backup.mjs";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
+  .replace('import { chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor } from "./chain-monitor.js";', ''))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
@@ -98,6 +99,8 @@ test("daily backup preserves all canonical sections with bounded uncached scans 
     ["free-board-media:" + id + ":chunk:0", new Uint8Array(1024 * 1024)],
     ["free-board-media:upload:test", { private: true }],
     ["board-daily-posts:test", 2],
+    ["chain-alert-config-v1", { secret: "synthetic-private-bot-secret", chatId: "synthetic-private-chat" }],
+    ["chain-alert-cursor-v1", { ethereum: { incident: true } }],
   ]));
   const now = Date.UTC(2026, 10, 27, 18, 17);
   const result = await (await f.store.createDailyBackup(now)).json();
@@ -109,6 +112,7 @@ test("daily backup preserves all canonical sections with bounded uncached scans 
   assert.equal(restored.data.media.length, 1);
   assert.equal(restored.data.media[0].id, id);
   assert.ok(!JSON.stringify(restored).includes('"private":true'));
+  assert.doesNotMatch(JSON.stringify(restored), /synthetic-private-bot-secret|synthetic-private-chat|chain-alert-/);
   assert.ok(f.lists.every(options => options.limit === 1 && options.noCache));
   assert.ok(f.lists.some(options => options.startAfter === "free-board-media:" + id + ":chunk:\uffff"));
   assert.equal(result.formatVersion, 2);

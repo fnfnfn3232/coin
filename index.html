@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-CMOAGZn4tofwXFWhP9jHCmGXE/+8V9WzKc1stUwBZhQ='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-mYJrHtSX/ztUvSVIlcgjWEjRrxYOe/+Q/5N4aO+uIc4='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -421,6 +421,13 @@
       width: 100%;
       min-width: 0;
     }
+
+    #chainAlertSetupForm { grid-template-columns: minmax(0, 1fr) auto; align-items: end; margin-bottom: 12px; }
+    #chainAlertSetupForm label { display: grid; gap: 6px; min-width: 0; }
+    #adminChainAlerts .admin-actions { justify-content: flex-start; align-items: center; }
+    #adminChainAlerts .admin-actions label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+    #chainAlertEnabled { width: 16px; height: 16px; margin: 0; flex: none; }
+    #chainAlertAdminStatus { overflow-wrap: anywhere; }
 
     .delete-auth-form {
       display: grid;
@@ -7513,6 +7520,22 @@
           </div>
         </section>
         <div class="admin-sections">
+          <section class="admin-section" id="adminChainAlerts">
+            <h3 class="admin-section-title">텔레그램 블록 알림</h3>
+            <form id="chainAlertSetupForm" class="admin-form">
+              <label for="chainAlertBotToken">봇 토큰<input id="chainAlertBotToken" type="password" maxlength="180" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="BotFather 토큰" required /></label>
+              <button type="submit">연결 준비</button>
+            </form>
+            <div class="admin-actions">
+              <a id="chainAlertBotLink" target="_blank" rel="noopener noreferrer" hidden>텔레그램에서 봇 열기</a>
+              <button type="button" id="chainAlertConnectBtn" hidden>연결 확인</button>
+              <button type="button" id="chainAlertTestBtn" disabled>테스트 발송</button>
+              <label><input id="chainAlertEnabled" type="checkbox" disabled /> 알림 사용</label>
+              <button type="button" id="chainAlertStatusBtn">상태 확인</button>
+              <button type="button" id="chainAlertClearBtn" disabled>연결 해제</button>
+            </div>
+            <p id="chainAlertAdminStatus" class="admin-desc" role="status">연결 안 됨</p>
+          </section>
           <section class="admin-section admin-data-diagnostics" id="adminDataDiagnostics">
             <h3 class="admin-section-title">데이터 상태·출처</h3>
             <div class="auto-strip" id="autoStrip">
@@ -9692,9 +9715,10 @@
       let chainFeesCacheSubject = "";
       let chainFeesGeneration = 0;
       const chainMonitorState = { data: null, pending: null, checkedAt: 0, generation: 0, error: false,
-        mode: "alerts", exchange: "upbit", query: "", page: 1, seenAt: 0 };
+        mode: "blocks", exchange: "upbit", query: "", page: 1, seenAt: 0 };
       const RESOURCE_SEARCH_SELECTOR = '#rankingSearchForm input[name="rankingQuery"], #futuresSearchForm input[name="futuresQuery"], #auditSearchForm input[name="auditQuery"], #bithumbAuditSearchForm input[name="query"], #l2FeesSearchForm input[name="query"], #chainMonitorSearch input[name="query"]';
       let adminServerPassword = "";
+      let chainAlertAdminGeneration = 0, chainAlertAdminPending = false, chainAlertAdminStatus = null;
       let serverUsageStats = null;
       let serverUsageError = "";
       let adminTrafficRange = "hours";
@@ -13555,16 +13579,21 @@
       }
 
       const MONITOR_BLOCK_LABELS = { normal: "블록 진행 정상", node_delayed: "거래소 블록 갱신 지연", rpc_delayed: "직접 조회 블록 지연", halt_suspected: "블록 진행 중단 의심",
-        source_error: "조회 장애", checking: "연속 확인 중", progress_idle: "새 블록 없음 · 중단 미확정", unknown: "블록 감시 미연결" };
+        source_error: "조회 장애", checking: "연속 확인 중", progress_idle: "새 블록 없음 · 중단 미확정", backup_monitor: "보조 감시 중", unknown: "블록 감시 미연결" };
       const MONITOR_WALLET_LABELS = { working: "입출금 가능", paused: "입출금 중단", deposit_only: "출금 중단", withdraw_only: "입금 중단", unsupported: "입출금 미지원", unknown: "입출금 확인 불가" };
       const monitorTime = at => at ? new Date(at).toLocaleString("ko-KR", { hour12: false }) : "-";
-      const monitorAlert = row => ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.blockState)
-        || ["unknown", "source_error"].includes(row.blockState) && ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.lastKnownBlockState)
-        || ["paused", "deposit_only", "withdraw_only"].includes(row.wallet)
+      const monitorBlockAlert = row => ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.blockState)
+        || ["unknown", "source_error", "backup_monitor"].includes(row.blockState) && ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.lastKnownBlockState);
+      const monitorAlert = row => monitorBlockAlert(row) || ["paused", "deposit_only", "withdraw_only"].includes(row.wallet)
         || row.wallet === "unknown" && ["paused", "deposit_only", "withdraw_only"].includes(row.lastKnownWallet);
       function monitorTone(value) {
         return ["paused", "halt_suspected", "deposit_only", "withdraw_only"].includes(value) ? "monitor-danger"
           : ["node_delayed", "rpc_delayed"].includes(value) ? "monitor-warning" : ["working", "normal"].includes(value) ? "monitor-normal" : "monitor-unknown";
+      }
+
+      function monitorBlockPriority(row) {
+        const state = ["source_error", "unknown", "backup_monitor"].includes(row.blockState) && monitorBlockAlert(row) ? row.lastKnownBlockState : row.blockState;
+        return ({ halt_suspected: 0, rpc_delayed: 1, node_delayed: 2, source_error: 3, unknown: 4, checking: 4, progress_idle: 4, backup_monitor: 5, normal: 10 })[state] ?? 4;
       }
 
       function groupMonitorCoins(rows) {
@@ -13582,9 +13611,11 @@
           }
         }
         return [...coins.values()].map(coin => {
-          const networks = [...coin.networks.values()];
+          const networks = [...coin.networks.values()].sort((a, b) => monitorBlockPriority(a) - monitorBlockPriority(b));
           return { ...coin, networks, alert: networks.some(monitorAlert) || Boolean(coin.asset && monitorAlert(coin.asset)),
-            unknown: !networks.length || networks.some(row => ["unknown", "source_error", "checking", "progress_idle"].includes(row.blockState)),
+            blockAlert: networks.some(monitorBlockAlert), priority: Math.min(10, ...networks.map(monitorBlockPriority)),
+            incidentAt: Math.max(0, ...networks.filter(monitorBlockAlert).map(row => row.stateSince || 0)),
+            unknown: !networks.length || networks.some(row => ["unknown", "source_error", "checking", "progress_idle", "backup_monitor"].includes(row.blockState)),
             unconnected: !networks.length || networks.some(row => row.directConfigured === false) };
         });
       }
@@ -13594,7 +13625,7 @@
         const labels = block ? MONITOR_BLOCK_LABELS : MONITOR_WALLET_LABELS;
         const previous = block ? row.lastKnownBlockState : row.lastKnownWallet;
         const incident = block ? ["node_delayed", "rpc_delayed", "halt_suspected"] : ["paused", "deposit_only", "withdraw_only"];
-        return `<div class="${monitorTone(value)}">${escapeHtml(labels[value] || "확인 불가")}</div>${["source_error", "unknown"].includes(value) && incident.includes(previous)
+        return `<div class="${monitorTone(value)}">${escapeHtml(labels[value] || "확인 불가")}</div>${["source_error", "unknown", "backup_monitor"].includes(value) && incident.includes(previous)
           ? `<small>마지막 확인: ${escapeHtml(labels[previous])}</small>` : ""}`;
       }
 
@@ -13606,7 +13637,7 @@
           states.get(row.blockState).push(row);
         }
         const blockSummary = [...states.values()].map(rows => `${renderMonitorState({ ...rows[0], lastKnownBlockState: "unknown" }, "block")}${coin.networks.length > 1 ? `<small>${rows.length}개 체인</small>` : ""}`);
-        const lastIncidents = [...new Set(coin.networks.filter(row => ["source_error", "unknown"].includes(row.blockState)
+        const lastIncidents = [...new Set(coin.networks.filter(row => ["source_error", "unknown", "backup_monitor"].includes(row.blockState)
           && ["node_delayed", "rpc_delayed", "halt_suspected"].includes(row.lastKnownBlockState)).map(row => row.lastKnownBlockState))];
         const wallets = coin.asset ? [coin.asset] : coin.networks;
         const walletStates = [...new Set(wallets.map(row => row.wallet))].map(value => wallets.filter(row => row.wallet === value));
@@ -13616,7 +13647,7 @@
         const checked = coin.networks.map(row => row.sourceCheckedAt).filter(at => at > 0);
         return `<tr data-monitor-row="${escapeAttr(coin.id)}"><td>${coin.exchange === "upbit" ? "업비트" : "빗썸"}</td><td><strong>${text(coin.name)}</strong><small>${text(coin.symbol)}</small></td>
           <td><details class="monitor-chain-details"${expanded ? " open" : ""}><summary>${text(coin.networks.map(row => row.network).join(" · ") || "지원 체인 확인 중")}</summary><ul class="monitor-chain-list">${coin.networks.map(row => `<li><strong>${text(row.network)}</strong>${renderMonitorState(row, "block")}
-            <small>${row.source === "rpc" ? `체인 직접 조회 · ${text(row.samples)}곳 응답` : row.source === "upbit" ? "거래소 노드만 확인" : ""}</small>
+            <small>${row.source === "rpc" ? `체인 직접 조회 · ${text(row.samples)}곳 응답` : row.source === "upbit_backup" ? "직접 조회 제한 · 업비트 노드 보조 감시" : row.source === "upbit" ? "거래소 노드만 확인" : ""}</small>
             <small>${row.blockAt ? `마지막 블록 ${text(monitorTime(row.blockAt))}` : row.progressAt ? `진행 관측 ${text(monitorTime(row.progressAt))}` : "마지막 블록 미확인"}${row.height ? ` · #${text(row.height)}` : ""}</small>
             ${row.monitorReason ? `<small>${text(row.monitorReason)}</small>` : ""}${renderMonitorState(row, "wallet")}<small>${text(monitorTime(row.walletAt))}</small></li>`).join("")}</ul></details></td>
           <td>${blockSummary.join("") || text(MONITOR_BLOCK_LABELS.unknown)}${lastIncidents.map(value => `<small>마지막 확인: ${text(MONITOR_BLOCK_LABELS[value])}</small>`).join("")}${coin.networks.length === 1 ? `<small>${text(monitorTime(coin.networks[0].blockAt || coin.networks[0].progressAt))}</small>` : ""}</td>
@@ -13636,19 +13667,19 @@
             || !Array.isArray(payload.events) || payload.events.length > 200) throw new Error("invalid_monitor_payload");
           const previousAt = monitor.data?.checkedAt || 0;
           monitor.data = payload; monitor.error = false;
-          const events = payload.events.filter(event => event.at > Math.max(previousAt, monitor.seenAt));
+          const events = payload.events.filter(event => event.kind === "block" && event.at > Math.max(previousAt, monitor.seenAt));
           const notice = document.getElementById("chainMonitorNotice");
-          const alertCoins = groupMonitorCoins(payload.rows).filter(coin => coin.alert);
+          const alertCoins = groupMonitorCoins(payload.rows).filter(coin => coin.blockAlert);
           const alerts = alertCoins.length;
           const affectedExchanges = events.length ? events.flatMap(event => event.targets || []).map(target => target.exchange) : alertCoins.map(coin => coin.exchange);
           notice.dataset.monitorNoticeExchange = affectedExchanges.includes(monitor.exchange) ? monitor.exchange : affectedExchanges.find(exchange => ["upbit", "bithumb"].includes(exchange)) || "upbit";
           if (previousAt && events.length && state.viewMode !== "chainmonitor") {
-            notice.textContent = `체인·입출금 상태 변경 ${events.length}건`;
+            notice.textContent = `블록 상태 변경 ${events.length}건`;
             notice.dataset.monitorTarget = "history";
             notice.hidden = false;
           } else if (!previousAt && alerts && !payload.stale && state.viewMode !== "chainmonitor") {
-            notice.textContent = `체인·입출금 이상 ${alerts}건`;
-            notice.dataset.monitorTarget = "alerts";
+            notice.textContent = `블록 중단·지연 ${alerts}개 코인`;
+            notice.dataset.monitorTarget = "blocks";
             notice.hidden = false;
           }
           chainMonitorToggleBtn.textContent = `${getResourceMenuLabel("chainmonitor")}${alerts ? ` (${alerts})` : ""}`;
@@ -13671,16 +13702,18 @@
         const query = monitor.query.trim().toLowerCase();
         const filter = row => row.exchange === monitor.exchange
           && (!query || `${row.symbol} ${row.name} ${row.networks.map(net => net.network).join(" ")}`.toLowerCase().includes(query));
-        const all = groupMonitorCoins(rows).filter(filter);
+        const all = groupMonitorCoins(rows).filter(filter).sort((a, b) => a.priority - b.priority || b.incidentAt - a.incidentAt);
         const chains = [...new Map(all.flatMap(coin => coin.networks).map(row => [row.chain || row.network, row])).values()];
         const responding = chains.filter(row => row.source === "rpc" && row.samples > 0 && row.blockState !== "source_error").length;
+        const backupMonitoring = chains.filter(row => row.source === "upbit_backup" && row.blockState !== "source_error").length;
         const alerts = all.filter(coin => coin.alert);
+        const blocks = all.filter(coin => coin.blockAlert);
         const unknown = all.filter(coin => coin.unknown);
         const unconnected = all.filter(coin => coin.unconnected);
         const history = monitor.mode === "history";
         const events = (payload?.events || []).filter(event => event.targets?.some(target => target.exchange === monitor.exchange
           && (!query || `${target.symbol} ${event.network}`.toLowerCase().includes(query))));
-        const source = history ? events : monitor.mode === "alerts" ? alerts : monitor.mode === "unknown" ? unknown : monitor.mode === "unconnected" ? unconnected : all;
+        const source = history ? events : monitor.mode === "blocks" ? blocks : monitor.mode === "alerts" ? alerts : monitor.mode === "unknown" ? unknown : monitor.mode === "unconnected" ? unconnected : all;
         const pages = Math.max(1, Math.ceil(source.length / 50));
         monitor.page = Math.min(pages, monitor.page);
         const visible = source.slice((monitor.page - 1) * 50, monitor.page * 50);
@@ -13688,14 +13721,14 @@
         monitor.seenAt = payload?.checkedAt || monitor.seenAt;
         document.getElementById("chainMonitorNotice").hidden = true;
         renderResourceSearchPanel(`<section class="audit-shell">${renderResourceTabs()}
-          <div class="chain-monitor-title"><h2>체인·입출금 감시</h2><span class="muted" role="status">${stale ? "조회 지연" : payload?.errors?.length ? "일부 조회 지연" : "감시 중"} · ${text(monitorTime(payload?.checkedAt))}${payload ? ` · 체인 직접 응답 ${text(stale ? 0 : responding)}/${text(chains.length)}` : ""}</span></div>
+          <div class="chain-monitor-title"><h2>체인·입출금 감시</h2><span class="muted" role="status">${stale ? "조회 지연" : payload?.errors?.length ? "일부 조회 지연" : "감시 중"} · ${text(monitorTime(payload?.checkedAt))}${payload ? ` · 체인 직접 응답 ${text(stale ? 0 : responding)}/${text(chains.length)}${backupMonitoring ? ` · 보조 감시 ${text(backupMonitoring)}` : ""}` : ""}</span></div>
           <nav class="resource-tabs" aria-label="감시 거래소">${[["upbit", "업비트 원화"], ["bithumb", "빗썸 원화"]].map(([exchange, label]) =>
             `<button type="button" class="resource-tab${monitor.exchange === exchange ? " active" : ""}" data-monitor-exchange="${exchange}" aria-pressed="${monitor.exchange === exchange}">${label}</button>`).join("")}</nav>
-          <nav class="resource-tabs" aria-label="감시 상태">${[["alerts", `이상 상태 ${alerts.length}`], ["all", `전체 ${all.length}개 코인`], ["unknown", `확인 불가 ${unknown.length}`], ["unconnected", `직접 미연결 ${unconnected.length}`], ["history", "변경 이력"]].map(([mode, label]) =>
+          <nav class="resource-tabs" aria-label="감시 상태">${[["blocks", `블록 중단·지연 ${blocks.length}`], ["alerts", `전체 이상 ${alerts.length}`], ["all", `전체 ${all.length}개 코인`], ["unknown", `조회 점검 ${unknown.length}`], ["unconnected", `직접 미연결 ${unconnected.length}`], ["history", "변경 이력"]].map(([mode, label]) =>
             `<button type="button" class="resource-tab${monitor.mode === mode ? " active" : ""}" data-monitor-mode="${mode}" aria-pressed="${monitor.mode === mode}">${text(label)}</button>`).join("")}</nav>
-          <div class="chain-monitor-toolbar"><form id="chainMonitorSearch"><input name="query" type="search" aria-label="감시 코인·체인 검색" placeholder="코인·체인 검색" maxlength="80" value="${escapeAttr(monitor.query)}"><button type="submit">검색</button></form><button type="button" data-monitor-refresh>새로고침</button>
+          <div class="chain-monitor-toolbar"><form id="chainMonitorSearch"><input name="query" type="search" aria-label="감시 코인·체인 검색" placeholder="코인·체인 검색" maxlength="80" value="${escapeAttr(monitor.query)}"><button type="submit">검색</button></form><button type="button" data-monitor-refresh>새로고침</button><button type="button" data-monitor-alert-settings>텔레그램 알림</button>
             <span class="muted">${source.length}${history ? "건" : "개 코인"} · ${monitor.page} / ${pages}</span></div>
-          ${!payload ? `<p class="muted" role="status">${monitor.error ? "감시 정보를 불러오지 못했습니다." : "감시 정보를 확인하는 중입니다."}</p>` : !visible.length ? `<p class="muted" role="status">${stale ? "조회 지연으로 현재 상태를 확인할 수 없습니다." : history ? "상태 변경 이력이 없습니다." : monitor.mode === "alerts" ? "감지된 이상 상태가 없습니다." : "조건에 맞는 항목이 없습니다."}</p>` :
+          ${!payload ? `<p class="muted" role="status">${monitor.error ? "감시 정보를 불러오지 못했습니다." : "감시 정보를 확인하는 중입니다."}</p>` : !visible.length ? `<p class="muted" role="status">${stale ? "조회 지연으로 현재 상태를 확인할 수 없습니다." : history ? "상태 변경 이력이 없습니다." : monitor.mode === "blocks" ? "감지된 블록 중단·지연이 없습니다." : monitor.mode === "alerts" ? "감지된 이상 상태가 없습니다." : "조건에 맞는 항목이 없습니다."}</p>` :
           `<div class="audit-table-wrap chain-monitor-wrap"><table class="chain-monitor-table${history ? " monitor-history" : ""}"><thead><tr>${(history ? ["감지 시각", "거래소", "코인", "체인", "상태 변경"] : ["거래소", "코인", "지원 체인", "블록 상태", "입출금", "확인 시각"]).map(label => `<th>${label}</th>`).join("")}</tr></thead><tbody>${visible.map(row => history
             ? `<tr><td>${text(monitorTime(row.at))}</td><td>${text([...new Set(row.targets.map(target => target.exchange === "upbit" ? "업비트" : "빗썸"))].join(" · "))}</td><td>${text([...new Set(row.targets.map(target => target.symbol))].join(" · "))}</td><td>${text(row.network)}</td><td class="${monitorTone(row.state)}">${text(row.recovered ? "정상 복구" : row.kind === "block" ? MONITOR_BLOCK_LABELS[row.state] : MONITOR_WALLET_LABELS[row.state])}</td></tr>`
             : renderMonitorCoin(row, expanded.has(row.id))).join("")}</tbody></table></div>`}
@@ -13704,7 +13737,7 @@
 
       chainMonitorToggleBtn.addEventListener("click", () => setViewMode("chainmonitor"));
       document.getElementById("chainMonitorNotice").addEventListener("click", event => {
-        chainMonitorState.mode = event.currentTarget.dataset.monitorTarget === "history" ? "history" : "alerts";
+        chainMonitorState.mode = event.currentTarget.dataset.monitorTarget === "history" ? "history" : "blocks";
         if (["upbit", "bithumb"].includes(event.currentTarget.dataset.monitorNoticeExchange)) chainMonitorState.exchange = event.currentTarget.dataset.monitorNoticeExchange;
         setViewMode("chainmonitor");
       });
@@ -13927,6 +13960,7 @@
       }
 
       function clearChainFeesCache() {
+        resetChainAlertAdmin();
         chainMonitorState.generation += 1;
         Object.assign(chainMonitorState, { data: null, pending: null, checkedAt: 0, error: false, seenAt: 0 });
         document.getElementById("chainMonitorNotice").hidden = true;
@@ -14638,6 +14672,7 @@
       }
 
       function closeAdminModal() {
+        resetChainAlertAdmin();
         adminModal.classList.add("hidden");
         adminPasswordInput.value = "";
         adminError.textContent = "";
@@ -14762,7 +14797,73 @@
             }
           });
         fetchAdminMembers(adminServerPassword).catch((error) => console.error(error));
+        requestChainAlertAdmin("status");
       }
+
+      function resetChainAlertAdmin() {
+        chainAlertAdminGeneration++;
+        chainAlertAdminPending = false;
+        chainAlertAdminStatus = null;
+        document.getElementById("chainAlertBotToken").value = "";
+        const link = document.getElementById("chainAlertBotLink");
+        link.hidden = true; link.removeAttribute("href");
+        document.getElementById("chainAlertConnectBtn").hidden = true;
+        document.getElementById("chainAlertAdminStatus").textContent = "연결 안 됨";
+        renderChainAlertAdmin();
+      }
+
+      function chainAlertErrorMessage(code) {
+        return ({ telegram_invalid_token: "봇 토큰을 확인해 주세요.", telegram_bot_in_use: "다른 서비스가 사용 중인 봇입니다. 알림 전용 봇이 필요합니다.",
+          telegram_start_required: "봇 시작 메시지가 아직 확인되지 않았습니다.", telegram_pair_expired: "연결 준비 시간이 만료되었습니다.",
+          telegram_forbidden: "텔레그램 수신이 차단되었습니다.", telegram_rate_limited: "텔레그램 전송 제한으로 재시도 대기 중입니다.",
+          telegram_queue_full: "발송 대기열이 가득 찼습니다.", alert_secret_unavailable: "저장된 토큰을 확인하지 못했습니다. 다시 연결해 주세요.",
+          telegram_not_configured: "봇 연결이 필요합니다.", telegram_settings_changed: "연결 설정이 변경됐습니다. 상태를 다시 확인해 주세요.",
+          auth_required: "관리자 인증이 필요합니다.", invalid_password: "관리자 비밀번호를 확인해 주세요." })[code] || "텔레그램 연결을 확인하지 못했습니다.";
+      }
+
+      function renderChainAlertAdmin() {
+        const status = chainAlertAdminStatus;
+        document.querySelectorAll("#adminChainAlerts button, #adminChainAlerts input").forEach(control => { control.disabled = chainAlertAdminPending; });
+        document.getElementById("chainAlertTestBtn").disabled = chainAlertAdminPending || !status?.connected;
+        document.getElementById("chainAlertEnabled").disabled = chainAlertAdminPending || !status?.connected;
+        if (!chainAlertAdminPending) document.getElementById("chainAlertEnabled").checked = status?.enabled === true;
+        document.getElementById("chainAlertClearBtn").disabled = chainAlertAdminPending || !status?.configured;
+        const link = document.getElementById("chainAlertBotLink");
+        const pairUrl = typeof status?.pairUrl === "string" && /^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}\?start=chain_[a-f0-9]{32}$/.test(status.pairUrl) ? status.pairUrl : "";
+        if (pairUrl) link.href = pairUrl; else link.removeAttribute("href");
+        link.hidden = !pairUrl;
+        document.getElementById("chainAlertConnectBtn").hidden = !pairUrl;
+      }
+
+      async function requestChainAlertAdmin(action, fields = {}) {
+        if (chainAlertAdminPending || !adminServerPassword || adminModal.classList.contains("hidden") || adminDashboard.hidden || isSiteLocked()) return;
+        const generation = chainAlertAdminGeneration;
+        chainAlertAdminPending = true; renderChainAlertAdmin();
+        const label = document.getElementById("chainAlertAdminStatus"); label.textContent = "확인 중...";
+        try {
+          const status = await fetchServerAuth(`/api/admin/chain-alerts/${action}`, { method: "POST", timeoutMs: 25000,
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, adminPassword: adminServerPassword }) });
+          if (generation !== chainAlertAdminGeneration || !adminServerPassword || isSiteLocked()) return;
+          chainAlertAdminStatus = status;
+          label.textContent = `${status.connected ? status.enabled ? "알림 사용 중" : "알림 일시 중지" : status.configured ? "봇 시작 대기" : "연결 안 됨"}${status.botUsername ? ` · @${status.botUsername}` : ""}${status.pending ? ` · 발송 대기 ${Number(status.pending)}건` : ""}${status.lastSentAt ? ` · 마지막 발송 ${monitorTime(status.lastSentAt)}` : ""}${status.lastError ? ` · ${chainAlertErrorMessage(status.lastError)}` : ""}${action === "test" ? " · 테스트 발송 완료" : ""}`;
+        } catch (error) {
+          if (generation === chainAlertAdminGeneration && adminServerPassword && !isSiteLocked()) label.textContent = chainAlertErrorMessage(error.message);
+        } finally {
+          if (generation === chainAlertAdminGeneration) { chainAlertAdminPending = false; renderChainAlertAdmin(); }
+        }
+      }
+
+      document.getElementById("chainAlertSetupForm").addEventListener("submit", event => {
+        event.preventDefault();
+        const input = document.getElementById("chainAlertBotToken"), botToken = input.value.trim();
+        input.value = "";
+        if (botToken) requestChainAlertAdmin("setup", { botToken });
+      });
+      document.getElementById("chainAlertConnectBtn").addEventListener("click", () => requestChainAlertAdmin("connect"));
+      document.getElementById("chainAlertTestBtn").addEventListener("click", () => requestChainAlertAdmin("test"));
+      document.getElementById("chainAlertStatusBtn").addEventListener("click", () => requestChainAlertAdmin("status"));
+      document.getElementById("chainAlertEnabled").addEventListener("change", event => requestChainAlertAdmin("enabled", { enabled: event.target.checked }));
+      document.getElementById("chainAlertClearBtn").addEventListener("click", () => requestChainAlertAdmin("clear"));
 
       function showSiteLock() {
         closeRefreshHistory(false);
@@ -15301,6 +15402,7 @@
         renderAdminTrafficDetails();
       });
       adminRefreshBtn.addEventListener("click", () => {
+        requestChainAlertAdmin("status");
         renderAdminDashboard();
         Promise.all([
           fetchServerUsageStats(adminServerPassword),
@@ -22139,7 +22241,7 @@
           chainMonitorState.exchange = button.dataset.monitorExchange;
           chainMonitorState.page = 1;
           renderChainMonitorPanel();
-        } else if (["alerts", "all", "unknown", "unconnected", "history"].includes(button.dataset.monitorMode)) {
+        } else if (["blocks", "alerts", "all", "unknown", "unconnected", "history"].includes(button.dataset.monitorMode)) {
           chainMonitorState.mode = button.dataset.monitorMode;
           chainMonitorState.page = 1;
           renderChainMonitorPanel();
@@ -22148,6 +22250,8 @@
           renderChainMonitorPanel();
         } else if (button.hasAttribute("data-monitor-refresh")) {
           requestChainMonitor(true);
+        } else if (button.hasAttribute("data-monitor-alert-settings")) {
+          showAdminModal();
         } else if (["l2fees", "l1fees"].includes(button.dataset.defiView)) {
           resetViewSearchState(button.dataset.defiView);
           setViewMode(button.dataset.defiView);

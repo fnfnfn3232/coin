@@ -56,9 +56,28 @@ async function main() {
     assert.equal(await page.locator('#chainMonitorExchange').count(), 0, 'exchange dropdown is replaced by two direct tabs');
     assert.equal(await page.locator('[data-monitor-exchange="upbit"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('[data-monitor-row]').count(), 1);
+    assert.equal(await page.evaluate(() => chainMonitorState.mode), 'blocks', 'the first screen shows block incidents, not healthy chains');
     assert.match(await page.locator('.chain-monitor-table').innerText(), /블록 진행 중단 의심/);
     assert.match(await page.locator('.chain-monitor-table').innerText(), /입출금 중단/);
     assert.match(await page.locator('.chain-monitor-title').innerText(), /체인 직접 응답 1\/2/);
+    await page.evaluate(() => {
+      const row = chainMonitorState.data.rows[0];
+      chainMonitorState.data = { ...chainMonitorState.data, rows: [
+        ['HEALTHY', 'normal', 0], ['WALLET', 'normal', 0], ['NODE', 'node_delayed', 30],
+        ['HALTOLD', 'halt_suspected', 10], ['RPC', 'rpc_delayed', 40], ['HALTNEW', 'halt_suspected', 50],
+        ['BACKUP', 'backup_monitor', 0], ['PRIOR', 'backup_monitor', 20],
+      ].map(([symbol, blockState, stateSince]) => ({ ...row, id: symbol, symbol, chain: symbol, blockState, stateSince,
+        wallet: symbol === 'WALLET' ? 'paused' : 'working', source: ['BACKUP', 'PRIOR'].includes(symbol) ? 'upbit_backup' : 'rpc',
+        lastKnownBlockState: symbol === 'PRIOR' ? 'halt_suspected' : 'unknown' })) };
+      renderChainMonitorPanel();
+    });
+    assert.deepEqual(await page.locator('[data-monitor-row]').evaluateAll(rows => rows.map(row => row.dataset.monitorRow)),
+      ['upbit:HALTNEW', 'upbit:PRIOR', 'upbit:HALTOLD', 'upbit:RPC', 'upbit:NODE']);
+    assert.match(await page.locator('[data-monitor-row="upbit:PRIOR"]').innerText(), /마지막 확인: 블록 진행 중단 의심/);
+    await page.locator('[data-monitor-mode="all"]').click();
+    await page.locator('[data-monitor-row="upbit:BACKUP"] .monitor-chain-details summary').click();
+    assert.match(await page.locator('[data-monitor-row="upbit:BACKUP"]').innerText(), /직접 조회 제한 · 업비트 노드 보조 감시/);
+    await page.evaluate(rows => { chainMonitorState.data.rows = rows; chainMonitorState.mode = 'blocks'; renderChainMonitorPanel(); }, payload.rows);
     await page.locator('[data-monitor-mode="unconnected"]').click();
     assert.equal(await page.locator('[data-monitor-row]').count(), 1);
     await page.locator('.monitor-chain-details').evaluateAll(details => details.forEach(detail => { detail.open = true; }));

@@ -4,6 +4,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
+  .replace('import { chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor } from "./chain-monitor.js";', ''))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
@@ -146,6 +147,19 @@ test('chain probe shards are internal-only and reject arbitrary URLs, batches an
     }));
     assert.equal(response.status, 400);
   }
+});
+
+test('Telegram alert settings require active login and a fresh administrator password, never a role or supplied chat ID alone', async () => {
+  const f = await fixture();
+  const path = '/api/admin/chain-alerts/status';
+  assert.equal((await f.request(path, 'POST', { adminPassword: f.adminPassword }, '')).status, 401);
+  assert.equal((await f.request(path, 'POST', {}, f.memberToken)).status, 401);
+  assert.equal((await f.request(path, 'POST', {}, f.adminToken)).status, 401);
+  assert.equal((await f.request(path, 'POST', { adminPassword: 'wrong' }, f.adminToken)).status, 401);
+  const response = await f.request(path, 'POST', { adminPassword: f.adminPassword }, f.adminToken);
+  assert.equal(response.status, 200); assert.equal((await response.json()).configured, false);
+  assert.equal((await f.request('/api/admin/chain-alerts/connect', 'POST', { adminPassword: f.adminPassword, chatId: 'attacker' }, f.adminToken)).status, 400);
+  assert.equal((await f.request('/api/admin/chain-alerts/status', 'GET', undefined, f.adminToken)).status, 404);
 });
 
 test('member login commits recheck current membership, credentials and permissions after password verification', async () => {
