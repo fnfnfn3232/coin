@@ -13,6 +13,7 @@ function fixture({ slowPoW = false } = {}) {
     { market: "KRW-ETH", korean_name: "Ethereum", english_name: "Ethereum" },
     { market: "KRW-TOKEN", korean_name: "Token", english_name: "Token" },
     { market: "BTC-OTHER", korean_name: "Other", english_name: "Other" }];
+  listed.push({ ...listed[1] }, { market: "USDT-USDONLY", korean_name: "USDT only", english_name: "USDT only" });
   if (slowPoW) listed.push({ market: "KRW-XEC", korean_name: "eCash", english_name: "eCash" });
   const wallet = (symbol, net, name) => ({ currency: symbol, net_type: net, network_name: name,
     wallet_state: walletPaused && symbol === "TOKEN" ? "paused" : "working", block_state: "normal",
@@ -21,13 +22,14 @@ function fixture({ slowPoW = false } = {}) {
     calls.push({ url, options });
     if (failed) throw new Error("offline");
     if (url.includes("market/all")) return Response.json(removed ? listed.filter(row => row.market !== "KRW-TOKEN") : listed);
-    if (url.includes("status/network/wallet")) return Response.json([wallet("CFX", "CFX", "Conflux"), wallet("ETH", "ETH", "Ethereum"), wallet("TOKEN", "ETH", "Ethereum"),
+    if (url.includes("status/network/wallet")) return Response.json([wallet("CFX", "CFX", "Conflux eSpace"), wallet("ETH", "ETH", "Ethereum"), wallet("TOKEN", "ETH", "Ethereum"),
+      wallet("OTHER", "KAIA", "Kaia"), wallet("USDONLY", "LINEANET", "Linea"),
       ...(slowPoW ? [{ ...wallet("XEC", "XEC", "eCash"), block_updated_at: new Date(now - 20 * 60000).toISOString() }] : [])]);
     if (url.includes("assetsstatus")) return Response.json({ status: "0000", data: { CFX: { deposit_status: 1, withdrawal_status: 1 }, ETH: { deposit_status: 1, withdrawal_status: 1 }, TOKEN: { deposit_status: 0, withdrawal_status: 1 } } });
     if (url.includes("coin-inout")) {
       const symbol = url.endsWith("C0101") ? "CFX" : "ETH";
       return Response.json({ status: 200, data: { coinType: url.split("/").at(-1), coinSymbol: symbol,
-        networkInfoList: [{ networkKey: "N0100", networkName: symbol === "CFX" ? "Conflux" : "Ethereum", isDepositAvailable: true, isWithdrawAvailable: true }] } });
+        networkInfoList: [{ networkKey: "N0100", networkName: symbol === "CFX" ? "Conflux eSpace" : "Ethereum", isDepositAvailable: true, isWithdrawAvailable: true }] } });
     }
     if (url.includes("blockchair")) return Response.json({ data: { blocks: 1000, best_block_time: new Date(now - 20 * 60000).toISOString() } });
     const rpc = JSON.parse(options.body);
@@ -48,17 +50,21 @@ test("KRW-only monitoring distinguishes Conflux Core/eSpace, confirms stalls twi
   const f = fixture(); let value = await f.run();
   let data = publicChainMonitor(value, f.now());
   assert.equal(data.rows.some(row => row.symbol === "OTHER"), false);
+  assert.equal(data.rows.some(row => row.symbol === "USDONLY"), false);
+  assert.equal(value.catalogs.upbit.rows.filter(row => row.symbol === "ETH").length, 1, 'duplicate catalog rows do not become duplicate listed coins');
+  assert.equal(f.calls.some(call => call.url.includes("kaia") || call.url.includes("linea")), false, 'BTC/USDT-only coins cannot add their networks to probes');
   assert.equal(data.rows.find(row => row.symbol === "CFX" && row.chain === "conflux-espace").blockState, "checking");
   assert.equal(f.calls.filter(call => call.url === "https://eth.drpc.org" && JSON.parse(call.options.body).method === "eth_getBlockByNumber").length, 1);
   assert.equal(f.calls.some(call => call.url.endsWith("C0103")), false, "same symbol but wrong project cannot supply chain mapping");
   f.advance(); value = await f.run(); data = publicChainMonitor(value, f.now());
   assert.equal(data.rows.find(row => row.symbol === "CFX" && row.chain === "conflux-espace").blockState, "halt_suspected");
-  assert.equal(data.rows.find(row => row.symbol === "CFX" && row.chain === "conflux-core").blockState, "normal");
-  assert.equal(data.rows.find(row => row.symbol === "CFX" && row.chain === "conflux-core").wallet, "working");
+  assert.equal(data.rows.some(row => row.chain === "conflux-core"), false, "unsupported reference networks must not be invented");
+  assert.equal(f.calls.some(call => call.url.includes("https://main.confluxrpc")), false, "unsupported reference networks must not consume probes");
+  assert.equal(data.rows.some(row => row.scope === "related"), false);
   const realNetwork = structuredClone(value);
-  realNetwork.wallets.find(row => row.symbol === "CFX").name = "Conflux eSpace";
+  realNetwork.wallets.find(row => row.symbol === "CFX").name = "Conflux Core Space";
   assert.equal(publicChainMonitor(realNetwork, f.now()).rows.find(row => row.exchange === "upbit" && row.symbol === "CFX" && row.scope === "supported").chain,
-    "conflux-espace", 'an explicit eSpace name must not be overridden by the legacy CFX net_type');
+    "conflux-core", 'the explicit support network determines which Conflux space is watched');
   assert.equal(data.rows.find(row => row.exchange === "bithumb" && row.symbol === "TOKEN" && row.scope === "asset").wallet, "withdraw_only");
   const incident = data.events.filter(event => event.state === "halt_suspected");
   assert.equal(incident.length, 1);

@@ -238,7 +238,7 @@ function cmMarkets(payload) {
   if (!Array.isArray(payload) || !payload.length || payload.length > 5000) throw new Error("invalid_market_catalog");
   const rows = payload.filter(row => /^KRW-[A-Z0-9]{1,40}$/.test(row?.market || ""));
   if (!rows.length) throw new Error("empty_krw_market_catalog");
-  return rows.map(row => ({ symbol: row.market.slice(4), name: cmLabel(row.korean_name) ? row.korean_name : row.market.slice(4),
+  return [...new Map(rows.map(row => [row.market, row])).values()].map(row => ({ symbol: row.market.slice(4), name: cmLabel(row.korean_name) ? row.korean_name : row.market.slice(4),
     englishName: cmLabel(row.english_name) ? row.english_name : "" }));
 }
 
@@ -629,13 +629,6 @@ export function chainMonitorRows(value, now = Date.now()) {
     for (const net of nets) add("bithumb", market, { ...net, at: catalog.at },
       catalog.error ? "unknown" : net.deposit && net.withdraw ? "working" : net.deposit ? "deposit_only" : net.withdraw ? "withdraw_only" : "paused", catalog.at);
     if (!nets.length) add("bithumb", market, { name: "지원 체인 확인 중" }, "unknown", 0);
-  }
-  for (const exchange of ["upbit", "bithumb"]) {
-    const market = value.catalogs[exchange]?.rows.find(row => row.symbol === "CFX");
-    for (const chain of CM_CHAINS.filter(item => item.id.startsWith("conflux-"))) {
-      if (market && !rows.some(row => row.exchange === exchange && row.symbol === "CFX" && row.chain === chain.id))
-        add(exchange, market, { name: chain.id === "conflux-core" ? "Conflux Core Space" : "Conflux eSpace", key: chain.id }, "unknown", 0, "related");
-    }
   }
   return rows;
 }
