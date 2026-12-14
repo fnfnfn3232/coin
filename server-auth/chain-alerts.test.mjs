@@ -295,7 +295,7 @@ test("partial page insertion rolls back both the queue and event cursor so retry
   for (let index = 0; index < 60; index++) assert.equal(text.split(`(ASSET${index})`).length - 1, 1);
 });
 
-test("only 20-minute sustained height stagnation with two distinct fresh confirmations can notify; early, node, single-source and recovery states stay silent", async () => {
+test("only 15-minute sustained height stagnation with two distinct fresh confirmations can notify; early, node, single-source and recovery states stay silent", async () => {
   const f = fixture(); await f.connect();
   await f.storage.delete("chain-alert-halt-state-v1"); await f.storage.delete("chain-alert-cursor-v1");
   const start = f.now();
@@ -306,15 +306,15 @@ test("only 20-minute sustained height stagnation with two distinct fresh confirm
     return value;
   };
   f.advance(5 * 60000); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
-  f.advance(14 * 60000 + 59999); const beforeThreshold = sample();
+  f.advance(9 * 60000 + 59999); const beforeThreshold = sample();
   await deliverChainAlerts(f.storage, f.env, beforeThreshold, f.fetcher, f.now());
-  assert.equal(f.calls.length, 0, "five minutes or nineteen minutes cannot notify");
+  assert.equal(f.calls.length, 0, "five minutes or fourteen minutes cannot notify");
   f.advance(1); await deliverChainAlerts(f.storage, f.env, beforeThreshold, f.fetcher, f.now());
   await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
   await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
-  assert.equal(f.calls.length, 0, "re-reading the same twenty-minute sample is not a second confirmation");
+  assert.equal(f.calls.length, 0, "re-reading the same fifteen-minute sample is not a second confirmation");
   f.advance(60000); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
-  assert.equal(f.calls.length, 1); assert.match(f.calls[0].body.text, /최소 21분/);
+  assert.equal(f.calls.length, 1); assert.match(f.calls[0].body.text, /최소 16분/);
   for (const state of ["early_warning", "rpc_delayed", "node_delayed", "normal", "source_error"]) {
     f.advance(60000); await deliverChainAlerts(f.storage, f.env, sample(state), f.fetcher, f.now());
   }
@@ -328,7 +328,7 @@ test("only 20-minute sustained height stagnation with two distinct fresh confirm
   assert.equal(f.calls.length, 1, "a monitoring gap must not duplicate the same halted heights");
 });
 
-test("the Bitcoin notification threshold remains sixty minutes rather than being shortened to twenty", async () => {
+test("the Bitcoin notification threshold remains sixty minutes rather than being shortened to fifteen", async () => {
   const f = fixture(); await f.connect(); await f.storage.delete("chain-alert-halt-state-v1"); await f.storage.delete("chain-alert-cursor-v1");
   const start = f.now();
   const sample = () => {

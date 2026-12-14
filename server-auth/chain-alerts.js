@@ -115,7 +115,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
       && message.date * 1000 >= config.pairAt - 1000 && message.date * 1000 <= now + 10000
       && message.text === `/start chain_${config.pairNonce}`);
     if (!message) throw failure("telegram_start_required");
-    await telegram(token, "sendMessage", { chat_id: message.chat.id, text: "블록 감시 알림 연결이 확인되었습니다. 최소 20분 이상 블록 높이가 정체되고 복수 조회처에서 연속 확인된 중단 의심만 전송합니다. 조기 경보·단일 조회처 지연·복구 알림은 보내지 않습니다.", link_preview_options: { is_disabled: true } }, fetcher);
+    await telegram(token, "sendMessage", { chat_id: message.chat.id, text: `블록 감시 알림 연결이 확인되었습니다. 최소 ${Math.min(...HALT_MINUTES.values())}분 이상 블록 높이가 정체되고 복수 조회처에서 연속 확인된 중단 의심만 전송합니다. 조기 경보·단일 조회처 지연·복구 알림은 보내지 않습니다.`, link_preview_options: { is_disabled: true } }, fetcher);
     await storage.transaction(async tx => {
       const current = await tx.get(ALERT_CONFIG);
       if (current?.id !== config.id) throw failure("telegram_settings_changed");
