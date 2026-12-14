@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { buildChainAlertExposure, manageChainAlerts, chainAlertStatus, deliverChainAlerts } from "./chain-alerts.js";
+import { buildChainAlertExposure, formatChainAlertKrw, manageChainAlerts, chainAlertStatus, deliverChainAlerts as deliverAlerts } from "./chain-alerts.js";
+
+// Ordinary delivery fixtures have a verified small valuation; explicit callbacks exercise missing and excluded values.
+const fixtureExposure = async targets => Object.fromEntries(targets.map(target => [`${target.exchange}:${target.symbol}`,
+  { name: target.name || target.symbol, quantity: "1", valueKrw: 100000000, priceKrw: 100000000, priceAt: Date.now() }]));
+const deliverChainAlerts = (storage, env, value, fetcher, now, readExposure = fixtureExposure) => deliverAlerts(storage, env, value, fetcher, now, readExposure);
 
 class Storage {
   constructor(db = new DatabaseSync(":memory:"), data = new Map()) {
@@ -167,7 +172,7 @@ test("holdings use the latest actual audit, validated Bithumb identity and fresh
   assert.equal(buildChainAlertExposure(market, quotes, targets, now)["upbit:AAA"].quantity, null, "duplicate report identities cannot silently choose one balance");
 });
 
-test("early warnings include chain evidence, per-exchange holdings, valuation and source times; enrichment failure cannot suppress an alert", async () => {
+test("early warnings include chain evidence, per-exchange holdings, valuation and source times; unavailable valuations cannot bypass the notification cap", async () => {
   const f = fixture(); await f.connect(); const value = monitor(f.now(), "early_warning");
   value.events[0].blockAt = f.now() - 120000; value.events[0].height = 100;
   let reads = 0;
@@ -179,12 +184,56 @@ test("early warnings include chain evidence, per-exchange holdings, valuation an
   const text = f.calls[0].body.text;
   assert.match(text, /조기 경보/); assert.match(text, /마지막 블록:.*#100/);
   assert.match(text, /알파 \(AAA\)/); assert.match(text, /9,007,199,254,740,993\.001개/);
-  assert.match(text, /내부시총\(보유평가액\): 약 123,000원/); assert.match(text, /실시간 아님/);
-  assert.match(text, /체인별 수량이 아닙니다/); assert.match(text, /보유수량\(실사\): 미확인/);
+  assert.match(text, /내부시총\(보유평가액\): 약 12.3만원/); assert.match(text, /실시간 아님/);
+  assert.match(text, /체인별 수량이 아닙니다/); assert.doesNotMatch(text, /BBB/);
   f.advance(60000); const next = monitor(f.now());
   await deliverChainAlerts(f.storage, f.env, next, f.fetcher, f.now(), async () => { throw new Error("unavailable"); });
-  assert.match(f.calls.at(-1).body.text, /블록 진행 중단 의심/);
-  assert.match(f.calls.at(-1).body.text, /내부시총\(보유평가액\): 미확인/);
+  assert.equal(f.calls.length, 1, "an unreadable valuation must not become an unfiltered alert");
+});
+
+test("compact Korean values retain the sub-30-eok boundary without rounding it up", () => {
+  assert.equal(formatChainAlertKrw(570000000), "5.7억원");
+  assert.equal(formatChainAlertKrw(575330337), "5.7억원");
+  assert.equal(formatChainAlertKrw(2999999999), "29.9억원");
+  assert.equal(formatChainAlertKrw(3000000000), "30억원");
+  assert.equal(formatChainAlertKrw(57000000), "5,700만원");
+  assert.equal(formatChainAlertKrw(0), "0원");
+  assert.equal(formatChainAlertKrw(null), "미확인");
+});
+
+test("30 eok and greater are omitted from both summary and details per exchange, including recovery; empty incidents produce no messages", async () => {
+  const f = fixture(); await f.connect(); const value = monitor(f.now());
+  value.catalogs.upbit.rows = ["BELOW", "EQUAL", "ABOVE", "UNKNOWN", "ZERO"].map(symbol => ({ symbol, name: symbol }));
+  value.wallets = value.catalogs.upbit.rows.map(row => ({ symbol: row.symbol, net: "ETH", name: "Ethereum", wallet: "working" }));
+  value.catalogs.bithumb = { rows: [{ symbol: "EQUAL", name: "EQUAL" }] };
+  value.networks.EQUAL = { at: f.now(), networks: [{ name: "Ethereum", key: "N0100" }] };
+  const exposure = async () => ({ "upbit:BELOW": { valueKrw: 2999999999 }, "upbit:EQUAL": { valueKrw: 3000000000 },
+    "upbit:ABOVE": { valueKrw: 14379297687 }, "upbit:UNKNOWN": { valueKrw: null }, "upbit:ZERO": { valueKrw: 0 }, "bithumb:EQUAL": { valueKrw: 570000000 } });
+  await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now(), exposure);
+  let text = f.calls.map(call => call.body.text).join("\n");
+  assert.match(text, /업비트 원화: BELOW, ZERO/); assert.doesNotMatch(text, /ABOVE|UNKNOWN/);
+  assert.doesNotMatch(text, /업비트 · EQUAL/); assert.match(text, /빗썸 · EQUAL/);
+  assert.match(text, /약 5.7억원/); assert.match(text, /약 29.9억원/);
+  f.advance(60000); value.checkedAt = f.now(); value.chains.ethereum.checkedAt = f.now(); value.chains.ethereum.state = "normal";
+  value.events.unshift({ id: `${f.now()}:block:ethereum`, kind: "block", state: "normal", recovered: true, at: f.now(), network: "Ethereum" });
+  const before = f.calls.length;
+  await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now(), async () => Object.fromEntries(value.catalogs.upbit.rows.map(row => [`upbit:${row.symbol}`, { valueKrw: 3000000000 }])));
+  assert.equal(f.calls.length, before, "a recovery with no eligible coin must not leak excluded names");
+  const g = fixture(); await g.connect();
+  await deliverAlerts(g.storage, g.env, monitor(g.now()), g.fetcher, g.now());
+  assert.equal(g.calls.length, 0, "missing enrichment is excluded by default");
+});
+
+test("upgrading the alert policy retires old unfiltered pending pages and re-evaluates current incidents without changing bot credentials", async () => {
+  const f = fixture(); await f.connect(); const key = "chain-alert-config-v1", config = await f.storage.get(key);
+  delete config.alertFormatVersion; await f.storage.put(key, config);
+  await f.storage.put("chain-alert-cursor-v1", { ethereum: { at: f.now(), id: "old", incident: true } });
+  f.storage.sql.exec("INSERT INTO chain_alert_outbox_v1(id, config_id, text, at, next_at) VALUES (?, ?, ?, ?, ?)", "old-page", config.id, "old unfiltered excluded coin", f.now(), f.now());
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
+  assert.equal(f.calls.length, 1); assert.doesNotMatch(f.calls[0].body.text, /old unfiltered/);
+  const current = await f.storage.get(key);
+  assert.deepEqual(current.secret, config.secret); assert.equal(current.chatId, config.chatId); assert.equal(current.alertFormatVersion, 3);
+  assert.equal(f.storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE id = ?", "old-page").toArray()[0].count, 0);
 });
 
 test("large incidents retain every affected coin in bounded durable pages and new incidents take precedence over continuation pages", async () => {

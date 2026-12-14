@@ -2,6 +2,8 @@ import { publicChainMonitor } from "./chain-monitor.js";
 
 const ALERT_CONFIG = "chain-alert-config-v1";
 const ALERT_CURSOR = "chain-alert-cursor-v1";
+const ALERT_FORMAT_VERSION = 3;
+const ALERT_VALUE_LIMIT_KRW = 3000000000;
 const BLOCK_ALERTS = new Set(["early_warning", "halt_suspected", "rpc_delayed", "node_delayed"]);
 const LABELS = { early_warning: "조기 경보 · 복수 조회처 블록 정체", halt_suspected: "블록 진행 중단 의심", rpc_delayed: "직접 조회 블록 지연", node_delayed: "거래소 노드 블록 갱신 지연", normal: "블록 진행 복구" };
 const tokenValid = token => typeof token === "string" && /^\d{5,20}:[A-Za-z0-9_-]{20,120}$/.test(token);
@@ -87,7 +89,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
     if (typeof webhook?.url !== "string" || webhook.url) throw failure("telegram_bot_in_use");
     const id = nonce();
     const config = { id, secret: await sealToken(token, env, id), username: me.username, enabled: false, chatId: "", pairNonce: nonce(),
-      pairAt: now, pairUntil: now + 10 * 60000, seed: true, since: now, lastSentAt: 0, lastError: "" };
+      pairAt: now, pairUntil: now + 10 * 60000, seed: true, since: now, lastSentAt: 0, lastError: "", alertFormatVersion: ALERT_FORMAT_VERSION };
     await storage.transaction(async tx => { await tx.put(ALERT_CONFIG, config); await tx.delete(ALERT_CURSOR); });
     alertTable(storage); storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id <> ?", id);
     return chainAlertStatus(storage, now);
@@ -175,13 +177,20 @@ export function buildChainAlertExposure(market, quotes, targets, now = Date.now(
   return result;
 }
 
+export function formatChainAlertKrw(value) {
+  if (!Number.isFinite(value) || value < 0) return "미확인";
+  const [unit, label] = value >= 100000000 ? [100000000, "억원"] : value >= 10000 ? [10000, "만원"] : [1, "원"];
+  const amount = Math.floor(value / unit * (unit === 1 ? 1 : 10)) / (unit === 1 ? 1 : 10);
+  return `${amount.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}${label}`;
+}
+
 function exposureText(target, info = {}) {
   const { exchange, symbol } = target;
   const quantity = alertQuantity(info.quantity), [whole, fraction] = (quantity || "").split(".");
   const amount = quantity !== null ? `${BigInt(whole).toLocaleString("ko-KR")}${fraction ? `.${fraction}` : ""}개` : "미확인";
   const report = exchange === "upbit";
   const value = Number.isFinite(info.valueKrw) && info.valueKrw !== null
-    ? `약 ${info.valueKrw.toLocaleString("ko-KR", { maximumFractionDigits: 0 })}원` : "미확인";
+    ? `약 ${formatChainAlertKrw(info.valueKrw)}` : "미확인";
   const source = report ? `실사보고서 ${alertTime(info.quantityAt)} · 수량 반올림, 실시간 아님`
     : `수량 기준 ${alertTime(info.quantityAt)}${info.quantityStale ? " · 이전 자료" : ""}`;
   return [`${exchange === "upbit" ? "업비트" : "빗썸"} · ${String(info.name || target.name || symbol).replace(/[\r\n]+/g, " ").slice(0, 100)} (${symbol})`,
@@ -190,9 +199,13 @@ function exposureText(target, info = {}) {
 }
 
 function alertText(event, exposure = {}) {
+  const eligible = (event.targets || []).filter(target => validTarget(target)
+    && Number.isFinite(exposure[`${target.exchange}:${target.symbol}`]?.valueKrw)
+    && exposure[`${target.exchange}:${target.symbol}`].valueKrw >= 0
+    && exposure[`${target.exchange}:${target.symbol}`].valueKrw < ALERT_VALUE_LIMIT_KRW);
+  if (!eligible.length) return [];
   const byExchange = new Map();
-  for (const target of event.targets || []) {
-    if (!validTarget(target)) continue;
+  for (const target of eligible) {
     if (!byExchange.has(target.exchange)) byExchange.set(target.exchange, new Set());
     byExchange.get(target.exchange).add(target.symbol);
   }
@@ -205,7 +218,7 @@ function alertText(event, exposure = {}) {
     event.blockAt ? `마지막 블록: ${alertTime(event.blockAt)}${event.height ? ` · #${event.height}` : ""}`
       : event.progressAt ? `마지막 진행 관측: ${alertTime(event.progressAt)}${event.height ? ` · #${event.height}` : ""}` : "", caution].filter(Boolean).join("\n");
   const footer = "보유수량은 코인 전체 기준이며 체인별 수량이 아닙니다. 내부시총은 보유수량×표시가격인 평가액입니다.\nhttps://fnfnfn3232.github.io/coin/";
-  const details = [...new Map((event.targets || []).filter(validTarget).map(target => [`${target.exchange}:${target.symbol}`, target])).values()]
+  const details = [...new Map(eligible.map(target => [`${target.exchange}:${target.symbol}`, target])).values()]
     .map(target => exposureText(target, exposure[`${target.exchange}:${target.symbol}`]));
   const parts = []; let page = header;
   for (const detail of details) {
@@ -217,9 +230,19 @@ function alertText(event, exposure = {}) {
 }
 
 export async function deliverChainAlerts(storage, env, value, fetcher = fetch, now = Date.now(), readExposure = async () => ({})) {
-  const config = await storage.get(ALERT_CONFIG);
+  let config = await storage.get(ALERT_CONFIG);
   if (!config?.enabled || !config.chatId) return;
   alertTable(storage);
+  if (config.alertFormatVersion !== ALERT_FORMAT_VERSION) config = await storage.transaction(async tx => {
+    const current = await tx.get(ALERT_CONFIG);
+    if (!current?.enabled || !current.chatId || current.alertFormatVersion === ALERT_FORMAT_VERSION) return current;
+    // Old pending text cannot be safely filtered. Rebuild current incidents using the new valuation policy.
+    storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", current.id);
+    await tx.delete(ALERT_CURSOR);
+    const updated = { ...current, alertFormatVersion: ALERT_FORMAT_VERSION, seed: true, since: now };
+    await tx.put(ALERT_CONFIG, updated); return updated;
+  });
+  if (!config?.enabled || !config.chatId) return;
   const snapshot = publicChainMonitor(value, now);
   const rows = snapshot.rows.filter(row => row.scope === "supported");
   const targets = new Map();
@@ -244,7 +267,7 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
   if (due.length) try {
     exposure = await Promise.race([Promise.resolve().then(() => readExposure(due.flatMap(event => targets.get(event.chain)))),
       new Promise(resolve => { timeout = setTimeout(() => resolve({}), 2000); })]) || {};
-  } catch { /* Missing holdings must never suppress a block alert. */ }
+  } catch { /* An unavailable valuation cannot establish eligibility under the notification cap. */ }
   finally { clearTimeout(timeout); }
   await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG);
@@ -260,7 +283,7 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
       if (queued + parts.length > 4096) { overflow = true; break; }
       for (let part = 0; part < parts.length; part++) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority) VALUES (?, ?, ?, ?, ?, ?)",
         `${config.id}:${event.id}${part ? `:part:${String(part).padStart(5, "0")}` : ""}`, config.id, parts[part], event.at, now, part ? 1 : 0);
-      cursor[event.chain] = { at: event.at, id: event.id, incident: BLOCK_ALERTS.has(event.state) };
+      cursor[event.chain] = { at: event.at, id: event.id, incident: parts.length > 0 && BLOCK_ALERTS.has(event.state) };
       queued += parts.length;
     }
     await tx.put(ALERT_CURSOR, cursor);
