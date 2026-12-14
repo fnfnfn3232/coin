@@ -4815,12 +4815,13 @@ export class BoardStore {
           sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error })) }])).values()];
       const alertStatus = await chainAlertStatus(this.state.storage);
       const exposure = Object.values(await this.readChainAlertExposure(result.rows.filter(row => row.scope === "supported")));
-      return jsonResponse({ implementation: 7, monitorVersion: 9, probeVersion: result.probeVersion, alertFormatVersion: 4,
+      return jsonResponse({ implementation: 7, monitorVersion: 10, probeVersion: result.probeVersion, alertFormatVersion: 5,
         referenceRows: result.rows.filter(row => row.scope === "related").length,
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
         notifications: { configured: alertStatus.configured, connected: alertStatus.connected, enabled: alertStatus.enabled,
-          pending: alertStatus.pending, lastError: alertStatus.lastError },
+          pending: alertStatus.pending, lastError: alertStatus.lastError, minimumHaltMinutes: alertStatus.minimumHaltMinutes,
+          confirmations: alertStatus.confirmations, recoveryNotifications: alertStatus.recoveryNotifications },
         holdingsCoverage: { targets: exposure.length, quantities: exposure.filter(row => row.quantity !== null).length,
           valuations: exposure.filter(row => row.valueKrw !== null).length },
         backupMonitoring: [...new Map(result.rows.filter(row => row.source === "upbit_backup").map(row => [row.chain,

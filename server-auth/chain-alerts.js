@@ -1,11 +1,13 @@
-import { publicChainMonitor } from "./chain-monitor.js";
+import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";
 
 const ALERT_CONFIG = "chain-alert-config-v1";
 const ALERT_CURSOR = "chain-alert-cursor-v1";
-const ALERT_FORMAT_VERSION = 4;
+const ALERT_HALT_STATE = "chain-alert-halt-state-v1";
+const ALERT_FORMAT_VERSION = 5;
 const ALERT_VALUE_LIMIT_KRW = { upbit: 2500000000, bithumb: 1500000000 };
-const BLOCK_ALERTS = new Set(["early_warning", "halt_suspected", "rpc_delayed", "node_delayed"]);
-const LABELS = { early_warning: "조기 경보 · 복수 조회처 블록 정체", halt_suspected: "블록 진행 중단 의심", rpc_delayed: "직접 조회 블록 지연", node_delayed: "거래소 노드 블록 갱신 지연", normal: "블록 진행 복구" };
+const HALT_MINUTES = new Map(monitorChainRegistry().map(chain => [chain.id, chain.haltAlertMinutes]));
+const BLOCK_ALERTS = new Set(["halt_suspected"]);
+const LABELS = { halt_suspected: "장기 블록 진행 중단 의심" };
 const tokenValid = token => typeof token === "string" && /^\d{5,20}:[A-Za-z0-9_-]{20,120}$/.test(token);
 const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map(value => value.toString(16).padStart(2, "0")).join("");
 
@@ -66,6 +68,8 @@ function alertTable(storage) {
   storage.sql.exec("CREATE TABLE IF NOT EXISTS chain_alert_outbox_v1 (id TEXT PRIMARY KEY, config_id TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, next_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0)");
   if (!storage.sql.exec("PRAGMA table_info(chain_alert_outbox_v1)").toArray().some(column => column.name === "priority"))
     storage.sql.exec("ALTER TABLE chain_alert_outbox_v1 ADD COLUMN priority INTEGER NOT NULL DEFAULT 0");
+  if (!storage.sql.exec("PRAGMA table_info(chain_alert_outbox_v1)").toArray().some(column => column.name === "chain_id"))
+    storage.sql.exec("ALTER TABLE chain_alert_outbox_v1 ADD COLUMN chain_id TEXT NOT NULL DEFAULT ''");
   storage.sql.exec("CREATE INDEX IF NOT EXISTS chain_alert_outbox_due_v1 ON chain_alert_outbox_v1(config_id, sent_at, next_at, at)");
 }
 
@@ -74,6 +78,7 @@ export async function chainAlertStatus(storage, now = Date.now()) {
   alertTable(storage);
   const pending = config ? storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0 : 0;
   return { configured: Boolean(config), enabled: config?.enabled === true, connected: Boolean(config?.chatId), botUsername: config?.username || "",
+    minimumHaltMinutes: Math.min(...HALT_MINUTES.values()), confirmations: 2, recoveryNotifications: false,
     pairUrl: config && !config.chatId && config.pairUntil > now ? `https://t.me/${config.username}?start=chain_${config.pairNonce}` : "",
     pairUntil: config?.pairUntil || 0, pending, lastSentAt: config?.lastSentAt || 0, lastError: config?.lastError || "" };
 }
@@ -90,14 +95,14 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
     const id = nonce();
     const config = { id, secret: await sealToken(token, env, id), username: me.username, enabled: false, chatId: "", pairNonce: nonce(),
       pairAt: now, pairUntil: now + 10 * 60000, seed: true, since: now, lastSentAt: 0, lastError: "", alertFormatVersion: ALERT_FORMAT_VERSION };
-    await storage.transaction(async tx => { await tx.put(ALERT_CONFIG, config); await tx.delete(ALERT_CURSOR); });
+    await storage.transaction(async tx => { await tx.put(ALERT_CONFIG, config); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); });
     alertTable(storage); storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id <> ?", id);
     return chainAlertStatus(storage, now);
   }
   const config = await storage.get(ALERT_CONFIG);
   if (!config) throw failure("telegram_not_configured");
   if (action === "clear") {
-    await storage.transaction(async tx => { await tx.delete(ALERT_CONFIG); await tx.delete(ALERT_CURSOR); });
+    await storage.transaction(async tx => { await tx.delete(ALERT_CONFIG); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); });
     alertTable(storage); storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ?", config.id);
     return chainAlertStatus(storage, now);
   }
@@ -110,7 +115,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
       && message.date * 1000 >= config.pairAt - 1000 && message.date * 1000 <= now + 10000
       && message.text === `/start chain_${config.pairNonce}`);
     if (!message) throw failure("telegram_start_required");
-    await telegram(token, "sendMessage", { chat_id: message.chat.id, text: "블록 감시 알림 연결이 확인되었습니다. 새 블록 중단·지연과 복구만 전송합니다.", link_preview_options: { is_disabled: true } }, fetcher);
+    await telegram(token, "sendMessage", { chat_id: message.chat.id, text: "블록 감시 알림 연결이 확인되었습니다. 최소 20분 이상 블록 높이가 정체되고 복수 조회처에서 연속 확인된 중단 의심만 전송합니다. 조기 경보·단일 조회처 지연·복구 알림은 보내지 않습니다.", link_preview_options: { is_disabled: true } }, fetcher);
     await storage.transaction(async tx => {
       const current = await tx.get(ALERT_CONFIG);
       if (current?.id !== config.id) throw failure("telegram_settings_changed");
@@ -210,10 +215,7 @@ function alertText(event, exposure = {}) {
     byExchange.get(target.exchange).add(target.symbol);
   }
   const targets = [...byExchange].map(([exchange, symbols]) => `${exchange === "upbit" ? "업비트 원화" : "빗썸 원화"}: ${[...symbols].slice(0, 30).join(", ")}${symbols.size > 30 ? ` 외 ${symbols.size - 30}개` : ""}`).join("\n");
-  const caution = event.state === "early_warning" ? "평소 빠르게 진행하던 복수 조회처의 블록 높이가 함께 정체되어 먼저 알립니다. 중단 확정이나 거래소 입출금 중단 확정은 아닙니다."
-    : event.state === "halt_suspected" ? "복수 조회처에서 정체를 확인한 중단 의심입니다. 거래소 입출금 중단 확정은 아닙니다."
-      : event.state === "rpc_delayed" ? "직접 조회처의 지연입니다. 체인 전체 중단 확정은 아닙니다."
-      : event.state === "node_delayed" ? "거래소 보조 노드의 갱신 지연입니다. 체인 전체 중단 확정은 아닙니다." : "블록 진행의 정상 복구를 확인했습니다.";
+  const caution = `블록 높이가 최소 ${Math.floor(event.stalledForMs / 60000)}분간 정체되어 복수 조회처에서 2회 연속 확인했습니다. 체인 전체 중단이나 거래소 입출금 중단 확정은 아닙니다.`;
   const header = [`[블록 감시] ${LABELS[event.state]}`, String(event.network || "").slice(0, 100), `감지: ${alertTime(event.at)} (한국시간)`, targets,
     event.blockAt ? `마지막 블록: ${alertTime(event.blockAt)}${event.height ? ` · #${event.height}` : ""}`
       : event.progressAt ? `마지막 진행 관측: ${alertTime(event.progressAt)}${event.height ? ` · #${event.height}` : ""}` : "", caution].filter(Boolean).join("\n");
@@ -229,6 +231,39 @@ function alertText(event, exposure = {}) {
   return parts.map((part, index) => `${part}\n\n${footer}${parts.length > 1 ? `\n${index + 1}/${parts.length}` : ""}`);
 }
 
+async function confirmedHaltEvents(storage, config, value, snapshot, targets, now) {
+  return storage.transaction(async tx => {
+    const current = await tx.get(ALERT_CONFIG);
+    if (current?.id !== config.id || !current.enabled) return [];
+    const saved = await tx.get(ALERT_HALT_STATE), before = saved?.configId === config.id ? saved.chains || {} : {};
+    const cursor = await tx.get(ALERT_CURSOR) || {};
+    const next = {}, events = [];
+    if (!snapshot.stale) for (const [chain, list] of targets) {
+      const minutes = HALT_MINUTES.get(chain), probe = value.probes?.[chain], state = value.chains?.[chain];
+      if (!minutes || state?.state !== "halt_suspected" || state.source !== "rpc" || probe?.proposed !== "halt_suspected"
+        || probe.checkedAt !== value.checkedAt || probe.checkedAt > now + 10000) continue;
+      const good = (probe.providers || []).filter(row => row.status !== "error");
+      const providers = [...new Map(good.map(row => [row.url, row])).values()];
+      if (providers.length < 2 || providers.some(row => row.status !== "stale" || !Number.isSafeInteger(row.height) || row.height <= 0
+        || row.checkedAt !== probe.checkedAt || !(row.progressAt || row.observedSince)
+        || now - (row.progressAt || row.observedSince) < minutes * 60000)) continue;
+      const signature = providers.map(row => `${row.url}:${row.height}`).sort().join("|");
+      const old = before[chain], same = old?.signature === signature && probe.checkedAt >= old.lastAt && probe.checkedAt - old.lastAt <= 180000;
+      const count = same ? Math.min(2, old.count + (probe.checkedAt > old.lastAt ? 1 : 0)) : 1;
+      const previousReady = cursor[chain]?.signature === signature ? cursor[chain].at : same ? old.readyAt : 0;
+      const readyAt = count >= 2 ? previousReady || now : 0;
+      next[chain] = { signature, lastAt: probe.checkedAt, count, readyAt };
+      if (readyAt) events.push({ id: `${readyAt}:block:${chain}`, chain, signature, kind: "block", state: "halt_suspected", at: readyAt,
+        network: snapshot.rows.find(row => row.chain === chain)?.network || chain, targets: list,
+        blockAt: state.blockAt, progressAt: state.progressAt, height: state.height,
+        stalledForMs: Math.min(...providers.map(row => now - (row.progressAt || row.observedSince))) });
+    }
+    if (Object.keys(before).length || Object.keys(next).length || saved?.configId !== config.id)
+      await tx.put(ALERT_HALT_STATE, { configId: config.id, chains: next });
+    return events;
+  });
+}
+
 export async function deliverChainAlerts(storage, env, value, fetcher = fetch, now = Date.now(), readExposure = async () => ({})) {
   let config = await storage.get(ALERT_CONFIG);
   if (!config?.enabled || !config.chatId) return;
@@ -239,6 +274,7 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
     // Old pending text cannot be safely filtered. Rebuild current incidents using the new valuation policy.
     storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", current.id);
     await tx.delete(ALERT_CURSOR);
+    await tx.delete(ALERT_HALT_STATE);
     const updated = { ...current, alertFormatVersion: ALERT_FORMAT_VERSION, seed: true, since: now };
     await tx.put(ALERT_CONFIG, updated); return updated;
   });
@@ -250,15 +286,7 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
     if (!targets.has(row.chain)) targets.set(row.chain, []);
     targets.get(row.chain).push({ exchange: row.exchange, symbol: row.symbol, name: row.name });
   }
-  const events = (snapshot.stale ? [] : value.events || []).filter(event => event.kind === "block" && (BLOCK_ALERTS.has(event.state) || event.recovered && event.state === "normal") && event.at >= config.since && event.at <= now + 10000)
-    .map(event => ({ ...event, chain: event.id.split(":block:")[1] })).filter(event => targets.has(event.chain));
-  if (config.seed && !snapshot.stale) for (const [chain, list] of targets) {
-    const state = value.chains?.[chain];
-    if (BLOCK_ALERTS.has(state?.state) && !events.some(event => event.chain === chain && event.state === state.state))
-      events.push({ id: `seed:${chain}:${state.state}:${state.since || config.since}`, chain, at: Math.max(config.since, state.since || config.since),
-        state: state.state, network: rows.find(row => row.chain === chain).network, targets: list,
-        blockAt: state.blockAt, progressAt: state.progressAt, height: state.height, samples: state.samples, source: state.source });
-  }
+  const events = await confirmedHaltEvents(storage, config, value, snapshot, targets, now);
   events.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   const previousCursor = await storage.get(ALERT_CURSOR) || {};
   const due = events.filter(event => !previousCursor[event.chain] || event.at > previousCursor[event.chain].at
@@ -273,6 +301,13 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
     const current = await tx.get(ALERT_CONFIG);
     if (current?.id !== config.id || !current.enabled) return;
     const cursor = await tx.get(ALERT_CURSOR) || {};
+    const pendingChains = storage.sql.exec("SELECT DISTINCT chain_id FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray();
+    for (const { chain_id: chain } of pendingChains) if (!targets.has(chain))
+      storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, chain);
+    const recovered = pendingChains.map(row => row.chain_id).filter(chain => !snapshot.stale && value.chains?.[chain]?.state === "normal" && value.probes?.[chain]?.proposed === "normal"
+      && value.probes[chain].checkedAt === value.checkedAt && value.probes[chain].providers?.some(row => row.status === "fresh"
+        && row.progressAt > 0 && row.progressAt >= (cursor[chain]?.at || 0)));
+    for (const chain of recovered) storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, chain);
     const count = Number(storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0);
     let queued = count, overflow = false;
     for (const event of events) {
@@ -281,9 +316,9 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
       if (event.recovered && !old?.incident) { cursor[event.chain] = { at: event.at, id: event.id, incident: false }; continue; }
       const parts = alertText({ ...event, targets: targets.get(event.chain) }, exposure);
       if (queued + parts.length > 4096) { overflow = true; break; }
-      for (let part = 0; part < parts.length; part++) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority) VALUES (?, ?, ?, ?, ?, ?)",
-        `${config.id}:${event.id}${part ? `:part:${String(part).padStart(5, "0")}` : ""}`, config.id, parts[part], event.at, now, part ? 1 : 0);
-      cursor[event.chain] = { at: event.at, id: event.id, incident: parts.length > 0 && BLOCK_ALERTS.has(event.state) };
+      for (let part = 0; part < parts.length; part++) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        `${config.id}:${event.id}${part ? `:part:${String(part).padStart(5, "0")}` : ""}`, config.id, parts[part], event.at, now, part ? 1 : 0, event.chain);
+      cursor[event.chain] = { at: event.at, id: event.id, signature: event.signature, incident: parts.length > 0 && BLOCK_ALERTS.has(event.state) };
       queued += parts.length;
     }
     await tx.put(ALERT_CURSOR, cursor);
@@ -299,8 +334,16 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
   for (let index = 0; index < 4; index++) {
     const current = await storage.get(ALERT_CONFIG);
     if (current?.id !== config.id || !current.enabled) break;
+    const active = events.map(event => event.chain);
+    if (!active.length) break;
     const item = await storage.transaction(async tx => {
-      const row = storage.sql.exec("SELECT id, text, attempts FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND next_at <= ? ORDER BY priority, at, id LIMIT 1", config.id, now).toArray()[0];
+      const candidates = [];
+      for (let offset = 0; offset < active.length; offset += 80) {
+        const batch = active.slice(offset, offset + 80);
+        const candidate = storage.sql.exec(`SELECT id, text, attempts, priority, at FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND next_at <= ? AND chain_id IN (${batch.map(() => "?").join(",")}) ORDER BY priority, at, id LIMIT 1`, config.id, now, ...batch).toArray()[0];
+        if (candidate) candidates.push(candidate);
+      }
+      const row = candidates.sort((a, b) => a.priority - b.priority || a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0];
       if (!row) return null;
       storage.sql.exec("UPDATE chain_alert_outbox_v1 SET next_at = ?, attempts = attempts + 1 WHERE id = ?", now + 60000, row.id);
       return row;

@@ -51,6 +51,8 @@ function fixture() {
     const config = await storage.get("chain-alert-config-v1");
     updates = [{ message: { date: Math.floor(now / 1000), text: `/start chain_${config.pairNonce}`, chat: { type: "private", id: 12345 }, from: { id: 12345 } } }];
     await run("connect"); calls.length = 0;
+    await deliverAlerts(storage, env, monitor(now), fetcher, now, fixtureExposure);
+    now += 60000;
   };
   return { storage, env, token, calls, fetcher, run, connect, now: () => now, advance: ms => { now += ms; }, webhook: value => { webhook = value; },
     updates: value => { updates = value; }, fail: value => { fail = value; } };
@@ -59,7 +61,9 @@ function fixture() {
 function monitor(at, state = "halt_suspected") {
   return { checkedAt: at, errors: [], wallets: [{ symbol: "AAA", net: "ETH", name: "Ethereum", wallet: "working" }, { symbol: "BBB", net: "ETH", name: "Ethereum", wallet: "working" }],
     walletAt: at, bithumbAt: at, bithumb: {}, networks: {}, catalogs: { upbit: { rows: [{ symbol: "AAA", name: "AAA" }, { symbol: "BBB", name: "BBB" }] } },
-    chains: { ethereum: { state, since: at, checkedAt: at, source: "rpc", samples: 2 } },
+    chains: { ethereum: { state, since: at, checkedAt: at, source: "rpc", samples: 2, height: 100, blockAt: at - 21 * 60000 } },
+    probes: { ethereum: { proposed: state, checkedAt: at, providers: ["https://eth.drpc.org", "https://mainnet.gateway.tenderly.co"].map(url =>
+      ({ url, height: 100, status: state === "halt_suspected" ? "stale" : "fresh", observedSince: at - 21 * 60000, checkedAt: at })) } },
     events: [{ id: `${at}:block:ethereum`, kind: "block", state, at, network: "Ethereum", recovered: state === "normal", targets: [{ exchange: "upbit", symbol: "AAA" }, { exchange: "upbit", symbol: "BBB" }] }] };
 }
 
@@ -103,8 +107,7 @@ test("one chain alert covers all current KRW coins; seed, repeated samples and r
   const healthy = monitor(f.now(), "normal");
   await deliverChainAlerts(f.storage, f.env, healthy, f.fetcher, f.now());
   await deliverChainAlerts(f.storage, f.env, healthy, f.fetcher, f.now());
-  assert.equal(f.calls.filter(call => call.method === "sendMessage").length, 2);
-  assert.match(f.calls.at(-1).body.text, /블록 진행 복구/);
+  assert.equal(f.calls.filter(call => call.method === "sendMessage").length, 1, "recovery is history-only, never a Telegram notification");
   assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
 });
 
@@ -172,8 +175,8 @@ test("holdings use the latest actual audit, validated Bithumb identity and fresh
   assert.equal(buildChainAlertExposure(market, quotes, targets, now)["upbit:AAA"].quantity, null, "duplicate report identities cannot silently choose one balance");
 });
 
-test("early warnings include chain evidence, per-exchange holdings, valuation and source times; unavailable valuations cannot bypass the notification cap", async () => {
-  const f = fixture(); await f.connect(); const value = monitor(f.now(), "early_warning");
+test("long halt messages include chain evidence, per-exchange holdings, valuation and source times; unavailable valuations cannot bypass the notification cap", async () => {
+  const f = fixture(); await f.connect(); const value = monitor(f.now());
   value.events[0].blockAt = f.now() - 120000; value.events[0].height = 100;
   let reads = 0;
   const exposure = async () => { reads++; return { "upbit:AAA": { name: "알파", quantity: "9007199254740993.001", quantityAt: f.now() - 86400000,
@@ -182,7 +185,7 @@ test("early warnings include chain evidence, per-exchange holdings, valuation an
   await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now(), exposure);
   assert.equal(reads, 1); assert.equal(f.calls.length, 1);
   const text = f.calls[0].body.text;
-  assert.match(text, /조기 경보/); assert.match(text, /마지막 블록:.*#100/);
+  assert.match(text, /장기 블록 진행 중단 의심/); assert.match(text, /마지막 블록:.*#100/);
   assert.match(text, /알파 \(AAA\)/); assert.match(text, /9,007,199,254,740,993\.001개/);
   assert.match(text, /내부시총\(보유평가액\): 약 12.3만원/); assert.match(text, /실시간 아님/);
   assert.match(text, /체인별 수량이 아닙니다/); assert.doesNotMatch(text, /BBB/);
@@ -235,9 +238,11 @@ test("upgrading the alert policy retires old unfiltered pending pages and re-eva
   await f.storage.put("chain-alert-cursor-v1", { ethereum: { at: f.now(), id: "old", incident: true } });
   f.storage.sql.exec("INSERT INTO chain_alert_outbox_v1(id, config_id, text, at, next_at) VALUES (?, ?, ?, ?, ?)", "old-page", config.id, "old unfiltered excluded coin", f.now(), f.now());
   await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
+  assert.equal(f.calls.length, 0, "the upgraded policy requires two fresh confirmations, not an old short-delay event");
+  f.advance(60000); await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
   assert.equal(f.calls.length, 1); assert.doesNotMatch(f.calls[0].body.text, /old unfiltered/);
   const current = await f.storage.get(key);
-  assert.deepEqual(current.secret, config.secret); assert.equal(current.chatId, config.chatId); assert.equal(current.alertFormatVersion, 4);
+  assert.deepEqual(current.secret, config.secret); assert.equal(current.chatId, config.chatId); assert.equal(current.alertFormatVersion, 5);
   assert.equal(f.storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE id = ?", "old-page").toArray()[0].count, 0);
 });
 
@@ -247,14 +252,22 @@ test("large incidents retain every affected coin in bounded durable pages and ne
   value.wallets = value.catalogs.upbit.rows.map(row => ({ symbol: row.symbol, net: "ETH", name: "Ethereum", wallet: "working" }));
   await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
   assert.ok((await chainAlertStatus(f.storage, f.now())).pending > 0);
-  f.advance(60000); const before = f.calls.length;
+  f.advance(60000);
   value.checkedAt = f.now(); value.chains.ethereum.checkedAt = f.now();
+  value.probes.ethereum.checkedAt = f.now(); value.probes.ethereum.providers.forEach(row => { row.checkedAt = f.now(); });
   value.catalogs.upbit.rows.push({ symbol: "CFX", name: "Conflux" });
   value.wallets.push({ symbol: "CFX", net: "CFXEVM", name: "Conflux eSpace", wallet: "working" });
   value.chains["conflux-espace"] = { state: "halt_suspected", since: f.now(), checkedAt: f.now(), source: "rpc", samples: 2 };
+  value.probes["conflux-espace"] = structuredClone(monitor(f.now()).probes.ethereum);
   value.events.unshift({ id: `${f.now()}:block:conflux-espace`, kind: "block", state: "halt_suspected", at: f.now(), network: "Conflux eSpace" });
   await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
-  assert.match(f.calls[before].body.text, /Conflux eSpace/, "a new chain incident must not wait behind holdings continuation pages");
+  f.advance(60000); value.checkedAt = f.now();
+  for (const [chain, probe] of Object.entries(value.probes)) {
+    value.chains[chain].checkedAt = f.now(); probe.checkedAt = f.now(); probe.providers.forEach(row => { row.checkedAt = f.now(); });
+  }
+  const confirmed = f.calls.length;
+  await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
+  assert.match(f.calls[confirmed].body.text, /Conflux eSpace/, "a newly confirmed chain incident must not wait behind holdings continuation pages");
   for (let turn = 0; turn < 20 && (await chainAlertStatus(f.storage, f.now())).pending; turn++)
     await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
   const messages = f.calls.map(call => call.body.text), all = messages.join("\n");
@@ -274,10 +287,81 @@ test("partial page insertion rolls back both the queue and event cursor so retry
   };
   await assert.rejects(() => deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now()), /queue_write_failure/);
   assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
-  assert.equal(await f.storage.get("chain-alert-cursor-v1"), undefined);
+  assert.deepEqual(await f.storage.get("chain-alert-cursor-v1"), {});
   f.storage.sql.exec = exec;
   await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
   while ((await chainAlertStatus(f.storage, f.now())).pending) await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
   const text = f.calls.map(call => call.body.text).join("\n");
   for (let index = 0; index < 60; index++) assert.equal(text.split(`(ASSET${index})`).length - 1, 1);
+});
+
+test("only 20-minute sustained height stagnation with two distinct fresh confirmations can notify; early, node, single-source and recovery states stay silent", async () => {
+  const f = fixture(); await f.connect();
+  await f.storage.delete("chain-alert-halt-state-v1"); await f.storage.delete("chain-alert-cursor-v1");
+  const start = f.now();
+  const sample = (state = "halt_suspected") => {
+    const value = monitor(f.now(), state);
+    value.chains.ethereum.blockAt = start - 1000;
+    value.probes.ethereum.providers.forEach(row => { row.observedSince = start; });
+    return value;
+  };
+  f.advance(5 * 60000); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  f.advance(14 * 60000 + 59999); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  assert.equal(f.calls.length, 0, "five minutes or nineteen minutes cannot notify");
+  f.advance(1); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  assert.equal(f.calls.length, 0, "re-reading the same twenty-minute sample is not a second confirmation");
+  f.advance(60000); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  assert.equal(f.calls.length, 1); assert.match(f.calls[0].body.text, /최소 21분/);
+  for (const state of ["early_warning", "rpc_delayed", "node_delayed", "normal", "source_error"]) {
+    f.advance(60000); await deliverChainAlerts(f.storage, f.env, sample(state), f.fetcher, f.now());
+  }
+  assert.equal(f.calls.length, 1, "no short-delay or recovery notifications are allowed");
+  const single = sample(); single.probes.ethereum.providers.pop();
+  f.advance(60000); await deliverChainAlerts(f.storage, f.env, single, f.fetcher, f.now());
+  assert.equal(f.calls.length, 1, "one stale endpoint is not sufficient proof");
+  for (let count = 0; count < 2; count++) {
+    f.advance(60000); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  }
+  assert.equal(f.calls.length, 1, "a monitoring gap must not duplicate the same halted heights");
+});
+
+test("the Bitcoin notification threshold remains sixty minutes rather than being shortened to twenty", async () => {
+  const f = fixture(); await f.connect(); await f.storage.delete("chain-alert-halt-state-v1"); await f.storage.delete("chain-alert-cursor-v1");
+  const start = f.now();
+  const sample = () => {
+    const value = monitor(f.now());
+    value.catalogs.upbit.rows = [{ symbol: "BTC", name: "Bitcoin" }];
+    value.wallets = [{ symbol: "BTC", net: "BTC", name: "Bitcoin", wallet: "working" }];
+    value.chains = { bitcoin: value.chains.ethereum };
+    value.probes = { bitcoin: value.probes.ethereum };
+    value.probes.bitcoin.providers.forEach(row => { row.observedSince = start; });
+    return value;
+  };
+  f.advance(59 * 60000); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  assert.equal(f.calls.length, 0);
+  f.advance(60000); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  assert.equal(f.calls.length, 0);
+  f.advance(60000); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  assert.equal(f.calls.length, 1); assert.match(f.calls[0].body.text, /최소 61분/);
+});
+
+test("queued halt alerts pause on unknown status, resume without duplicates after reconfirmation and are canceled on recovery", async () => {
+  const f = fixture(); await f.connect(); f.fail(429);
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
+  assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 1);
+  f.fail(0); f.advance(120000);
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now(), "source_error"), f.fetcher, f.now());
+  assert.equal(f.calls.length, 1, "unknown status must not release a retry");
+  for (let count = 0; count < 2; count++) {
+    f.advance(60000); await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
+  }
+  assert.equal(f.calls.length, 2); assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
+  const g = fixture(); await g.connect(); g.fail(429);
+  await deliverChainAlerts(g.storage, g.env, monitor(g.now()), g.fetcher, g.now());
+  g.fail(0); g.advance(120000);
+  const recovered = monitor(g.now(), "normal");
+  recovered.probes.ethereum.providers.forEach(row => { row.height++; row.progressAt = g.now(); });
+  await deliverChainAlerts(g.storage, g.env, recovered, g.fetcher, g.now());
+  assert.equal(g.calls.length, 1); assert.equal((await chainAlertStatus(g.storage, g.now())).pending, 0);
 });

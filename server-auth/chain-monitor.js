@@ -444,7 +444,8 @@ async function cmProbe(chain, fetcher, now, previous = {}) {
         : stale.length >= 2 ? "halt_suspected" : stale.length === 1 ? "rpc_delayed" : good.length ? "checking" : "source_error" };
 }
 
-export function monitorChainRegistry() { return CM_CHAINS.map(chain => ({ id: chain.id, names: [...chain.names], providers: chain.urls.length, protocol: chain.protocol || (chain.core ? "conflux" : "evm") })); }
+export function monitorChainRegistry() { return CM_CHAINS.map(chain => ({ id: chain.id, names: [...chain.names], providers: chain.urls.length,
+  haltAlertMinutes: Math.max(20, chain.thresholdMinutes || 5), protocol: chain.protocol || (chain.core ? "conflux" : "evm") })); }
 
 export async function probeChainMonitorBatch(ids, previous = {}, fetcher = fetch, now = Date.now()) {
   if (!Array.isArray(ids) || !ids.length || ids.length > 6 || new Set(ids).size !== ids.length
