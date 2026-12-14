@@ -2,8 +2,8 @@ import { publicChainMonitor } from "./chain-monitor.js";
 
 const ALERT_CONFIG = "chain-alert-config-v1";
 const ALERT_CURSOR = "chain-alert-cursor-v1";
-const ALERT_FORMAT_VERSION = 3;
-const ALERT_VALUE_LIMIT_KRW = 3000000000;
+const ALERT_FORMAT_VERSION = 4;
+const ALERT_VALUE_LIMIT_KRW = { upbit: 2500000000, bithumb: 1500000000 };
 const BLOCK_ALERTS = new Set(["early_warning", "halt_suspected", "rpc_delayed", "node_delayed"]);
 const LABELS = { early_warning: "조기 경보 · 복수 조회처 블록 정체", halt_suspected: "블록 진행 중단 의심", rpc_delayed: "직접 조회 블록 지연", node_delayed: "거래소 노드 블록 갱신 지연", normal: "블록 진행 복구" };
 const tokenValid = token => typeof token === "string" && /^\d{5,20}:[A-Za-z0-9_-]{20,120}$/.test(token);
@@ -202,7 +202,7 @@ function alertText(event, exposure = {}) {
   const eligible = (event.targets || []).filter(target => validTarget(target)
     && Number.isFinite(exposure[`${target.exchange}:${target.symbol}`]?.valueKrw)
     && exposure[`${target.exchange}:${target.symbol}`].valueKrw >= 0
-    && exposure[`${target.exchange}:${target.symbol}`].valueKrw < ALERT_VALUE_LIMIT_KRW);
+    && exposure[`${target.exchange}:${target.symbol}`].valueKrw < ALERT_VALUE_LIMIT_KRW[target.exchange]);
   if (!eligible.length) return [];
   const byExchange = new Map();
   for (const target of eligible) {
