@@ -246,7 +246,7 @@ async function confirmedHaltEvents(storage, config, value, snapshot, targets, no
       const providers = [...new Map(good.map(row => [row.url, row])).values()];
       if (providers.length < 2 || providers.some(row => row.status !== "stale" || !Number.isSafeInteger(row.height) || row.height <= 0
         || row.checkedAt !== probe.checkedAt || !(row.progressAt || row.observedSince)
-        || now - (row.progressAt || row.observedSince) < minutes * 60000)) continue;
+        || probe.checkedAt - (row.progressAt || row.observedSince) < minutes * 60000)) continue;
       const signature = providers.map(row => `${row.url}:${row.height}`).sort().join("|");
       const old = before[chain], same = old?.signature === signature && probe.checkedAt >= old.lastAt && probe.checkedAt - old.lastAt <= 180000;
       const count = same ? Math.min(2, old.count + (probe.checkedAt > old.lastAt ? 1 : 0)) : 1;
@@ -256,7 +256,7 @@ async function confirmedHaltEvents(storage, config, value, snapshot, targets, no
       if (readyAt) events.push({ id: `${readyAt}:block:${chain}`, chain, signature, kind: "block", state: "halt_suspected", at: readyAt,
         network: snapshot.rows.find(row => row.chain === chain)?.network || chain, targets: list,
         blockAt: state.blockAt, progressAt: state.progressAt, height: state.height,
-        stalledForMs: Math.min(...providers.map(row => now - (row.progressAt || row.observedSince))) });
+        stalledForMs: Math.min(...providers.map(row => probe.checkedAt - (row.progressAt || row.observedSince))) });
     }
     if (Object.keys(before).length || Object.keys(next).length || saved?.configId !== config.id)
       await tx.put(ALERT_HALT_STATE, { configId: config.id, chains: next });

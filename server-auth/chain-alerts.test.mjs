@@ -306,9 +306,11 @@ test("only 20-minute sustained height stagnation with two distinct fresh confirm
     return value;
   };
   f.advance(5 * 60000); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
-  f.advance(14 * 60000 + 59999); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  f.advance(14 * 60000 + 59999); const beforeThreshold = sample();
+  await deliverChainAlerts(f.storage, f.env, beforeThreshold, f.fetcher, f.now());
   assert.equal(f.calls.length, 0, "five minutes or nineteen minutes cannot notify");
-  f.advance(1); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
+  f.advance(1); await deliverChainAlerts(f.storage, f.env, beforeThreshold, f.fetcher, f.now());
+  await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
   await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
   assert.equal(f.calls.length, 0, "re-reading the same twenty-minute sample is not a second confirmation");
   f.advance(60000); await deliverChainAlerts(f.storage, f.env, sample(), f.fetcher, f.now());
