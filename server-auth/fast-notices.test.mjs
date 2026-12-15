@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHmac } from "node:crypto";
 import { FastExchangeNotices, manageUpbitNoticeKey, upbitAnnouncementJwt } from "./fast-notices.js";
-import { collectFastExchangeNotice, normalizeBithumbNotices, resolveUpbitStreamNotice } from "./exchange-notices.js";
+import { collectFastExchangeNotice, collectUpbitPoll, normalizeBithumbNotices, resolveUpbitStreamNotice } from "./exchange-notices.js";
 
 const fastAt = Date.parse("2026-12-15T10:00:00Z"), access = "A".repeat(40), secret = "S".repeat(40);
 const feedItem = (id = 1) => ({ categories: ["마켓추가"], title: "신규(NEW) 원화 마켓 추가", pc_url: `https://feed.bithumb.com/notice/${id}`,
@@ -29,9 +29,19 @@ class FastSocket extends EventTarget {
 async function fastFixture() {
   const storage = new FastMemory(), env = { SESSION_SECRET: "synthetic-fast-notice-secret" }, tasks = [], deliveries = [], requests = [], timers = new Map();
   let now = fastAt, payload = [feedItem()], failure = 0, nextId = 0, socket, gate;
+  const upbitRequests = [];
+  let upbitFailure = 0, upbitGate;
   await storage.put("chain-alert-config-v1", { id: "test", since: now - 60000, enabled: true, chatId: "synthetic-chat" });
   const fetcher = async (url, options) => {
-    requests.push({ url, options }); assert.equal(options.redirect, "manual");
+    assert.equal(options.redirect, "manual");
+    if (url.includes("upbit.com/api/v1/announcements?")) {
+      upbitRequests.push(url);
+      assert.equal(options.headers.Authorization, undefined);
+      if (upbitGate) await upbitGate;
+      if (upbitFailure) return new Response("", { status: upbitFailure, headers: { "Retry-After": "15" } });
+      return Response.json({ success: true, data: { notices: [{ ...streamItem(), id: 6895, need_new_badge: upbitRequests.length === 1 }] } });
+    }
+    requests.push({ url, options });
     if (url.includes("websocket")) {
       if (failure === 401) return new Response("denied", { status: 401 });
       socket = new FastSocket(); return { status: 101, webSocket: socket };
@@ -43,11 +53,13 @@ async function fastFixture() {
         publicationDateTime: item.published_at, modifyDateTime: item.modified_at, categoryName1: item.categories[0] })) }) : Response.json(payload);
   };
   const state = { storage, waitUntil: task => { tasks.push(task); } };
-  const monitor = new FastExchangeNotices(state, env, async (source, rows, at) => { deliveries.push({ source, rows, at }); }, {
+  const monitor = new FastExchangeNotices(state, env, async (source, rows, at, transport) => { deliveries.push({ source, rows, at, transport }); }, {
     fetcher, now: () => now, setTimeout: (callback, delay) => { const id = ++nextId; timers.set(id, { callback, delay }); return id; }, clearTimeout: id => timers.delete(id),
   });
   const flush = async () => { for (let turn = 0; tasks.length && turn < 30; turn++) await Promise.all(tasks.splice(0)); };
   return { storage, env, monitor, requests, deliveries, timers, flush, now: () => now, socket: () => socket,
+    upbitRequests, upbitFail: code => { upbitFailure = code; }, upbitGate: gate => { upbitGate = gate; },
+    alarm: async () => { now = storage.alarm; storage.alarm = null; await monitor.sync({ background: true }); },
     tick: async ms => { now += ms; storage.alarm = null; await monitor.sync(); await flush(); },
     payload: value => { payload = value; }, fail: value => { failure = value; }, gate: value => { gate = value; } };
 }
@@ -72,11 +84,73 @@ test("Bithumb uses the official API every two seconds, suppresses unchanged payl
   assert.equal(f.requests.length, 1); assert.equal(f.monitor.status().bithumb.intervalMs, 2000);
   assert.equal(f.monitor.status().upbit.state, "key_required"); assert.ok(f.storage.alarm >= f.now() + 2000);
   await f.tick(1000); assert.equal(f.requests.length, 1);
-  await f.tick(1000); assert.equal(f.requests.length, 2); assert.equal(f.deliveries.length, 1);
-  f.payload([feedItem(2), feedItem(1)]); await f.tick(2000); assert.equal(f.deliveries.length, 2);
+  await f.tick(1000); assert.equal(f.requests.length, 2); assert.equal(f.deliveries.length, 2);
+  f.payload([feedItem(2), feedItem(1)]); await f.tick(2000); assert.equal(f.deliveries.length, 3);
   for (let count = 0; count < 35; count++) await f.tick(2000);
-  assert.equal(f.deliveries.length, 2);
+  assert.equal(f.deliveries.length, 3);
   assert.ok(f.storage.writes.filter(key => key === "chain-alert-fast-status-v1").length < 6, "quiet polls must not write complete state every two seconds");
+});
+
+test("two public feeds share one alarm per tick and one checkpoint every 30 seconds", async () => {
+  const f = await fastFixture();
+  await f.monitor.sync();
+  for (let i = 1; i < 60; i++) {
+    await f.alarm(); await f.flush();
+    if (i % 30 === 0) await f.monitor.sync();
+  }
+  assert.equal(f.requests.length, 60); assert.equal(f.upbitRequests.length, 60);
+  assert.equal(f.deliveries.length, 2);
+  assert.equal(f.storage.alarms.length, 60);
+  assert.equal(f.storage.writes.filter(key => key === "chain-alert-fast-status-v1").length, 4);
+  const saved = await f.storage.get("chain-alert-fast-status-v1");
+  assert.equal(saved.upbitPoll.checkedAt, saved.bithumb.checkedAt);
+  assert.equal(saved.upbitPoll.state, "polling");
+  assert.equal(f.monitor.status().upbitPoll.lastIntervalMs, 2000);
+  assert.equal(f.monitor.status().bithumb.lastIntervalMs, 2000);
+  assert.deepEqual(f.monitor.skipMinutePolls(f.now()), ["upbit", "bithumb"]);
+  f.storage.alarm = null; await f.monitor.sync();
+  assert.equal(f.storage.alarm, f.now() + 2000);
+  assert.equal(f.requests.length, 60);
+});
+
+test("a slow feed cannot block the other or start overlapping reads on the next alarm", async () => {
+  const f = await fastFixture(); await f.monitor.sync();
+  let release; f.upbitGate(new Promise(resolve => { release = resolve; }));
+  await f.alarm();
+  f.payload([feedItem(2)]);
+  await f.alarm();
+  assert.equal(f.upbitRequests.length, 2);
+  assert.equal(f.requests.length, 3);
+  release(); await f.flush();
+  assert.equal(f.deliveries.at(-1).source, "bithumb");
+});
+
+test("Upbit 429 suspends only Upbit, including backup, until Retry-After", async () => {
+  const f = await fastFixture(); f.upbitFail(429); await f.monitor.sync();
+  assert.equal(f.monitor.status().upbitPoll.error, "upbit_rate_limited");
+  assert.equal(f.monitor.skipMinutePolls(f.now()).includes("upbit"), true);
+  for (let i = 0; i < 7; i++) await f.tick(2000);
+  assert.equal(f.requests.length, 8); assert.equal(f.upbitRequests.length, 1);
+  f.upbitFail(0); await f.tick(2000);
+  assert.equal(f.monitor.status().upbitPoll.state, "polling");
+  assert.equal(f.upbitRequests.length, 2);
+});
+
+test("public Upbit poll loads only unseen listing details, filters mixed markets and deduplicates socket IDs", async () => {
+  const row = { ...streamItem(), id: 6895, title: "신규(NEW), 기타(OTHER) 신규 거래지원 안내" };
+  let calls = 0;
+  const fetcher = async url => {
+    calls++; assert.match(url, /announcements\/6895$/);
+    return Response.json({ data: { ...row, body: "<table><tr><th>종목</th><th>마켓</th></tr><tr><td>신규(NEW)</td><td>KRW</td></tr><tr><td>기타(OTHER)</td><td>BTC</td></tr></table>" } });
+  };
+  const initial = await collectUpbitPoll({}, [{ id: 1, title: row.title }], fastAt - 2000, fetcher);
+  assert.equal(initial.events.length, 0); assert.equal(calls, 0);
+  const listing = await collectUpbitPoll(initial.sources, [row], fastAt, fetcher);
+  assert.deepEqual(listing.events.map(event => event.symbols), [["NEW"]]);
+  assert.equal(listing.sources.upbit.transport, "fast_poll");
+  assert.equal(collectFastExchangeNotice(listing.sources, "upbit", [streamItem()], fastAt + 2000).events.length, 0);
+  assert.equal((await collectUpbitPoll(listing.sources, [row], fastAt + 2000, fetcher)).events.length, 0);
+  assert.equal(calls, 1);
 });
 
 test("rate limiting backs off, never invents a healthy zero feed, and disabling the existing bot stops the alarm", async () => {
@@ -97,7 +171,7 @@ test("Upbit opens exactly one authenticated socket, subscribes only to trade ann
   const subscription = JSON.parse(socket.sent[0]);
   assert.deepEqual(subscription[1], { type: "announcement", categories: ["trade"], include_body: true }); assert.ok(socket.sent.includes("PING"));
   socket.message({ status: "UP" }); socket.message(streamItem()); await f.flush();
-  assert.equal(f.deliveries.filter(row => row.source === "upbit").length, 1);
+  assert.equal(f.deliveries.filter(row => row.source === "upbit" && row.transport !== "fast_poll").length, 1);
   await f.tick(2000); assert.equal(f.requests.filter(row => row.url.includes("websocket")).length, 1);
   assert.ok(f.requests.every(row => row.url.includes("websocket/v1/private") || row.url.startsWith("https://api.bithumb.com/v1/notices")));
   const keyRequest = f.requests.find(row => row.url.includes("websocket")); assert.match(keyRequest.options.headers.Authorization, /^Bearer /);
@@ -127,7 +201,7 @@ test("a restart reuses canonical notice IDs; Upbit REST and WebSocket cannot pro
 });
 
 test("a disabled connection cannot deliver a response which was already in flight", async () => {
-  const f = await fastFixture(); let release; f.gate(new Promise(resolve => { release = resolve; }));
+  const f = await fastFixture(); let release; const gate = new Promise(resolve => { release = resolve; }); f.gate(gate); f.upbitGate(gate);
   const pending = f.monitor.sync();
   for (let index = 0; index < 10 && !f.requests.length; index++) await Promise.resolve();
   f.monitor.stop(); release(); await pending; await f.flush();
@@ -138,7 +212,10 @@ test("network time does not accidentally turn the two-second alarm into a four-s
   const storage = new FastMemory(); let now = fastAt;
   await storage.put("chain-alert-config-v1", { id: "latency", since: fastAt, enabled: true, chatId: "synthetic" });
   const monitor = new FastExchangeNotices({ storage }, {}, async () => {}, { now: () => now,
-    fetcher: async () => { now += 175; return Response.json([feedItem()]); }, setTimeout: () => 0, clearTimeout: () => {} });
+    fetcher: async url => {
+      if (url.includes("upbit.com")) return Response.json({ success: true, data: { notices: [{ id: 42, title: "test" }] } });
+      now += 175; return Response.json([feedItem()]);
+    }, setTimeout: () => 0, clearTimeout: () => {} });
   await monitor.sync(); assert.equal(storage.alarm, fastAt + 2000);
   now = storage.alarm; storage.alarm = null; await monitor.sync(); assert.equal(storage.alarm, fastAt + 4000);
   assert.equal(monitor.status().bithumb.lastIntervalMs, 2000);
@@ -158,6 +235,7 @@ test("blocked Open API falls back to the official web feed without retrying the 
   await storage.put("chain-alert-config-v1", { id: "fallback", since: fastAt, enabled: true, chatId: "synthetic" });
   const monitor = new FastExchangeNotices({ storage }, {}, async () => {}, { now: () => now,
     fetcher: async url => {
+      if (url.includes("upbit.com")) return Response.json({ success: true, data: { notices: [{ id: 42, title: "test" }] } });
       if (url.includes("api.bithumb.com")) { primary++; return new Response("blocked", { status: 403 }); }
       web++; return Response.json({ status: 200, data: [{ pcUrl: "https://feed.bithumb.com/notice/1", title: "신규(NEW) 원화 마켓 추가", publicationDateTime: "2026-12-15 19:00:00", modifyDateTime: "2026-12-15 19:00:00", categoryName1: "마켓 추가" }] });
     }, setTimeout: () => 0, clearTimeout: () => {} });

@@ -84,10 +84,13 @@ export async function chainAlertStatus(storage, now = Date.now()) {
   return { configured: Boolean(config), enabled: config?.enabled === true, connected: Boolean(config?.chatId), botUsername: config?.username || "",
     minimumHaltMinutes: Math.min(...HALT_MINUTES.values()), confirmations: 2, recoveryNotifications: false,
     upbitKeyConfigured: Boolean(await storage.get("chain-alert-upbit-key-v1")), fastNotices: fast || null,
-    exchangeNoticeVersion: 3, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
-      .map(([source, value]) => [source, source === "bithumb" && fast?.bithumb?.state === "polling" && now - fast.bithumb.checkedAt < 90000
-        ? { checkedAt: Math.max(value.checkedAt || 0, fast.bithumb.checkedAt), error: "", transport: "fast_poll" }
-        : { checkedAt: value.checkedAt || 0, error: value.error || "", transport: value.transport || "direct" }])) : {},
+    exchangeNoticeVersion: 4, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
+      .map(([source, value]) => {
+        const poll = source === "upbit" ? fast?.upbitPoll : source === "bithumb" ? fast?.bithumb : null;
+        return [source, poll?.state === "polling" && now - poll.checkedAt < 90000 && poll.checkedAt >= (value.checkedAt || 0)
+          ? { checkedAt: poll.checkedAt, error: "", transport: "fast_poll" }
+          : { checkedAt: value.checkedAt || 0, error: value.error || "", transport: value.transport || "direct" }];
+      })) : {},
     pairUrl: config && !config.chatId && config.pairUntil > now ? `https://t.me/${config.username}?start=chain_${config.pairNonce}` : "",
     pairUntil: config?.pairUntil || 0, pending, lastSentAt: config?.lastSentAt || 0, lastError: config?.lastError || "" };
 }
@@ -346,7 +349,7 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
   await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG), latest = await tx.get(ALERT_EXCHANGE_STATE);
     if (current?.id !== config.id || !current.enabled || current.since !== config.since) return;
-    if (!reusable && previous) storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, ALERT_EXCHANGE_QUEUE);
+    if (latest && (latest.configId !== config.id || latest.since !== config.since)) storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, ALERT_EXCHANGE_QUEUE);
     const count = Number(storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0);
     if (count + result.events.length > 4096) throw failure("telegram_queue_full");
     const latestSources = latest?.configId === config.id && latest.since === config.since ? latest.sources || {} : {};

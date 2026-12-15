@@ -32,7 +32,8 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
         && (board !== "chain_monitor" || result.monitorVersion === 17 && result.referenceRows === 0 && result.probeVersion === 5 && result.alertFormatVersion === 5 && result.rowCount > 0
           && result.coverage?.configured > 100 && result.coverage.responding + result.coverage.backupMonitoring > 100
           && Array.isArray(result.unavailable) && typeof result.notifications?.configured === "boolean" && result.notifications.minimumHaltMinutes === 10
-          && result.notifications.confirmations === 2 && result.notifications.recoveryNotifications === false && result.notifications.exchangeNoticeVersion === 3
+          && result.notifications.confirmations === 2 && result.notifications.recoveryNotifications === false && result.notifications.exchangeNoticeVersion === 4
+          && result.notifications.fastNotices?.version === 2 && result.notifications.fastNotices.upbitPoll?.intervalMs === 2000
           && result.holdingsCoverage?.targets > 0)
         && (board !== "bithumb_audit" || result.auditVersion === 1)
         && (board !== "delivery" || (result.securityVersion === 1 && result.deliveryVersion === 1 && result.coinContentVersion === 3 && result.coinRetentionVersion === 2 && result.coinContentIndexVersion === 1))

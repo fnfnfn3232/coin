@@ -2,7 +2,7 @@ import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
 import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";
-import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice } from "./exchange-notices.js";
+import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll } from "./exchange-notices.js";
 import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
@@ -3176,17 +3176,17 @@ export class BoardStore {
     this.chainMonitorPromise = null;
     this.chainAlertDeliveryPromise = null;
     this.exchangeAlertPromise = null;
-    this.fastNotices = new FastExchangeNotices(state, env, (source, rows, now) => deliverExchangeAlerts(state.storage, env,
-      previous => collectFastExchangeNotice(previous, source, rows, now), exchangeNoticeText, fetch, now));
+    this.fastNotices = new FastExchangeNotices(state, env, (source, rows, now, transport) => deliverExchangeAlerts(state.storage, env,
+      previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now)
+        : collectFastExchangeNotice(previous, source, rows, now), exchangeNoticeText, fetch, now));
   }
 
-  async alarm() { await this.fastNotices.sync(); }
+  async alarm() { await this.fastNotices.sync({ background: true }); }
 
   async refreshExchangeAlerts() {
     if (!this.exchangeAlertPromise) this.exchangeAlertPromise = this.fastNotices.sync().then(() => deliverExchangeAlerts(this.state.storage, this.env,
       async (sources, fetcher, now) => {
-        const health = this.fastNotices.status(), skip = [];
-        if (health.bithumb.state === "polling" && now - health.bithumb.checkedAt < 15000) skip.push("bithumb");
+        const skip = this.fastNotices.skipMinutePolls(now);
         return collectExchangeNotices(sources, fetcher, now, await this.state.storage.get("chain-alert-exchange-relay-v1"), skip);
       }, exchangeNoticeText))
       .finally(() => { this.exchangeAlertPromise = null; });

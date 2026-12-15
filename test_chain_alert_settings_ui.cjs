@@ -33,7 +33,9 @@ async function main() {
         if (action === 'connect') {
           if (!ready) return route.fulfill({ status: 400, json: { error: 'telegram_start_required' } });
           status = { configured: true, connected: true, enabled: true, botUsername: 'BlockWatchBot', pairUrl: '', lastSentAt: Date.now(), pending: 0,
-            exchangeNoticeVersion: 1, exchangeSources: Object.fromEntries(['upbit', 'bithumb', 'binance_spot', 'binance_futures', 'binance_tags'].map(source => [source, { checkedAt: Date.now(), error: '' }])) };
+            fastNotices: { upbit: { state: 'key_required' }, upbitPoll: { state: 'polling', intervalMs: 2000, checkedAt: Date.now() },
+              bithumb: { state: 'polling', intervalMs: 2000, checkedAt: Date.now() } },
+            exchangeNoticeVersion: 4, exchangeSources: Object.fromEntries(['upbit', 'bithumb', 'binance_spot', 'binance_futures', 'binance_tags'].map(source => [source, { checkedAt: Date.now(), error: '' }])) };
         }
         if (action === 'enabled') status = { ...status, enabled: body.enabled };
         if (action === 'upbit-key') {
@@ -66,6 +68,7 @@ async function main() {
     ready = true; await page.locator('#chainAlertConnectBtn').click();
     await page.waitForFunction(() => !chainAlertAdminPending && chainAlertAdminStatus?.connected);
     assert.equal(await page.locator('#chainAlertEnabled').isChecked(), true);
+    assert.match(await page.locator('#upbitNoticeAdminStatus').innerText(), /업비트: 2초 조회 중.*빗썸: 2초 조회 중/);
     assert.match(await page.locator('#adminChainAlerts h3').innerText(), /블록·거래소/);
     assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /거래소 수집 5\/5/);
     assert.equal(await page.locator('#chainAlertBotLink').isVisible(), false);
@@ -91,7 +94,7 @@ async function main() {
       await page.screenshot({ path: path.join(process.env.MONITOR_QA_DIR || require('node:os').tmpdir(), `chain-alert-settings-${width}.png`) });
     }
     await page.locator('#upbitNoticeClearBtn').click(); await page.waitForFunction(() => !chainAlertAdminPending && !chainAlertAdminStatus?.upbitKeyConfigured);
-    assert.match(await page.locator('#upbitNoticeAdminStatus').innerText(), /API Key 미연결/);
+    assert.equal(await page.locator('#upbitNoticeAdminStatus').innerText(), '');
     await page.locator('#chainAlertClearBtn').click(); await page.waitForFunction(() => !chainAlertAdminPending);
     assert.equal(await page.locator('#chainAlertTestBtn').isDisabled(), true);
     delayed = true;

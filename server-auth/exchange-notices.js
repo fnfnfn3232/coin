@@ -115,18 +115,68 @@ export function parseExchangeNotice(source, item, now = Date.now()) {
   return event ? [event] : [];
 }
 
-async function noticeJson(url, fetcher) {
-  const response = await fetcher(url, { redirect: "manual", signal: AbortSignal.timeout(7000), headers: { Accept: "application/json", lang: "en" } });
-  if (!response.ok) throw new Error(`notice_http_${response.status}`);
+async function noticeJson(url, fetcher, signal = AbortSignal.timeout(7000), limit = 3000000) {
+  const response = await fetcher(url, { redirect: "manual", signal, headers: { Accept: "application/json", lang: "en" } });
+  if (!response.ok) {
+    const error = new Error(`notice_http_${response.status}`);
+    if (response.status === 429) error.retryMs = noticeRetryDelay(response);
+    await response.body?.cancel();
+    throw error;
+  }
   const reader = response.body.getReader(), decoder = new TextDecoder(); let text = "", size = 0;
   try {
     for (;;) {
       const part = await reader.read(); if (part.done) break;
-      size += part.value.byteLength; if (size > 3000000) throw new Error("notice_response_limit");
+      size += part.value.byteLength; if (size > limit) throw new Error("notice_response_limit");
       text += decoder.decode(part.value, { stream: true });
     }
     text += decoder.decode(); return JSON.parse(text);
   } finally { await reader.cancel().catch(() => {}); }
+}
+
+export function noticeRetryDelay(response) {
+  const retry = response.headers.get("Retry-After");
+  const ms = Number.isFinite(Number(retry)) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+  return Math.max(10000, ms || 0);
+}
+
+export async function readUpbitFeed(fetcher, signal, useBackup = false) {
+  const url = useBackup ? NOTICE_SOURCES.upbit.replace("pub-info.", "api-manager.") : NOTICE_SOURCES.upbit;
+  const rows = noticeList(await noticeJson(url, fetcher, signal, 256000), "upbit");
+  if (rows.length > 20 || new Set(rows.map(upbitNoticeIdentity)).size !== rows.length) throw new Error("notice_feed_invalid");
+  // Do not let changing badge flags trigger storage transactions.
+  return rows.map(({ id, uuid, title, first_listed_at, listed_at }) => ({ id, uuid, title, first_listed_at, listed_at }));
+}
+
+async function upbitDetail(item, fetcher) {
+  const url = `https://pub-info.upbit.com/api/v1/announcements/${item.id}`;
+  let response;
+  try { response = await noticeJson(url, fetcher); }
+  catch (error) {
+    if (error.retryMs) throw error;
+    response = await noticeJson(url.replace("pub-info.", "api-manager."), fetcher);
+  }
+  const detail = response?.data;
+  if (!detail || upbitNoticeIdentity(detail) !== upbitNoticeIdentity(item) || typeof detail.body !== "string") throw new Error("notice_detail_invalid");
+  return detail;
+}
+
+export async function collectUpbitPoll(previous, rows, now, fetcher = fetch) {
+  const old = previous.upbit || {}, seen = old.seen || {}, items = [];
+  for (const row of [...rows].reverse()) {
+    const id = upbitNoticeIdentity(row);
+    if (seen[id]) continue;
+    if (!old.checkedAt || seen[row.id] || !noticeCandidate("upbit", row.title)) {
+      items.push(row);
+      continue;
+    }
+    const detail = await upbitDetail(row, fetcher);
+    const published = noticePublished(detail, "upbit");
+    if (!published || published > now + 60000) throw new Error("notice_date_invalid");
+    items.push(detail);
+  }
+  if (!items.length) return { sources: {}, events: [] };
+  return collectFastExchangeNotice(previous, "upbit", items, now, "fast_poll");
 }
 
 function noticeList(payload, source) {
@@ -192,7 +242,7 @@ export async function collectExchangeNotices(previous = {}, fetcher = fetch, now
       let payload;
       try { payload = await noticeJson(url, fetcher); noticeListForSource(payload, source); }
       catch (error) {
-        if (source !== "upbit") throw error;
+        if (source !== "upbit" || error.retryMs) throw error;
         payload = await noticeJson(url.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher);
         noticeListForSource(payload, source);
       }
@@ -210,16 +260,11 @@ export async function collectExchangeNotices(previous = {}, fetcher = fetch, now
           if (!old.checkedAt || !noticeCandidate(source, item.title)) { seen[id] = now; continue; }
           if (!remaining--) continue;
           let detail = item;
-          if (source === "upbit" || source.startsWith("binance")) {
-            const detailUrl = source === "upbit" ? `https://pub-info.upbit.com/api/v1/announcements/${item.id}` : `${NOTICE_CMS}/detail/query?articleCode=${id}`;
-            let response;
-            try { response = await noticeJson(detailUrl, fetcher); }
-            catch (error) {
-              if (source !== "upbit") throw error;
-              response = await noticeJson(detailUrl.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher);
-            }
+          if (source === "upbit") detail = await upbitDetail(item, fetcher);
+          else if (source.startsWith("binance")) {
+            const response = await noticeJson(`${NOTICE_CMS}/detail/query?articleCode=${id}`, fetcher);
             detail = response?.data;
-            if (!detail || (source === "upbit" ? upbitNoticeIdentity(detail) !== id : detail.code !== id) || typeof detail.body !== "string") throw new Error("notice_detail_invalid");
+            if (!detail || detail.code !== id || typeof detail.body !== "string") throw new Error("notice_detail_invalid");
           }
           const published = noticePublished(detail, source);
           if (!published || published > now + 60000) throw new Error("notice_date_invalid");
@@ -275,17 +320,18 @@ export async function resolveUpbitStreamNotice(message, fetcher = fetch, now = D
   return detail;
 }
 
-export function collectFastExchangeNotice(previous = {}, source, rows, now = Date.now()) {
+export function collectFastExchangeNotice(previous = {}, source, rows, now = Date.now(), transport = source === "upbit" ? "websocket" : "fast_poll") {
   if (!["upbit", "bithumb"].includes(source) || !Array.isArray(rows) || !rows.length || rows.length > 20) throw new Error("notice_feed_invalid");
   const old = previous[source] || {}, seen = { ...(old.seen || {}) }, events = [];
   for (const item of rows) {
     const id = source === "upbit" ? upbitNoticeIdentity(item) : String(item.id), publishedAt = noticePublished(item, source);
+    if (source === "upbit" && seen[item.id]) { seen[id] = seen[item.id]; continue; }
     if (seen[id]) continue;
     if (old.checkedAt && publishedAt >= old.startedAt && publishedAt <= now + 60000 && now - publishedAt <= 7 * 86400000)
       events.push(...parseExchangeNotice(source, item, now));
     seen[id] = now;
   }
-  return { events, sources: { [source]: { ...old, attemptedAt: now, checkedAt: now, error: "", transport: source === "upbit" ? "websocket" : "fast_poll",
+  return { events, sources: { [source]: { ...old, attemptedAt: now, checkedAt: now, error: "", transport,
     startedAt: old.startedAt || now, seen: Object.fromEntries(Object.entries(seen).sort((a, b) => b[1] - a[1]).slice(0, 700)) } } };
 }
 

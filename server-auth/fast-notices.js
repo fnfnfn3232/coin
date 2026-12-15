@@ -1,4 +1,4 @@
-import { normalizeBithumbNotices, resolveUpbitStreamNotice } from "./exchange-notices.js";
+import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, noticeRetryDelay } from "./exchange-notices.js";
 
 const FAST_KEY = "chain-alert-upbit-key-v1";
 const FAST_STATUS = "chain-alert-fast-status-v1";
@@ -46,7 +46,9 @@ export class FastExchangeNotices {
     this.now = dependencies.now || Date.now;
     this.later = dependencies.setTimeout || setTimeout; this.cancel = dependencies.clearTimeout || clearTimeout;
     this.generation = 0; this.active = false; this.pending = new Map();
-    this.health = { version: 1, bithumb: { state: "disabled", intervalMs: FAST_INTERVAL, checkedAt: 0, error: "" },
+    this.polls = new Map();
+    this.health = { version: 2, bithumb: { state: "disabled", intervalMs: FAST_INTERVAL, checkedAt: 0, error: "" },
+      upbitPoll: { state: "disabled", intervalMs: FAST_INTERVAL, checkedAt: 0, error: "" },
       upbit: { state: "key_required", connectedAt: 0, lastMessageAt: 0, lastHeartbeatAt: 0, error: "" } };
   }
 
@@ -68,30 +70,48 @@ export class FastExchangeNotices {
   stop() {
     this.active = false; this.generation++;
     for (const name of ["pollTimer", "reconnectTimer", "pendingTimer"]) { if (this[name] !== undefined) this.cancel(this[name]); this[name] = undefined; }
-    this.abortPoll?.abort(); this.abortSocket?.abort(); this.pending.clear();
+    for (const job of this.polls.values()) job.controller?.abort();
+    this.polls.clear(); this.nextTick = 0;
+    this.abortSocket?.abort(); this.pending.clear();
     const socket = this.socket; this.socket = null;
     try { socket?.close(1000, "monitor_stopped"); } catch { /* The peer may already be closed. */ }
-    this.credentials = null; this.keyId = ""; this.digest = "";
-    this.health.bithumb.state = "disabled"; this.health.upbit.state = "disabled";
+    this.credentials = null; this.keyId = "";
+    for (const key of ["upbitPoll", "bithumb"]) this.health[key] = { state: "disabled", intervalMs: FAST_INTERVAL, checkedAt: 0, error: "" };
+    this.health.upbit.state = "disabled";
   }
 
-  async sync() {
+  async sync({ background = false } = {}) {
     if (typeof this.state.storage.setAlarm !== "function") return this.status();
-    if (this.syncPromise) return this.syncPromise;
-    this.syncPromise = this.syncOnce().finally(() => { this.syncPromise = null; });
-    return this.syncPromise;
+    if (!this.syncPromise) this.syncPromise = this.syncOnce().finally(() => { this.syncPromise = null; });
+    const tasks = await this.syncPromise;
+    if (tasks.length) {
+      // Await both results for the shared checkpoint, not for the next alarm.
+      const generation = this.generation;
+      const complete = Promise.all(tasks).then(() => {
+        if (this.active && generation === this.generation) return this.persist();
+      });
+      if (background && this.state.waitUntil) this.state.waitUntil(complete);
+      else await complete;
+    }
+    return this.status();
   }
 
   async syncOnce() {
     const config = await this.state.storage.get("chain-alert-config-v1");
     if (!config?.enabled || !config.chatId) {
       if (this.active) this.stop();
-      await this.state.storage.deleteAlarm(); await this.persist(true); return this.status();
+      if (await this.state.storage.getAlarm() !== null) await this.state.storage.deleteAlarm();
+      if (this.session) { this.session = null; await this.persist(true); }
+      return [];
     }
     const session = `${config.id}:${config.since}`;
     if (this.session !== session) { this.stop(); this.session = session; }
     this.active = true;
-    await this.scheduleNext();
+    const now = this.now(), due = !this.nextTick || now >= this.nextTick;
+    // One durable reservation before network I/O, shared by both feeds.
+    const next = due ? now + FAST_INTERVAL : this.nextTick;
+    if (await this.state.storage.getAlarm() !== next) await this.state.storage.setAlarm(next);
+    this.nextTick = next;
     const record = await this.state.storage.get(FAST_KEY);
     if ((record?.id || "") !== (this.keyId || "")) {
       const socket = this.socket; this.socket = null;
@@ -101,70 +121,82 @@ export class FastExchangeNotices {
       catch { this.health.upbit = { ...this.health.upbit, state: "error", error: "upbit_key_unavailable" }; }
     }
     if (!record) this.health.upbit = { ...this.health.upbit, state: "key_required", error: "" };
-    if (!this.pollPromise && this.now() >= (this.health.bithumb.nextAt || 0)) await this.poll();
+    const tasks = [];
+    if (due) {
+      tasks.push(this.poll("bithumb", now));
+      if (!this.socket) tasks.push(this.poll("upbitPoll", now));
+      else this.health.upbitPoll.state = "standby";
+    }
     if (this.credentials && !this.socket && !this.connectPromise && this.now() >= (this.reconnectAt || 0)) this.launch(() => this.connect());
     if (this.socket) {
       if (this.now() - Math.max(this.health.upbit.lastHeartbeatAt || 0, this.health.upbit.connectedAt || 0) > 70000) this.disconnect("upbit_heartbeat_timeout");
       else if (this.now() - (this.lastPingAt || 0) >= 30000) try { this.socket.send("PING"); this.lastPingAt = this.now(); } catch { this.disconnect("upbit_disconnected"); }
     }
-    await this.persist(); return this.status();
+    return tasks;
   }
 
-  async scheduleNext(force = false) {
-    if (!this.active) return;
-    const now = this.now(), target = force ? this.health.bithumb.nextAt : this.health.bithumb.nextAt > now && !this.pollPromise ? this.health.bithumb.nextAt : now + 30000;
-    const due = Math.min(Math.max(now + 1, target || now + 30000), this.credentials ? now + 30000 : Infinity);
-    const existing = await this.state.storage.getAlarm();
-    if (force || !existing || existing < now || existing > due) await this.state.storage.setAlarm(due);
+  skipMinutePolls(now) {
+    return ["upbit", "bithumb"].filter(source => {
+      const key = source === "upbit" ? "upbitPoll" : source, health = this.health[key];
+      return this.polls.get(key)?.controller || (health.state === "polling" && now - health.checkedAt < 15000)
+        || (health.error === source + "_rate_limited" && health.nextAt > now);
+    });
   }
 
-  async poll() {
-    if (!this.active || this.pollPromise) return;
-    const generation = this.generation, started = this.now();
-    const lastIntervalMs = this.lastPollStartedAt ? started - this.lastPollStartedAt : 0;
-    this.lastPollStartedAt = started; this.pollCount = (this.pollCount || 0) + 1;
-    this.pollPromise = (async () => {
-      let delay = 0;
-      try {
-        this.abortPoll = new AbortController();
-        const { rows, source } = await this.readBithumb();
+  async poll(key, started) {
+    const job = this.polls.get(key) || { failures: 0, count: 0 };
+    if (job.controller || started < (this.health[key].nextAt || 0)) return;
+    this.polls.set(key, job);
+    const generation = this.generation, upbit = key === "upbitPoll";
+    const lastIntervalMs = job.started ? started - job.started : 0;
+    job.started = started; job.count++;
+    job.controller = new AbortController();
+    try {
+      const { rows, source } = upbit ? await this.readUpbit(job) : await this.readBithumb(job.controller.signal);
+      if (!this.active || this.generation !== generation) return;
+      const digest = JSON.stringify(rows);
+      if (digest !== job.digest) {
+        await this.deliver(upbit ? "upbit" : "bithumb", rows, this.now(), "fast_poll");
         if (!this.active || this.generation !== generation) return;
-        const digest = JSON.stringify(rows);
-        if (digest !== this.digest) { await this.deliver("bithumb", rows, this.now()); this.digest = digest; }
-        this.pollFailures = 0;
-        this.health.bithumb = { state: "polling", intervalMs: FAST_INTERVAL, checkedAt: this.now(), error: "", source, pollCount: this.pollCount, lastIntervalMs };
-      } catch (error) {
-        if (!this.active || this.generation !== generation) return;
-        this.pollFailures = (this.pollFailures || 0) + 1;
-        if (error.retryMs) delay = error.retryMs;
-        delay = Math.max(delay, Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, this.pollFailures)));
-        this.health.bithumb = { ...this.health.bithumb, state: "backoff", error: error.message === "bithumb_rate_limited" ? error.message : "bithumb_unavailable" };
-      } finally {
-        this.pollPromise = null;
-        if (this.active && this.generation === generation) {
-          const wait = Math.max(delay, FAST_INTERVAL - (this.now() - started));
-          this.health.bithumb.nextAt = this.now() + wait;
-          await this.scheduleNext(true);
-          await this.persist();
-        }
+        job.digest = digest;
       }
-    })();
-    return this.pollPromise;
+      job.failures = 0;
+      this.health[key] = { state: "polling", intervalMs: FAST_INTERVAL, checkedAt: this.now(), error: "", source,
+        pollCount: job.count, lastIntervalMs, nextAt: started + FAST_INTERVAL };
+    } catch (error) {
+      if (!this.active || this.generation !== generation) return;
+      const delay = Math.max(error.retryMs || 0, Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, ++job.failures)));
+      this.health[key] = { ...this.health[key], state: "backoff", nextAt: this.now() + delay,
+        error: (upbit ? "upbit" : "bithumb") + (error.retryMs ? "_rate_limited" : "_unavailable") };
+    } finally {
+      job.controller = null;
+    }
   }
 
-  async readBithumb() {
+  async readUpbit(job) {
+    const read = backup => readUpbitFeed(this.fetcher, AbortSignal.any([job.controller.signal, AbortSignal.timeout(5000)]), backup);
+    if (this.now() >= (job.primaryRetryAt || 0)) {
+      try { return { rows: await read(false), source: "pub_info" }; }
+      catch (error) {
+        if (job.controller.signal.aborted || error.retryMs) throw error;
+        job.primaryRetryAt = this.now() + 300000;
+      }
+    }
+    return { rows: await read(true), source: "api_manager" };
+  }
+
+  async readBithumb(signal) {
     const endpoints = this.now() >= (this.primaryRetryAt || 0) ? ["open_api", "official_web"] : ["official_web"];
     let failure;
     for (const source of endpoints) try {
       const url = source === "open_api" ? "https://api.bithumb.com/v1/notices?count=20"
         : "https://gw.bithumb.com/feed/v2/customer-support/articles/notices/recent?count=20";
       const response = await this.fetcher(url, { redirect: "manual", headers: { Accept: "application/json" },
-        signal: AbortSignal.any([this.abortPoll.signal, AbortSignal.timeout(5000)]) });
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
       if (!response.ok) {
-        const retry = Number(response.headers?.get("Retry-After"));
         await response.body?.cancel();
         const error = new Error(response.status === 429 ? "bithumb_rate_limited" : "bithumb_unavailable");
-        if (response.status === 429) { error.retryMs = Math.max(10000, Math.min(300000, (Number.isFinite(retry) && retry > 0 ? retry : 10) * 1000)); throw error; }
+        if (response.status === 429) { error.retryMs = noticeRetryDelay(response); throw error; }
         throw error;
       }
       const payload = await this.readJson(response);
@@ -173,7 +205,7 @@ export class FastExchangeNotices {
       return { rows: normalizeBithumbNotices(payload.data.map(item => ({ pc_url: item.pcUrl, title: item.title,
         published_at: item.publicationDateTime, modified_at: item.modifyDateTime, categories: [item.categoryName1 || ""] })), this.now()), source };
     } catch (error) {
-      if (error.message === "bithumb_rate_limited") throw error;
+      if (signal.aborted || error.retryMs) throw error;
       failure = error;
       if (source === "open_api") this.primaryRetryAt = this.now() + 5 * 60000;
     }
