@@ -33,8 +33,7 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
           && result.coverage?.configured > 100 && result.coverage.responding + result.coverage.backupMonitoring > 100
           && Array.isArray(result.unavailable) && typeof result.notifications?.configured === "boolean" && result.notifications.minimumHaltMinutes === 10
           && result.notifications.confirmations === 2 && result.notifications.recoveryNotifications === false && result.notifications.exchangeNoticeVersion === 1
-          && (!result.notifications.enabled || Object.keys(result.notifications.exchangeSources || {}).length === 5
-            && Object.values(result.notifications.exchangeSources).every(source => source.checkedAt > 0 && !source.error)) && result.holdingsCoverage?.targets > 0)
+          && result.holdingsCoverage?.targets > 0)
         && (board !== "bithumb_audit" || result.auditVersion === 1)
         && (board !== "delivery" || (result.securityVersion === 1 && result.deliveryVersion === 1 && result.coinContentVersion === 3 && result.coinRetentionVersion === 2 && result.coinContentIndexVersion === 1))
         && (board !== "telegram" || result.telegramVersion === 9 && result.channels?.some(channel => channel.channel === "shrimp_notice"))) {
@@ -48,7 +47,8 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
       if (attempt === versionAttempts - 1) throw new Error("new_worker_not_propagated:" + JSON.stringify({
         implementation: result.implementation, securityVersion: result.securityVersion, deliveryVersion: result.deliveryVersion, coinContentVersion: result.coinContentVersion,
         coinRetentionVersion: result.coinRetentionVersion, coinContentIndexVersion: result.coinContentIndexVersion, exchange: result.exchange, error: result.error,
-        ...(board === "chain_monitor" ? { monitorVersion: result.monitorVersion, coverage: result.coverage } : {}),
+        ...(board === "chain_monitor" ? { monitorVersion: result.monitorVersion, coverage: result.coverage,
+          exchangeNoticeVersion: result.notifications?.exchangeNoticeVersion, exchangeSources: result.notifications?.exchangeSources } : {}),
       }));
       await new Promise(resolve => setTimeout(resolve, ["delivery", "telegram", "chain_monitor"].includes(board) ? 15000 : 5000));
     }
@@ -72,7 +72,9 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
     if (result.error || result.identityError || (board === "fx" ? !result.rate || result.stale : board === "telegram" ? !result.ok
       || !result.matchingRepair?.complete || result.matchingRepair.bodyUnavailable > 0
       || result.matchingAudit?.missing?.length > 0 || result.matchingAudit?.unexpected?.length > 0
-      : !["audit", "bootstrap", "delivery", "chain_monitor"].includes(board) && !result.quoteCount)) failed += 1;
+      : board === "chain_monitor" ? result.notifications?.enabled && (Object.keys(result.notifications.exchangeSources || {}).length !== 5
+        || Object.values(result.notifications.exchangeSources).some(source => !source.checkedAt || source.error))
+      : !["audit", "bootstrap", "delivery"].includes(board) && !result.quoteCount)) failed += 1;
   } catch (error) { console.log(JSON.stringify({ exchange: board, error: error.message })); failed += 1; }
 }
 if (failed) console.log(`::warning title=Production quote source issues::${failed} sources require investigation; inspect the sanitized diagnostics above.`);
