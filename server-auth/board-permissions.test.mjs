@@ -4,7 +4,8 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
-  .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
+  .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
+  .replace('import { collectExchangeNotices, exchangeNoticeText } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
@@ -2016,8 +2017,9 @@ test("a delayed primary FX observation switches to a fresh backup without loosen
 
 test("the minute cron warms shared FX without fetching quiet Telegram channels, starting backups or opening an anonymous route", async () => {
   const f = await fixture(), tasks = [], previous = globalThis.fetch; let calls = 0;
-  let monitorCalls = 0;
+  let monitorCalls = 0, exchangeCalls = 0;
   f.store.refreshChainMonitor = async () => { monitorCalls++; return { checkedAt: Date.now(), errors: [] }; };
+  f.store.refreshExchangeAlerts = async () => { exchangeCalls++; };
   globalThis.fetch = async () => { calls++; return Response.json(naverFxSource()); };
   Object.defineProperty(f.env, 'BACKUP_BUCKET', { get() { throw new Error('minute cron must not touch backups'); } });
   try {
@@ -2027,7 +2029,9 @@ test("the minute cron warms shared FX without fetching quiet Telegram channels, 
     assert.equal((await f.storage.get('price-difference-fx-v2')).source, 'naver_hana');
     assert.equal(calls, 1);
     assert.equal(monitorCalls, 1, 'the existing minute cron also runs the chain monitor');
+    assert.equal(exchangeCalls, 1, 'exchange notices run in their own minute task without visitors');
     assert.equal((await f.request('/internal/chain-monitor-warm', 'POST', {}, '')).status, 404);
+    assert.equal((await f.request('/internal/exchange-alerts-warm', 'POST', {}, '')).status, 404);
     assert.equal((await f.request('/api/chain-monitor', 'GET', undefined, '')).status, 401);
     assert.equal((await f.request('/api/price-difference-fx')).status, 200);
     assert.equal(calls, 1, 'visitors reuse the prewarmed quote');

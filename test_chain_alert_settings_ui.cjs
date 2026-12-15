@@ -32,7 +32,8 @@ async function main() {
         }
         if (action === 'connect') {
           if (!ready) return route.fulfill({ status: 400, json: { error: 'telegram_start_required' } });
-          status = { configured: true, connected: true, enabled: true, botUsername: 'BlockWatchBot', pairUrl: '', lastSentAt: Date.now(), pending: 0 };
+          status = { configured: true, connected: true, enabled: true, botUsername: 'BlockWatchBot', pairUrl: '', lastSentAt: Date.now(), pending: 0,
+            exchangeNoticeVersion: 1, exchangeSources: Object.fromEntries(['upbit', 'bithumb', 'binance_spot', 'binance_futures', 'binance_tags'].map(source => [source, { checkedAt: Date.now(), error: '' }])) };
         }
         if (action === 'enabled') status = { ...status, enabled: body.enabled };
         if (action === 'clear') status = { configured: false, connected: false, enabled: false };
@@ -60,9 +61,14 @@ async function main() {
     ready = true; await page.locator('#chainAlertConnectBtn').click();
     await page.waitForFunction(() => !chainAlertAdminPending && chainAlertAdminStatus?.connected);
     assert.equal(await page.locator('#chainAlertEnabled').isChecked(), true);
+    assert.match(await page.locator('#adminChainAlerts h3').innerText(), /블록·거래소/);
+    assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /거래소 수집 5\/5/);
     assert.equal(await page.locator('#chainAlertBotLink').isVisible(), false);
     await page.locator('#chainAlertTestBtn').click(); await page.waitForFunction(() => !chainAlertAdminPending);
     assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /테스트 발송 완료/);
+    status.exchangeSources.binance_tags.error = 'notice_unavailable';
+    await page.locator('#chainAlertStatusBtn').click(); await page.waitForFunction(() => !chainAlertAdminPending);
+    assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /거래소 수집 4\/5.*지연: 바이낸스 모니터링/);
     await page.locator('#chainAlertEnabled').uncheck(); await page.waitForFunction(() => !chainAlertAdminPending);
     assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /알림 일시 중지/);
     for (const width of [1440, 390]) {

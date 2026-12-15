@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { collectExchangeNotices, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText } from "./exchange-notices.js";
+
+const at = Date.parse("2026-12-15T10:00:00Z");
+const code = value => String(value).padStart(32, "0");
+const tree = (...lines) => JSON.stringify({ node: "root", child: lines.map(text => ({ node: "element", tag: "p", child: [{ node: "text", text }] })) });
+const upbit = (id, title, body = "") => ({ id, title, body, first_listed_at: new Date(at).toISOString() });
+const binance = (id, title, body = "") => ({ id, code: code(id), title, body, publishDate: at });
+
+test("Upbit mixed-market tables include only the assets actually being listed in KRW", () => {
+  const item = upbit(1, "알파(AAA), 베타(BBB), 감마(CCC) 신규 거래지원 안내", `<table><tr><th>디지털 자산</th><th>마켓</th></tr>
+    <tr><td>알파(AAA)</td><td>KRW, BTC, USDT</td></tr><tr><td>베타(BBB)</td><td>BTC, USDT</td></tr><tr><td>감마(CCC)</td><td>USDT</td></tr></table>`);
+  assert.deepEqual(parseExchangeNotice("upbit", item, at).map(event => event.symbols), [["AAA"]]);
+  assert.deepEqual(parseExchangeNotice("upbit", upbit(2, "베타(BBB) 신규 거래지원 안내 (BTC, USDT 마켓)"), at), []);
+  assert.deepEqual(parseExchangeNotice("upbit", upbit(3, "알파(AAA) KRW 마켓 디지털 자산 추가"), at)[0].symbols, ["AAA"]);
+  assert.deepEqual(parseExchangeNotice("upbit", upbit(4, "알파(AAA) KRW 마켓 추가 취소"), at), []);
+  assert.deepEqual(parseExchangeNotice("upbit", upbit(5, "알파(AAA) 거래지원 종료 안내"), at), []);
+});
+
+test("Bithumb KRW additions do not confuse wallet, warning or BTC announcements with listings", () => {
+  const item = { id: 123, title: "알파(AAA), 베타(BBB) 원화 마켓 추가 (거래 오픈 오후 3시 예정)", publicationDateTime: "2026-12-15 10:00:00" };
+  const event = parseExchangeNotice("bithumb", item, at)[0];
+  assert.deepEqual(event.symbols, ["AAA", "BBB"]); assert.equal(event.publishedAt, Date.parse("2026-12-15T01:00:00Z"));
+  for (const title of ["알파(AAA) BTC 마켓 추가", "알파(AAA) 거래유의종목 지정", "알파(AAA) 원화 입출금 중단", "알파(AAA) 원화마켓 추가 기념 에어드랍 이벤트"])
+    assert.deepEqual(parseExchangeNotice("bithumb", { ...item, title }, at), []);
+});
+
+test("Binance spot extracts explicit USDT trading pairs without admitting futures, margin, bots or other quotes", () => {
+  const item = binance(1, "Binance Will List Alpha (AAA) with Seed Tag Applied", tree(
+    "Binance will open trading for the following spot trading pairs at 2026-12-16 10:00 (UTC):",
+    "AAA/USDT, AAA/USDC, AAA/TRY", "Deposits: You may deposit BBB via the USDT network."));
+  assert.deepEqual(parseExchangeNotice("binance_spot", item, at)[0].symbols, ["AAA"]);
+  assert.deepEqual(parseExchangeNotice("binance_spot", { ...item, title: "Binance Futures Will Launch AAAUSDT" }, at), []);
+  assert.deepEqual(parseExchangeNotice("binance_spot", { ...item, title: "Binance Margin Will List Alpha (AAA)" }, at), []);
+  assert.deepEqual(parseExchangeNotice("binance_spot", { ...item, body: tree("Binance will open trading bots for AAA/USDT") }, at), []);
+  assert.deepEqual(parseExchangeNotice("binance_spot", { ...item, body: tree("Binance will open spot trading for AAA/USDC") }, at), []);
+  assert.deepEqual(parseExchangeNotice("binance_spot", { ...item, body: tree("Binance will open trading against USDT pairs at 2026-12-16 10:00 (UTC)") }, at)[0].symbols, ["AAA"]);
+  assert.deepEqual(parseExchangeNotice("binance_spot", { ...item, body: tree("Binance will open spot trading for 币安人生/USDT") }, at)[0].symbols, ["币安人生"]);
+});
+
+test("Binance USDT futures delisting is separate from spot, margin, coin-margined and expired notices", () => {
+  const item = binance(2, "Binance Futures Will Delist Multiple USDⓈ-M Perpetual Contracts", tree(
+    "Binance Futures will conduct an automatic settlement on AAAUSDT and BBBUSDT at 2026-12-16 10:00 (UTC), and will delist the contracts after settlement.",
+    "Users will not be allowed to open new CCCUSDT positions before settlement."));
+  const event = parseExchangeNotice("binance_futures", item, at)[0];
+  assert.deepEqual(event.symbols, ["AAA", "BBB"]); assert.match(event.detail, /2026-12-16/);
+  for (const title of ["Binance Will Delist AAA", "Binance Margin Will Delist AAAUSDT", "Binance Futures Delisting Postponed"])
+    assert.deepEqual(parseExchangeNotice("binance_futures", { ...item, title }, at), []);
+  assert.deepEqual(parseExchangeNotice("binance_futures", { ...item, body: tree("Binance Futures will delist BTCUSD_PERP at 2026-12-16 10:00 (UTC)") }, at), []);
+  assert.deepEqual(parseExchangeNotice("binance_futures", item, at + 2 * 86400000), []);
+});
+
+test("official HTML and CMS trees become plain text, and notification links cannot point to arbitrary hosts", () => {
+  assert.deepEqual(exchangeNoticeLines("<p>AAA &amp; BBB</p><p>Trading<br/>USDT</p>"), ["AAA & BBB", "Trading", "USDT"]);
+  const event = parseExchangeNotice("bithumb", { id: 1, title: "알파(AAA) 원화 마켓 추가", publicationDateTime: "2026-12-15 10:00:00" }, at)[0];
+  const text = exchangeNoticeText(event);
+  assert.match(text, /AAA\/KRW/); assert.match(text, /한국시간/); assert.match(text, /https:\/\/feed.bithumb.com\/notice\/1/);
+  assert.throws(() => exchangeNoticeText({ ...event, url: "https://www.binance.com.evil.example/" }), /notice_event_invalid/);
+  assert.throws(() => exchangeNoticeText({ ...event, symbols: ["AAA\nspoof"] }), /notice_event_invalid/);
+});
+
+function feeds() {
+  let now = at, offline = new Set(); const calls = [];
+  const markets = Array.from({ length: 220 }, (_, index) => ({ baseAsset: `ASSET${index}`, quoteAsset: "USDT", trading: 1, tags: index === 0 ? ["Monitoring"] : [] }));
+  const rows = {
+    upbit: [upbit(1, "기존 공지")], bithumb: [{ id: 1, title: "기존 공지", publicationDateTime: "2026-12-15 10:00:00" }],
+    binance_spot: [binance(1, "Old article")], binance_futures: [binance(2, "Old article")], binance_tags: markets,
+  };
+  const fetcher = async (raw, options) => {
+    const url = new URL(raw); calls.push(raw);
+    assert.equal(options.redirect, "manual");
+    const source = url.hostname.endsWith("upbit.com") ? "upbit" : url.hostname === "gw.bithumb.com" ? "bithumb"
+      : url.pathname.includes("symbol/list") ? "binance_tags" : url.searchParams.get("catalogId") === "161" ? "binance_futures" : "binance_spot";
+    if (offline.has(source)) return new Response("unavailable", { status: 503 });
+    if (/\/announcements\/\d+$/.test(url.pathname)) return Response.json({ success: true, data: rows.upbit.find(row => String(row.id) === url.pathname.split("/").at(-1)) });
+    if (url.pathname.endsWith("detail/query")) return Response.json({ code: "000000", data: [...rows.binance_spot, ...rows.binance_futures].find(row => row.code === url.searchParams.get("articleCode")) });
+    return Response.json(source === "upbit" ? { success: true, data: { notices: rows[source] } }
+      : source === "bithumb" ? { status: 200, data: rows[source] }
+        : { code: "000000", data: source === "binance_tags" ? rows[source] : { articles: rows[source] } });
+  };
+  return { rows, calls, offline, fetcher, now: () => now, advance: () => { now += 60000; } };
+}
+
+test("first collection is silent; new notices, not old pinned articles, are recovered without visitor activity or duplicate sends", async () => {
+  const f = feeds(); let result = await collectExchangeNotices({}, f.fetcher, f.now());
+  assert.equal(result.events.length, 0); assert.equal(f.calls.length, 5); assert.equal(Object.keys(result.sources).length, 5);
+  const firstCalls = f.calls.length;
+  result = await collectExchangeNotices(result.sources, f.fetcher, f.now()); assert.equal(f.calls.length, firstCalls);
+  f.advance();
+  f.rows.upbit.unshift(upbit(3, "신규(NEW) KRW 마켓 디지털 자산 추가"), { ...upbit(2, "과거(OLD) KRW 마켓 디지털 자산 추가"), first_listed_at: "2026-12-01T00:00:00Z" });
+  f.rows.bithumb.unshift({ id: 2, title: "신규(NEW) 원화 마켓 추가", publicationDateTime: "2026-12-15 19:00:30" });
+  result = await collectExchangeNotices(result.sources, f.fetcher, f.now());
+  assert.deepEqual(result.events.map(event => event.kind), ["upbit_krw_listing", "bithumb_krw_listing"]);
+  f.advance(); const repeated = await collectExchangeNotices(result.sources, f.fetcher, f.now()); assert.equal(repeated.events.length, 0);
+});
+
+test("monitoring tag add/remove requires a complete valid USDT catalog, and disappearance is not removal", async () => {
+  const f = feeds(); let result = await collectExchangeNotices({}, f.fetcher, f.now());
+  f.advance(); f.rows.binance_tags[0].tags = []; f.rows.binance_tags[1].tags = ["Monitoring"];
+  result = await collectExchangeNotices(result.sources, f.fetcher, f.now());
+  assert.deepEqual(result.events.map(event => [event.kind, event.symbols[0]]), [["binance_monitoring_removed", "ASSET0"], ["binance_monitoring_added", "ASSET1"]]);
+  const baseline = result.sources.binance_tags.markets;
+  f.advance(); f.offline.add("binance_tags"); result = await collectExchangeNotices(result.sources, f.fetcher, f.now());
+  assert.equal(result.events.length, 0); assert.deepEqual(result.sources.binance_tags.markets, baseline); assert.match(result.sources.binance_tags.error, /notice_http_503/);
+  f.advance(); f.offline.clear(); f.rows.binance_tags.splice(1, 1); result = await collectExchangeNotices(result.sources, f.fetcher, f.now());
+  assert.equal(result.events.length, 0);
+  f.advance(); f.rows.binance_tags[0].tags = undefined; result = await collectExchangeNotices(result.sources, f.fetcher, f.now());
+  assert.equal(result.events.length, 0); assert.equal(result.sources.binance_tags.error, "notice_tags_invalid");
+});
+
+test("one failed source does not suppress others, and failed detail reads retry without committing a cursor", async () => {
+  const f = feeds(); let result = await collectExchangeNotices({}, f.fetcher, f.now());
+  f.advance(); f.offline.add("upbit");
+  f.rows.upbit.unshift(upbit(2, "신규(NEW) KRW 마켓 디지털 자산 추가"));
+  f.rows.bithumb.unshift({ id: 2, title: "신규(NEW) 원화 마켓 추가", publicationDateTime: "2026-12-15 19:00:30" });
+  result = await collectExchangeNotices(result.sources, f.fetcher, f.now());
+  assert.deepEqual(result.events.map(event => event.source), ["bithumb"]); assert.equal(result.sources.upbit.seen["2"], undefined);
+  f.advance(); f.offline.clear(); result = await collectExchangeNotices(result.sources, f.fetcher, f.now());
+  assert.deepEqual(result.events.map(event => event.source), ["upbit"]); assert.equal(result.sources.upbit.error, "");
+});
+
+test("oversized JSON and redirected feeds cannot become healthy collection checkpoints", async () => {
+  for (const response of [() => new Response("x".repeat(3000001)), () => new Response("", { status: 302, headers: { Location: "https://evil.example/" } }), () => Response.json({ code: "000000", data: [] })]) {
+    const result = await collectExchangeNotices({}, async () => response(), at);
+    assert.equal(result.events.length, 0); assert.ok(Object.values(result.sources).every(source => source.error && !source.checkedAt));
+  }
+});

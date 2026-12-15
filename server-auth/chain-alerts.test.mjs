@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { buildChainAlertExposure, formatChainAlertKrw, manageChainAlerts, chainAlertStatus, deliverChainAlerts as deliverAlerts } from "./chain-alerts.js";
+import { buildChainAlertExposure, formatChainAlertKrw, manageChainAlerts, chainAlertStatus, deliverExchangeAlerts, deliverChainAlerts as deliverAlerts } from "./chain-alerts.js";
+import { exchangeNoticeText } from "./exchange-notices.js";
 
 // Ordinary delivery fixtures have a verified small valuation; explicit callbacks exercise missing and excluded values.
 const fixtureExposure = async targets => Object.fromEntries(targets.map(target => [`${target.exchange}:${target.symbol}`,
@@ -367,4 +368,57 @@ test("queued halt alerts pause on unknown status, resume without duplicates afte
   recovered.probes.ethereum.providers.forEach(row => { row.height++; row.progressAt = g.now(); });
   await deliverChainAlerts(g.storage, g.env, recovered, g.fetcher, g.now());
   assert.equal(g.calls.length, 1); assert.equal((await chainAlertStatus(g.storage, g.now())).pending, 0);
+});
+
+const exchangeEvent = at => ({ id: "upbit:1:upbit_krw_listing", source: "upbit", kind: "upbit_krw_listing", symbols: ["NEW"],
+  title: "신규(NEW) KRW 마켓 디지털 자산 추가", url: "https://www.upbit.com/service_center/notice?id=1", detectedAt: at, publishedAt: at });
+
+test("exchange notices share the paired bot but not chain valuation, halt or recovery filters; concurrent deliveries deduplicate", async () => {
+  const f = fixture(); await f.connect();
+  const collect = async sources => ({ sources: { ...sources, upbit: { checkedAt: f.now() } }, events: [exchangeEvent(f.now())] });
+  await Promise.all([deliverExchangeAlerts(f.storage, f.env, collect, exchangeNoticeText, f.fetcher, f.now()),
+    deliverExchangeAlerts(f.storage, f.env, collect, exchangeNoticeText, f.fetcher, f.now())]);
+  assert.equal(f.calls.length, 1); assert.match(f.calls[0].body.text, /업비트 원화 신규 상장 공지/);
+  assert.doesNotMatch(f.calls[0].body.text, /내부시총|중단 의심/);
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
+  assert.equal(f.calls.length, 2, "the existing chain halt still reaches the same bot");
+  const status = await chainAlertStatus(f.storage, f.now());
+  assert.equal(status.exchangeNoticeVersion, 1); assert.equal(status.exchangeSources.upbit.checkedAt, f.now());
+  assert.equal(JSON.stringify(status).includes(f.token), false);
+});
+
+test("rate-limited exchange notices survive chain cleanup and retry independently of chain health", async () => {
+  const f = fixture(); await f.connect(); f.fail(429);
+  const collect = async () => ({ sources: {}, events: [exchangeEvent(f.now())] });
+  await deliverExchangeAlerts(f.storage, f.env, collect, exchangeNoticeText, f.fetcher, f.now());
+  assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 1);
+  f.fail(0); f.advance(120000);
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now(), "normal"), f.fetcher, f.now());
+  assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 1);
+  await deliverExchangeAlerts(f.storage, f.env, collect, exchangeNoticeText, f.fetcher, f.now());
+  assert.equal(f.calls.length, 2); assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
+});
+
+test("exchange cursor and outbox commit atomically; disabled or cleared bots cannot enqueue or send notices", async () => {
+  const f = fixture(); await f.connect();
+  const collect = async () => ({ sources: { upbit: { checkedAt: f.now() } }, events: [exchangeEvent(f.now())] });
+  await assert.rejects(() => deliverExchangeAlerts(f.storage, f.env, collect, () => { throw new Error("format_failure"); }, f.fetcher, f.now()), /format_failure/);
+  assert.equal(await f.storage.get("chain-alert-exchange-state-v1"), undefined);
+  assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
+  await f.run("enabled", { enabled: false });
+  await deliverExchangeAlerts(f.storage, f.env, () => { throw new Error("must_not_collect"); }, exchangeNoticeText, f.fetcher, f.now());
+  await f.run("enabled", { enabled: true });
+  await deliverExchangeAlerts(f.storage, f.env, async () => { await f.run("clear"); return collect(); }, exchangeNoticeText, f.fetcher, f.now());
+  assert.equal(f.calls.length, 0); assert.equal(await f.storage.get("chain-alert-exchange-state-v1"), undefined);
+});
+
+test("re-enabling exchange alerts establishes a new quiet baseline and discards pre-pause pending notices", async () => {
+  const f = fixture(); await f.connect(); f.fail(429);
+  await deliverExchangeAlerts(f.storage, f.env, async () => ({ sources: { upbit: { checkedAt: f.now() } }, events: [exchangeEvent(f.now())] }), exchangeNoticeText, f.fetcher, f.now());
+  assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 1);
+  await f.run("enabled", { enabled: false }); f.advance(120000); await f.run("enabled", { enabled: true }); f.fail(0);
+  let baseline;
+  await deliverExchangeAlerts(f.storage, f.env, async previous => { baseline = previous; return { sources: {}, events: [] }; }, exchangeNoticeText, f.fetcher, f.now());
+  assert.deepEqual(baseline, {}); assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
+  assert.equal(f.calls.length, 1, "the old queued notice must not be sent after a pause");
 });

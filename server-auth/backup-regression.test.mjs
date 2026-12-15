@@ -6,7 +6,8 @@ import test from "node:test";
 import { decryptBackup, restoreBackup } from "./restore-backup.mjs";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
-  .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
+  .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
+  .replace('import { collectExchangeNotices, exchangeNoticeText } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
@@ -102,6 +103,7 @@ test("daily backup preserves all canonical sections with bounded uncached scans 
     ["chain-alert-config-v1", { secret: "synthetic-private-bot-secret", chatId: "synthetic-private-chat" }],
     ["chain-alert-cursor-v1", { ethereum: { incident: true } }],
     ["chain-alert-halt-state-v1", { ethereum: { signature: "synthetic-private-probe" } }],
+    ["chain-alert-exchange-state-v1", { configId: "synthetic-private-probe", sources: {} }],
   ]));
   const now = Date.UTC(2026, 10, 27, 18, 17);
   const result = await (await f.store.createDailyBackup(now)).json();

@@ -1,7 +1,8 @@
 import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
-import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";
+import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";
+import { collectExchangeNotices, exchangeNoticeText } from "./exchange-notices.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -3173,6 +3174,13 @@ export class BoardStore {
     this.l2FeesPromise = null;
     this.chainMonitorPromise = null;
     this.chainAlertDeliveryPromise = null;
+    this.exchangeAlertPromise = null;
+  }
+
+  async refreshExchangeAlerts() {
+    if (!this.exchangeAlertPromise) this.exchangeAlertPromise = deliverExchangeAlerts(this.state.storage, this.env, collectExchangeNotices, exchangeNoticeText)
+      .finally(() => { this.exchangeAlertPromise = null; });
+    return this.exchangeAlertPromise;
   }
 
   async refreshChainMonitor() {
@@ -4815,13 +4823,16 @@ export class BoardStore {
           sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error })) }])).values()];
       const alertStatus = await chainAlertStatus(this.state.storage);
       const exposure = Object.values(await this.readChainAlertExposure(result.rows.filter(row => row.scope === "supported")));
-      return jsonResponse({ implementation: 7, monitorVersion: 13, probeVersion: result.probeVersion, alertFormatVersion: 5,
+      await this.refreshExchangeAlerts();
+      const exchangeStatus = await chainAlertStatus(this.state.storage);
+      return jsonResponse({ implementation: 7, monitorVersion: 14, probeVersion: result.probeVersion, alertFormatVersion: 5,
         referenceRows: result.rows.filter(row => row.scope === "related").length,
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
         notifications: { configured: alertStatus.configured, connected: alertStatus.connected, enabled: alertStatus.enabled,
           pending: alertStatus.pending, lastError: alertStatus.lastError, minimumHaltMinutes: alertStatus.minimumHaltMinutes,
-          confirmations: alertStatus.confirmations, recoveryNotifications: alertStatus.recoveryNotifications },
+          confirmations: alertStatus.confirmations, recoveryNotifications: alertStatus.recoveryNotifications,
+          exchangeNoticeVersion: exchangeStatus.exchangeNoticeVersion, exchangeSources: exchangeStatus.exchangeSources },
         holdingsCoverage: { targets: exposure.length, quantities: exposure.filter(row => row.quantity !== null).length,
           valuations: exposure.filter(row => row.valueKrw !== null).length },
         backupMonitoring: [...new Map(result.rows.filter(row => row.source === "upbit_backup").map(row => [row.chain,
@@ -6274,6 +6285,10 @@ export class BoardStore {
       const value = await this.refreshChainMonitor();
       return jsonResponse({ ok: true, checkedAt: value.checkedAt, errors: value.errors }, 200, this.env);
     }
+    if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/exchange-alerts-warm") {
+      await this.refreshExchangeAlerts();
+      return jsonResponse({ ok: true }, 200, this.env);
+    }
     if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/chain-probe-batch") {
       const body = await parseJsonBody(request);
       if (!Number.isFinite(body?.at) || Math.abs(Date.now() - body.at) > 300000) return jsonResponse({ error: "invalid_probe_clock" }, 400, this.env);
@@ -7048,6 +7063,8 @@ export default {
     }
     if (event?.cron === COMPARISON_FX_WARM_CRON) {
       if (!env.BOARD_STORE) return;
+      ctx.waitUntil(env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(new Request(
+        "https://board-store/internal/exchange-alerts-warm", { method: "POST" })));
       ctx.waitUntil(env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(new Request(
         "https://board-store/internal/chain-monitor-warm", { method: "POST" })));
       ctx.waitUntil(env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(new Request(

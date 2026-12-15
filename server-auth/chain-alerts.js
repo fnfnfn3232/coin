@@ -3,6 +3,8 @@ import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";
 const ALERT_CONFIG = "chain-alert-config-v1";
 const ALERT_CURSOR = "chain-alert-cursor-v1";
 const ALERT_HALT_STATE = "chain-alert-halt-state-v1";
+const ALERT_EXCHANGE_STATE = "chain-alert-exchange-state-v1";
+const ALERT_EXCHANGE_QUEUE = "exchange-notices";
 const ALERT_FORMAT_VERSION = 5;
 const ALERT_VALUE_LIMIT_KRW = { upbit: 2500000000, bithumb: 1500000000 };
 const HALT_MINUTES = new Map(monitorChainRegistry().map(chain => [chain.id, chain.haltAlertMinutes]));
@@ -75,10 +77,13 @@ function alertTable(storage) {
 
 export async function chainAlertStatus(storage, now = Date.now()) {
   const config = await storage.get(ALERT_CONFIG);
+  const exchanges = await storage.get(ALERT_EXCHANGE_STATE);
   alertTable(storage);
   const pending = config ? storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0 : 0;
   return { configured: Boolean(config), enabled: config?.enabled === true, connected: Boolean(config?.chatId), botUsername: config?.username || "",
     minimumHaltMinutes: Math.min(...HALT_MINUTES.values()), confirmations: 2, recoveryNotifications: false,
+    exchangeNoticeVersion: 1, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
+      .map(([source, value]) => [source, { checkedAt: value.checkedAt || 0, error: value.error || "" }])) : {},
     pairUrl: config && !config.chatId && config.pairUntil > now ? `https://t.me/${config.username}?start=chain_${config.pairNonce}` : "",
     pairUntil: config?.pairUntil || 0, pending, lastSentAt: config?.lastSentAt || 0, lastError: config?.lastError || "" };
 }
@@ -95,14 +100,14 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
     const id = nonce();
     const config = { id, secret: await sealToken(token, env, id), username: me.username, enabled: false, chatId: "", pairNonce: nonce(),
       pairAt: now, pairUntil: now + 10 * 60000, seed: true, since: now, lastSentAt: 0, lastError: "", alertFormatVersion: ALERT_FORMAT_VERSION };
-    await storage.transaction(async tx => { await tx.put(ALERT_CONFIG, config); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); });
+    await storage.transaction(async tx => { await tx.put(ALERT_CONFIG, config); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); await tx.delete(ALERT_EXCHANGE_STATE); });
     alertTable(storage); storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id <> ?", id);
     return chainAlertStatus(storage, now);
   }
   const config = await storage.get(ALERT_CONFIG);
   if (!config) throw failure("telegram_not_configured");
   if (action === "clear") {
-    await storage.transaction(async tx => { await tx.delete(ALERT_CONFIG); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); });
+    await storage.transaction(async tx => { await tx.delete(ALERT_CONFIG); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); await tx.delete(ALERT_EXCHANGE_STATE); });
     alertTable(storage); storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ?", config.id);
     return chainAlertStatus(storage, now);
   }
@@ -115,7 +120,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
       && message.date * 1000 >= config.pairAt - 1000 && message.date * 1000 <= now + 10000
       && message.text === `/start chain_${config.pairNonce}`);
     if (!message) throw failure("telegram_start_required");
-    await telegram(token, "sendMessage", { chat_id: message.chat.id, text: `블록 감시 알림 연결이 확인되었습니다. 최소 ${Math.min(...HALT_MINUTES.values())}분 이상 블록 높이가 정체되고 복수 조회처에서 연속 확인된 중단 의심만 전송합니다. 조기 경보·단일 조회처 지연·복구 알림은 보내지 않습니다.`, link_preview_options: { is_disabled: true } }, fetcher);
+    await telegram(token, "sendMessage", { chat_id: message.chat.id, text: `알림 연결이 확인되었습니다. 블록 감시는 최소 ${Math.min(...HALT_MINUTES.values())}분 이상 정체와 복수 조회처의 연속 확인이 필요합니다. 조기 경보·단일 조회처 지연·복구 알림은 보내지 않습니다. 업비트·빗썸 원화 상장, 바이낸스 USDT 현물 상장·모니터링 지정/해제·USDT 선물 폐지 예정도 감시합니다.`, link_preview_options: { is_disabled: true } }, fetcher);
     await storage.transaction(async tx => {
       const current = await tx.get(ALERT_CONFIG);
       if (current?.id !== config.id) throw failure("telegram_settings_changed");
@@ -125,7 +130,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
   }
   if (action === "test") {
     if (!config.chatId) throw failure("telegram_start_required");
-    await telegram(await openToken(config, env), "sendMessage", { chat_id: config.chatId, text: "블록 감시 테스트 알림입니다.", link_preview_options: { is_disabled: true } }, fetcher);
+    await telegram(await openToken(config, env), "sendMessage", { chat_id: config.chatId, text: "블록 감시·거래소 공지 테스트 알림입니다.", link_preview_options: { is_disabled: true } }, fetcher);
   } else if (action !== "enabled") throw failure("telegram_invalid_request");
   if (action === "enabled" && (typeof body.enabled !== "boolean" || body.enabled && !config.chatId)) throw failure("telegram_start_required");
   await storage.transaction(async tx => {
@@ -302,7 +307,7 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
     if (current?.id !== config.id || !current.enabled) return;
     const cursor = await tx.get(ALERT_CURSOR) || {};
     const pendingChains = storage.sql.exec("SELECT DISTINCT chain_id FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray();
-    for (const { chain_id: chain } of pendingChains) if (!targets.has(chain))
+    for (const { chain_id: chain } of pendingChains) if (chain !== ALERT_EXCHANGE_QUEUE && !targets.has(chain))
       storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, chain);
     const recovered = pendingChains.map(row => row.chain_id).filter(chain => !snapshot.stale && value.chains?.[chain]?.state === "normal" && value.probes?.[chain]?.proposed === "normal"
       && value.probes[chain].checkedAt === value.checkedAt && value.probes[chain].providers?.some(row => row.status === "fresh"
@@ -324,6 +329,30 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
     await tx.put(ALERT_CURSOR, cursor);
     if (overflow || current.seed && !snapshot.stale) await tx.put(ALERT_CONFIG, { ...current, seed: overflow, ...(overflow ? { lastError: "telegram_queue_full" } : {}) });
   });
+  await flushAlertQueue(storage, env, config, events.map(event => event.chain), fetcher, now);
+}
+
+export async function deliverExchangeAlerts(storage, env, collectNotices, formatNotice, fetcher = fetch, now = Date.now()) {
+  const config = await storage.get(ALERT_CONFIG);
+  if (!config?.enabled || !config.chatId) return;
+  alertTable(storage);
+  const previous = await storage.get(ALERT_EXCHANGE_STATE);
+  const reusable = previous?.configId === config.id && previous.since === config.since;
+  const result = await collectNotices(reusable ? previous.sources : {}, fetcher, now);
+  await storage.transaction(async tx => {
+    const current = await tx.get(ALERT_CONFIG), latest = await tx.get(ALERT_EXCHANGE_STATE);
+    if (current?.id !== config.id || !current.enabled || current.since !== config.since || latest?.checkedAt > now) return;
+    if (!reusable && previous) storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, ALERT_EXCHANGE_QUEUE);
+    const count = Number(storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0);
+    if (count + result.events.length > 4096) throw failure("telegram_queue_full");
+    for (const event of result.events) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      `${config.id}:exchange:${event.id}`, config.id, formatNotice(event), event.detectedAt, now, 0, ALERT_EXCHANGE_QUEUE);
+    await tx.put(ALERT_EXCHANGE_STATE, { configId: config.id, since: config.since, checkedAt: now, sources: result.sources });
+  });
+  await flushAlertQueue(storage, env, config, [ALERT_EXCHANGE_QUEUE], fetcher, now);
+}
+
+async function flushAlertQueue(storage, env, config, active, fetcher, now) {
   let token;
   try { token = await openToken(config, env); }
   catch {
@@ -334,7 +363,6 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
   for (let index = 0; index < 4; index++) {
     const current = await storage.get(ALERT_CONFIG);
     if (current?.id !== config.id || !current.enabled) break;
-    const active = events.map(event => event.chain);
     if (!active.length) break;
     const item = await storage.transaction(async tx => {
       const candidates = [];

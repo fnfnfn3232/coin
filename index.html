@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-FmYJzY4pCmuiy1ySjvpoYXea+Jqa3npa526d3k8k1JY='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-spj0Q+MOqlc6cZjrd5QS89AR/ZEz0fxWibbllgcUDHU='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -7521,7 +7521,7 @@
         </section>
         <div class="admin-sections">
           <section class="admin-section" id="adminChainAlerts">
-            <h3 class="admin-section-title">텔레그램 블록 알림</h3>
+            <h3 class="admin-section-title">텔레그램 블록·거래소 알림</h3>
             <form id="chainAlertSetupForm" class="admin-form">
               <label for="chainAlertBotToken">봇 토큰<input id="chainAlertBotToken" type="password" maxlength="180" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="BotFather 토큰" required /></label>
               <button type="submit">연결 준비</button>
@@ -14845,7 +14845,11 @@
             headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, adminPassword: adminServerPassword }) });
           if (generation !== chainAlertAdminGeneration || !adminServerPassword || isSiteLocked()) return;
           chainAlertAdminStatus = status;
-          label.textContent = `${status.connected ? status.enabled ? "알림 사용 중" : "알림 일시 중지" : status.configured ? "봇 시작 대기" : "연결 안 됨"}${status.botUsername ? ` · @${status.botUsername}` : ""}${status.pending ? ` · 발송 대기 ${Number(status.pending)}건` : ""}${status.lastSentAt ? ` · 마지막 발송 ${monitorTime(status.lastSentAt)}` : ""}${status.lastError ? ` · ${chainAlertErrorMessage(status.lastError)}` : ""}${action === "test" ? " · 테스트 발송 완료" : ""}`;
+          const sources = Object.entries(status.exchangeSources || {});
+          const sourceNames = { upbit: "업비트", bithumb: "빗썸", binance_spot: "바이낸스 현물", binance_futures: "바이낸스 선물", binance_tags: "바이낸스 모니터링" };
+          const delayed = sources.filter(([, value]) => value.error || !value.checkedAt || Date.now() - value.checkedAt > 180000);
+          const collection = status.connected && status.exchangeNoticeVersion ? ` · 거래소 수집 ${sources.length ? `${sources.length - delayed.length}/5` : "대기 중"}${delayed.length ? ` · 지연: ${delayed.map(([source]) => sourceNames[source] || source).join(", ")}` : ""}` : "";
+          label.textContent = `${status.connected ? status.enabled ? "알림 사용 중" : "알림 일시 중지" : status.configured ? "봇 시작 대기" : "연결 안 됨"}${status.botUsername ? ` · @${status.botUsername}` : ""}${status.pending ? ` · 발송 대기 ${Number(status.pending)}건` : ""}${status.lastSentAt ? ` · 마지막 발송 ${monitorTime(status.lastSentAt)}` : ""}${status.lastError ? ` · ${chainAlertErrorMessage(status.lastError)}` : ""}${collection}${action === "test" ? " · 테스트 발송 완료" : ""}`;
         } catch (error) {
           if (generation === chainAlertAdminGeneration && adminServerPassword && !isSiteLocked()) label.textContent = chainAlertErrorMessage(error.message);
         } finally {

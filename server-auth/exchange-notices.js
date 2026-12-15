@@ -1,0 +1,223 @@
+const NOTICE_CMS = "https://www.binance.com/bapi/composite/v1/public/cms/article";
+const NOTICE_SOURCES = {
+  upbit: "https://pub-info.upbit.com/api/v1/announcements?os=web&page=1&per_page=20&category=trade",
+  bithumb: "https://gw.bithumb.com/feed/v2/customer-support/articles/notices/recent?count=20",
+  binance_spot: `${NOTICE_CMS}/catalog/list/query?catalogId=48&pageNo=1&pageSize=50`,
+  binance_futures: `${NOTICE_CMS}/catalog/list/query?catalogId=161&pageNo=1&pageSize=50`,
+  binance_tags: "https://www.binance.com/bapi/apex/v1/public/apex/marketing/symbol/list",
+};
+const noticeSymbol = value => /^(?!.*[a-z])[\p{L}\p{N}]{1,30}$/u.test(value || "");
+const noticeCode = value => /^(?:[a-f0-9]{32}|\d{9,15})$/.test(value || "");
+const noticeClean = value => String(value || "").replace(/[\r\n\t]+/g, " ").trim();
+const noticeUnique = values => [...new Set(values)].filter(noticeSymbol);
+const noticeTickers = text => noticeUnique([...text.matchAll(/\(([\p{L}\p{N}]{1,30})\)/gu)].map(match => match[1]));
+const noticePairs = text => noticeUnique([...text.matchAll(/(?<![\p{L}\p{N}])([\p{L}\p{N}]{1,30}?)\s*\/?\s*USDT\b/gu)].map(match => match[1]));
+
+function noticeUnescape(value) {
+  return String(value || "").replace(/&(?:amp|lt|gt|quot|apos|nbsp);|&#(?:x[0-9a-f]+|\d+);/gi, entity => {
+    const named = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&nbsp;": " " };
+    if (named[entity.toLowerCase()]) return named[entity.toLowerCase()];
+    const hex = entity[2].toLowerCase() === "x", value = parseInt(entity.slice(hex ? 3 : 2, -1), hex ? 16 : 10);
+    return value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : "";
+  });
+}
+
+function noticePlain(html) {
+  return noticeUnescape(String(html || "").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+    .replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+}
+
+export function exchangeNoticeLines(body) {
+  if (typeof body !== "string") return [];
+  try {
+    const tree = JSON.parse(body), lines = [];
+    const walk = (node, depth = 0) => {
+      if (depth > 40 || !node || typeof node !== "object") return "";
+      if (node.node === "text") return String(node.text || "");
+      const value = (Array.isArray(node.child) ? node.child : []).map(child => walk(child, depth + 1)).join("");
+      return value + (/^(p|li|tr|br|h[1-6])$/.test(node.tag || "") ? "\n" : /^(td|th)$/.test(node.tag || "") ? " | " : "");
+    };
+    lines.push(...walk(tree).split(/\n+/).map(noticePlain).filter(Boolean));
+    if (lines.length) return lines;
+  } catch { /* Some official announcements still use HTML rather than the CMS tree. */ }
+  return body.replace(/<\/(?:p|li|tr|h[1-6])>|<br\s*\/?\s*>/gi, "\n").split(/\n+/).map(noticePlain).filter(Boolean);
+}
+
+function noticePublished(item, source) {
+  if (source.startsWith("binance")) return Number(item.publishDate || item.releaseDate) || 0;
+  if (source === "bithumb") return Date.parse(String(item.publicationDateTime || "").replace(" ", "T") + "+09:00") || 0;
+  return Date.parse(item.first_listed_at || item.listed_at) || 0;
+}
+
+function noticeEvent(source, item, kind, symbols, now, detail = "") {
+  if (!symbols.length) return null;
+  const id = source === "upbit" || source === "bithumb" ? String(item.id) : String(item.code);
+  const url = source === "upbit" ? `https://www.upbit.com/service_center/notice?id=${id}`
+    : source === "bithumb" ? `https://feed.bithumb.com/notice/${id}` : `https://www.binance.com/en/support/announcement/detail/${id}`;
+  return { id: `${source}:${id}:${kind}`, source, kind, symbols, title: noticeClean(item.title).slice(0, 400), url,
+    publishedAt: noticePublished(item, source), detectedAt: now, detail: detail.slice(0, 700) };
+}
+
+export function parseExchangeNotice(source, item, now = Date.now()) {
+  const title = noticeClean(item?.title), body = typeof item?.body === "string" ? item.body : "";
+  if (!title || /취소|철회|\b(?:cancel(?:led|lation)?|postponed)\b/i.test(title)) return [];
+  let kind, symbols = [], detail = "";
+  if (source === "upbit") {
+    if (!/신규\s*거래\s*지원|마켓.*(?:디지털\s*자산\s*)?추가/.test(title)) return [];
+    const candidates = noticeTickers(title);
+    // Each asset can have a different quote market in the same announcement.
+    const marketTables = [...body.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)].filter(match => /마켓/.test(noticePlain(match[1])));
+    if (marketTables.length) {
+      for (const table of marketTables) for (const row of table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+        const cells = [...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(match => noticePlain(match[1]));
+        if (cells.length >= 2 && /\bKRW\b|원화/.test(cells[1])) symbols.push(...noticeTickers(cells[0]).filter(symbol => candidates.includes(symbol)));
+      }
+    } else if (/\bKRW\b|원화/.test(title)) symbols = candidates;
+    kind = "upbit_krw_listing";
+  } else if (source === "bithumb") {
+    if (!/원화\s*마켓\s*(?:추가|상장|거래지원)|\bKRW\b.*(?:추가|상장|거래지원)/.test(title)
+      || /이벤트|기념|에어드랍/.test(title) || item.categoryName1 === "이벤트") return [];
+    symbols = noticeTickers(title); kind = "bithumb_krw_listing";
+  } else if (source === "binance_spot") {
+    if (!/\b(?:list(?:ing|s)?|spot trading pairs|open trading)\b/i.test(title)
+      || /\b(?:futures|margin|options|convert|loan|collateral|bstocks)\b|\bBinance Alpha\b/i.test(title)) return [];
+    const lines = exchangeNoticeLines(body);
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
+      if (!/\b(?:open|start|enable|commence|launch)\w*\s+(?:spot\s+)?trading\b|\bnew spot trading pairs?\b/i.test(line)
+        || /\b(?:futures|margin|perpetual|options|bots?)\b/i.test(line)) continue;
+      symbols.push(...noticePairs(line));
+      if (!symbols.length && /\btrading against\b[^.]*\bUSDT\b/i.test(line) && noticeTickers(title).length === 1) symbols.push(...noticeTickers(title));
+      if (/\b(?:following|below)\b/i.test(line)) for (const next of lines.slice(index + 1, index + 4)) {
+        if (/\b(?:margin|futures|bots?|deposit|withdraw)\b/i.test(next)) break;
+        symbols.push(...noticePairs(next));
+      }
+      if (!detail) detail = line;
+    }
+    kind = "binance_usdt_listing";
+  } else if (source === "binance_futures") {
+    if (!/^Binance Futures\b.*\b(?:delist|delisting)\b/i.test(title)) return [];
+    const lines = exchangeNoticeLines(body);
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
+      if (!/\b(?:will (?:delist|close|conduct|settle)|automatic settlements?|delisting time)\b/i.test(line)) continue;
+      let section = line;
+      if (/\b(?:following|below)\b/i.test(line)) section += " " + lines.slice(index + 1, index + 5).join(" ");
+      const pairs = noticePairs(section);
+      const times = [...section.matchAll(/(20\d{2}-\d{2}-\d{2})\s+(\d{2}:\d{2})(?::\d{2})?\s*\(UTC\)/g)]
+        .map(match => Date.parse(`${match[1]}T${match[2]}:00Z`)).filter(Number.isFinite);
+      if (pairs.length && (!times.length || times.some(at => at > now))) { symbols.push(...pairs); if (!detail) detail = section; }
+    }
+    kind = "binance_usdt_futures_delisting";
+  } else return [];
+  const event = noticeEvent(source, item, kind, noticeUnique(symbols), now, detail);
+  return event ? [event] : [];
+}
+
+async function noticeJson(url, fetcher) {
+  const response = await fetcher(url, { redirect: "manual", signal: AbortSignal.timeout(7000), headers: { Accept: "application/json", lang: "en" } });
+  if (!response.ok) throw new Error(`notice_http_${response.status}`);
+  const reader = response.body.getReader(), decoder = new TextDecoder(); let text = "", size = 0;
+  try {
+    for (;;) {
+      const part = await reader.read(); if (part.done) break;
+      size += part.value.byteLength; if (size > 3000000) throw new Error("notice_response_limit");
+      text += decoder.decode(part.value, { stream: true });
+    }
+    text += decoder.decode(); return JSON.parse(text);
+  } finally { await reader.cancel().catch(() => {}); }
+}
+
+function noticeList(payload, source) {
+  const rows = source === "upbit" ? payload?.data?.notices : source === "bithumb" ? payload?.data : payload?.data?.articles;
+  const ok = source === "upbit" ? payload?.success === true : source === "bithumb" ? payload?.status === 200 : payload?.code === "000000";
+  if (!ok || !Array.isArray(rows) || !rows.length || rows.length > 100 || rows.some(row => !row || typeof row.title !== "string"
+    || (source.startsWith("binance") ? !noticeCode(row.code) : !/^\d{1,16}$/.test(String(row.id))))) throw new Error("notice_feed_invalid");
+  return rows;
+}
+
+function noticeCandidate(source, title) {
+  return source === "upbit" ? /신규\s*거래\s*지원|마켓.*추가/.test(title)
+    : source === "bithumb" ? /원화|\bKRW\b/.test(title)
+      : source === "binance_futures" ? /^Binance Futures\b.*\b(?:delist|delisting)\b/i.test(title)
+        : /\b(?:list(?:ing|s)?|spot trading pairs|open trading)\b/i.test(title) && !/\b(?:futures|margin|options|convert|loan|collateral|bstocks)\b|\bBinance Alpha\b/i.test(title);
+}
+
+export async function collectExchangeNotices(previous = {}, fetcher = fetch, now = Date.now()) {
+  const sources = { ...previous }, events = [];
+  for (const [source, url] of Object.entries(NOTICE_SOURCES)) {
+    const old = previous[source] || {};
+    if (now - (old.attemptedAt || 0) < 55000) continue;
+    const next = { ...old, attemptedAt: now, error: "" };
+    try {
+      let payload;
+      try { payload = await noticeJson(url, fetcher); noticeListForSource(payload, source); }
+      catch (error) {
+        if (source !== "upbit") throw error;
+        payload = await noticeJson(url.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher);
+        noticeListForSource(payload, source);
+      }
+      if (source === "binance_tags") {
+        const rows = payload.data.filter(row => row.quoteAsset === "USDT" && row.trading === 1 && !row.specialAsset && row.onlyFutures !== true);
+        if (rows.length < 200 || rows.length > 3000 || rows.some(row => !noticeSymbol(row.baseAsset) || !Array.isArray(row.tags))) throw new Error("notice_tags_invalid");
+        const markets = Object.fromEntries(rows.map(row => [row.baseAsset, row.tags.includes("Monitoring")]));
+        if (old.markets && Object.keys(markets).length < Object.keys(old.markets).length * 0.85) throw new Error("notice_tags_incomplete");
+        for (const [symbol, tagged] of Object.entries(markets)) if (old.markets && Object.hasOwn(old.markets, symbol) && old.markets[symbol] !== tagged) {
+          const kind = tagged ? "binance_monitoring_added" : "binance_monitoring_removed";
+          events.push({ id: `${source}:${symbol}:${kind}:${now}`, source, kind, symbols: [symbol], detectedAt: now, publishedAt: 0,
+            title: `Binance ${symbol}/USDT Monitoring Tag ${tagged ? "Added" : "Removed"}`, url: `https://www.binance.com/en/trade/${encodeURIComponent(symbol)}_USDT?type=spot`, detail: "공식 USDT 현물 종목의 Monitoring 태그 변경 확인" });
+        }
+        Object.assign(next, { markets, checkedAt: now });
+      } else {
+        const rows = noticeList(payload, source), seen = { ...(old.seen || {}) };
+        let remaining = 8;
+        for (const item of [...rows].reverse()) {
+          const id = String(source.startsWith("binance") ? item.code : item.id);
+          if (seen[id]) continue;
+          if (!old.checkedAt || !noticeCandidate(source, item.title)) { seen[id] = now; continue; }
+          if (!remaining--) continue;
+          let detail = item;
+          if (source === "upbit" || source.startsWith("binance")) {
+            const detailUrl = source === "upbit" ? `https://pub-info.upbit.com/api/v1/announcements/${id}` : `${NOTICE_CMS}/detail/query?articleCode=${id}`;
+            let response;
+            try { response = await noticeJson(detailUrl, fetcher); }
+            catch (error) {
+              if (source !== "upbit") throw error;
+              response = await noticeJson(detailUrl.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher);
+            }
+            detail = response?.data;
+            if (!detail || (source === "upbit" ? String(detail.id) !== id : detail.code !== id) || typeof detail.body !== "string") throw new Error("notice_detail_invalid");
+          }
+          const published = noticePublished(detail, source);
+          if (!published || published > now + 60000) throw new Error("notice_date_invalid");
+          // Do not replay old pinned articles first encountered after a restart or a feed outage.
+          if (published >= old.startedAt && now - published <= 7 * 86400000) events.push(...parseExchangeNotice(source, detail, now));
+          seen[id] = now;
+        }
+        Object.assign(next, { checkedAt: now, startedAt: old.startedAt || now,
+          seen: Object.fromEntries(Object.entries(seen).sort((a, b) => b[1] - a[1]).slice(0, 700)) });
+      }
+    } catch (error) { next.error = /^notice_(?:http_\d+|feed_invalid|tags_invalid|tags_incomplete|detail_invalid|date_invalid|response_limit)$/.test(error.message) ? error.message : "notice_unavailable"; }
+    sources[source] = next;
+  }
+  return { sources, events };
+}
+
+function noticeListForSource(payload, source) {
+  if (source !== "binance_tags") return noticeList(payload, source);
+  if (payload?.code !== "000000" || !Array.isArray(payload.data) || !payload.data.length) throw new Error("notice_tags_invalid");
+}
+
+export function exchangeNoticeText(event) {
+  const labels = { upbit_krw_listing: "업비트 원화 신규 상장 공지", bithumb_krw_listing: "빗썸 원화 신규 상장 공지",
+    binance_usdt_listing: "바이낸스 USDT 현물 신규 상장 공지", binance_monitoring_added: "바이낸스 USDT 모니터링 지정",
+    binance_monitoring_removed: "바이낸스 USDT 모니터링 해제", binance_usdt_futures_delisting: "바이낸스 USDT 선물 상장폐지 예정" };
+  if (!labels[event?.kind] || !Array.isArray(event.symbols) || !event.symbols.length || event.symbols.some(symbol => !noticeSymbol(symbol))) throw new Error("notice_event_invalid");
+  const quote = event.kind.startsWith("upbit") || event.kind.startsWith("bithumb") ? "KRW" : "USDT";
+  const clock = at => new Date(at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", hour12: false });
+  const url = new URL(event.url);
+  if (!['www.upbit.com', 'feed.bithumb.com', 'www.binance.com'].includes(url.hostname) || url.protocol !== "https:" || url.username || url.password) throw new Error("notice_event_invalid");
+  return [`[거래소 알림] ${labels[event.kind]}`, event.symbols.map(symbol => `${symbol}/${quote}`).join(", "), noticeClean(event.title).slice(0, 400),
+    event.detail ? noticeClean(event.detail).slice(0, 700) : "", event.publishedAt ? `공지: ${clock(event.publishedAt)} (한국시간)` : "",
+    `확인: ${clock(event.detectedAt)} (한국시간)`, event.kind.includes("listing") ? "상장·종료 일정과 변경사항은 공식 공지를 확인하세요." : "", url.href].filter(Boolean).join("\n").slice(0, 3500);
+}

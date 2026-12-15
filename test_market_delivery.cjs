@@ -4,7 +4,8 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 async function main() {
   const source = fs.readFileSync(path.join(__dirname, 'server-auth/cloudflare-worker.js'), 'utf8')
-    .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, manageChainAlerts } from "./chain-alerts.js";', fs.readFileSync(path.join(__dirname, 'server-auth/chain-alerts.js'), 'utf8').replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
+    .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', fs.readFileSync(path.join(__dirname, 'server-auth/chain-alerts.js'), 'utf8').replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
+    .replace('import { collectExchangeNotices, exchangeNoticeText } from "./exchange-notices.js";', fs.readFileSync(path.join(__dirname, 'server-auth/exchange-notices.js'), 'utf8'))
     .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', fs.readFileSync(path.join(__dirname, 'server-auth/chain-monitor.js'), 'utf8'))
     .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', fs.readFileSync(path.join(__dirname, 'server-auth/bithumb-audit.js'), 'utf8'))
     .replace('import "../comparison-identity.js";', fs.readFileSync(path.join(__dirname, 'comparison-identity.js'), 'utf8'));
