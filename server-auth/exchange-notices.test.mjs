@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collectExchangeNotices, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText } from "./exchange-notices.js";
+import { collectExchangeNotices, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText, buildBinanceNoticeRelay, normalizeBinanceNoticeRelay } from "./exchange-notices.js";
 
 const at = Date.parse("2026-12-15T10:00:00Z");
 const code = value => String(value).padStart(32, "0");
@@ -125,4 +125,39 @@ test("oversized JSON and redirected feeds cannot become healthy collection check
     const result = await collectExchangeNotices({}, async () => response(), at);
     assert.equal(result.events.length, 0); assert.ok(Object.values(result.sources).every(source => source.error && !source.checkedAt));
   }
+});
+
+test("the authenticated relay is schema-bounded, rejects stale/forged source data and uses official article identities", async () => {
+  const f = feeds();
+  f.rows.binance_spot.unshift(binance(3, "Binance Will List New (NEW)", tree("Binance will open spot trading for NEW/USDT at 2026-12-16 10:00 (UTC)")));
+  const relay = normalizeBinanceNoticeRelay(await buildBinanceNoticeRelay(f.fetcher, f.now()), f.now());
+  assert.equal(Object.keys(relay.sources).length, 3); assert.equal(relay.sources.binance_spot.entries[0].events[0].symbols[0], "NEW");
+  for (const modify of [value => { value.version = 2; }, value => { value.sources.binance_spot.checkedAt -= 16 * 60000; },
+    value => { value.sources.binance_spot.entries[0].events[0].url = "https://evil.example/"; },
+    value => { value.sources.binance_tags.markets.ASSET0 = "true"; }, value => { value.sources.binance_tags.markets = {}; },
+    value => { value.sources.binance_spot.entries[0].events[0].kind = "upbit_krw_listing"; }]) {
+    const bad = structuredClone(relay); modify(bad); assert.throws(() => normalizeBinanceNoticeRelay(bad, f.now()), /notice_relay_invalid/);
+  }
+});
+
+test("fresh official relay data works despite Cloudflare 403, never renews source clocks, and cannot reverse a newer direct tag observation", async () => {
+  const f = feeds(); let relay = normalizeBinanceNoticeRelay(await buildBinanceNoticeRelay(f.fetcher, f.now()), f.now());
+  for (const key of ["binance_spot", "binance_futures", "binance_tags"]) f.offline.add(key);
+  let result = await collectExchangeNotices({}, f.fetcher, f.now(), relay);
+  assert.equal(result.events.length, 0); assert.equal(result.sources.binance_tags.transport, "github_relay");
+  f.advance();
+  result = await collectExchangeNotices(result.sources, f.fetcher, f.now(), relay);
+  assert.equal(result.sources.binance_tags.checkedAt, at, "polling the same relay is not a fresh Binance observation");
+  f.offline.clear(); f.rows.binance_tags[0].tags = []; f.rows.binance_tags[1].tags = ["Monitoring"];
+  f.rows.binance_spot.unshift({ ...binance(3, "Binance Will List New (NEW)", tree("Binance will open spot trading for NEW/USDT")), publishDate: f.now() });
+  relay = normalizeBinanceNoticeRelay(await buildBinanceNoticeRelay(f.fetcher, f.now()), f.now());
+  f.offline.add("binance_tags"); f.offline.add("binance_spot");
+  result = await collectExchangeNotices(result.sources, f.fetcher, f.now() + 60000, relay);
+  assert.deepEqual(result.events.map(event => event.kind), ["binance_usdt_listing", "binance_monitoring_removed", "binance_monitoring_added"]);
+  const last = result.sources.binance_tags.checkedAt;
+  result = await collectExchangeNotices(result.sources, f.fetcher, f.now() + 16 * 60000, relay);
+  assert.equal(result.events.length, 0); assert.equal(result.sources.binance_tags.checkedAt, last); assert.equal(result.sources.binance_tags.error, "notice_http_503");
+  const newer = { binance_tags: { checkedAt: f.now() + 10000, markets: { ...relay.sources.binance_tags.markets, ASSET0: true } } };
+  result = await collectExchangeNotices(newer, f.fetcher, f.now() + 70000, relay);
+  assert.equal(result.events.some(event => event.kind === "binance_monitoring_removed"), false);
 });

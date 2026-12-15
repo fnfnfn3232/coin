@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
   .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
-  .replace('import { collectExchangeNotices, exchangeNoticeText } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
+  .replace('import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
@@ -148,6 +148,24 @@ test('chain probe shards are internal-only and reject arbitrary URLs, batches an
     }));
     assert.equal(response.status, 400);
   }
+});
+
+test('exchange relay uploads require repository OIDC, validate the schema and cannot replace newer source observations', async () => {
+  const f = await fixture(), path = '/api/market-data?exchangeNotices=1';
+  for (const token of ['', f.memberToken, f.adminToken]) {
+    const response = await f.rawRequest(path, 'POST', JSON.stringify({ version: 1, sources: {} }), token, { 'X-Market-Data-Sync': '1' });
+    assert.equal(response.status, 401);
+  }
+  let collected = 0; f.store.refreshExchangeAlerts = async () => { collected++; };
+  const send = value => f.store.fetch(new Request('https://board-store' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Market-Data-Sync': '1' }, body: JSON.stringify(value) }));
+  assert.equal((await send({ version: 1, sources: {} })).status, 400);
+  const checkedAt = Date.now(), source = { checkedAt, markets: Object.fromEntries(Array.from({ length: 220 }, (_, i) => [`ASSET${i}`, false])) };
+  assert.equal((await send({ version: 1, sources: { binance_tags: source } })).status, 200);
+  assert.equal(collected, 1);
+  const older = structuredClone(source); older.checkedAt--; older.markets.ASSET0 = true;
+  assert.equal((await send({ version: 1, sources: { binance_tags: older } })).status, 200);
+  const stored = await f.storage.get('chain-alert-exchange-relay-v1');
+  assert.equal(stored.sources.binance_tags.checkedAt, checkedAt); assert.equal(stored.sources.binance_tags.markets.ASSET0, false);
 });
 
 test('Telegram alert settings require active login and a fresh administrator password, never a role or supplied chat ID alone', async () => {

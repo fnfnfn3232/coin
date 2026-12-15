@@ -82,8 +82,8 @@ export async function chainAlertStatus(storage, now = Date.now()) {
   const pending = config ? storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0 : 0;
   return { configured: Boolean(config), enabled: config?.enabled === true, connected: Boolean(config?.chatId), botUsername: config?.username || "",
     minimumHaltMinutes: Math.min(...HALT_MINUTES.values()), confirmations: 2, recoveryNotifications: false,
-    exchangeNoticeVersion: 1, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
-      .map(([source, value]) => [source, { checkedAt: value.checkedAt || 0, error: value.error || "" }])) : {},
+    exchangeNoticeVersion: 2, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
+      .map(([source, value]) => [source, { checkedAt: value.checkedAt || 0, error: value.error || "", transport: value.transport || "direct" }])) : {},
     pairUrl: config && !config.chatId && config.pairUntil > now ? `https://t.me/${config.username}?start=chain_${config.pairNonce}` : "",
     pairUntil: config?.pairUntil || 0, pending, lastSentAt: config?.lastSentAt || 0, lastError: config?.lastError || "" };
 }

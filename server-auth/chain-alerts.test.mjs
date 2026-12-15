@@ -383,7 +383,7 @@ test("exchange notices share the paired bot but not chain valuation, halt or rec
   await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
   assert.equal(f.calls.length, 2, "the existing chain halt still reaches the same bot");
   const status = await chainAlertStatus(f.storage, f.now());
-  assert.equal(status.exchangeNoticeVersion, 1); assert.equal(status.exchangeSources.upbit.checkedAt, f.now());
+  assert.equal(status.exchangeNoticeVersion, 2); assert.equal(status.exchangeSources.upbit.checkedAt, f.now());
   assert.equal(JSON.stringify(status).includes(f.token), false);
 });
 

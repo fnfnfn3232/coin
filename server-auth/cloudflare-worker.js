@@ -2,7 +2,7 @@ import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
 import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";
-import { collectExchangeNotices, exchangeNoticeText } from "./exchange-notices.js";
+import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay } from "./exchange-notices.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -3178,7 +3178,8 @@ export class BoardStore {
   }
 
   async refreshExchangeAlerts() {
-    if (!this.exchangeAlertPromise) this.exchangeAlertPromise = deliverExchangeAlerts(this.state.storage, this.env, collectExchangeNotices, exchangeNoticeText)
+    if (!this.exchangeAlertPromise) this.exchangeAlertPromise = deliverExchangeAlerts(this.state.storage, this.env,
+      async (sources, fetcher, now) => collectExchangeNotices(sources, fetcher, now, await this.state.storage.get("chain-alert-exchange-relay-v1")), exchangeNoticeText)
       .finally(() => { this.exchangeAlertPromise = null; });
     return this.exchangeAlertPromise;
   }
@@ -4825,7 +4826,7 @@ export class BoardStore {
       const exposure = Object.values(await this.readChainAlertExposure(result.rows.filter(row => row.scope === "supported")));
       await this.refreshExchangeAlerts();
       const exchangeStatus = await chainAlertStatus(this.state.storage);
-      return jsonResponse({ implementation: 7, monitorVersion: 14, probeVersion: result.probeVersion, alertFormatVersion: 5,
+      return jsonResponse({ implementation: 7, monitorVersion: 15, probeVersion: result.probeVersion, alertFormatVersion: 5,
         referenceRows: result.rows.filter(row => row.scope === "related").length,
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
@@ -6370,6 +6371,19 @@ export class BoardStore {
     if (request.method === "POST" && url.pathname === "/api/market-data") {
       if (request.headers.get("X-Market-Data-Sync") !== "1") {
         return jsonResponse({ error: "market_data_sync_required" }, 403, this.env);
+      }
+      if (url.searchParams.get("exchangeNotices") === "1") {
+        let relay;
+        try { relay = normalizeBinanceNoticeRelay(await parseJsonBody(request)); }
+        catch { return jsonResponse({ error: "invalid_exchange_notice_relay" }, 400, this.env); }
+        await this.state.storage.transaction(async tx => {
+          const old = await tx.get("chain-alert-exchange-relay-v1") || { version: 1, sources: {} };
+          const sources = { ...old.sources };
+          for (const [source, row] of Object.entries(relay.sources)) if (row.checkedAt > (sources[source]?.checkedAt || 0)) sources[source] = row;
+          await tx.put("chain-alert-exchange-relay-v1", { version: 1, sources });
+        });
+        await this.refreshExchangeAlerts();
+        return jsonResponse({ ok: true, accepted: Object.keys(relay.sources) }, 200, this.env);
       }
       if (url.searchParams.get("comparisonHealth") === "1") return this.writeComparisonHealth(request);
       return this.writeMarketData(request);

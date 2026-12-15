@@ -143,13 +143,50 @@ function noticeCandidate(source, title) {
         : /\b(?:list(?:ing|s)?|spot trading pairs|open trading)\b/i.test(title) && !/\b(?:futures|margin|options|convert|loan|collateral|bstocks)\b|\bBinance Alpha\b/i.test(title);
 }
 
-export async function collectExchangeNotices(previous = {}, fetcher = fetch, now = Date.now()) {
+function noticeTagEvents(old, markets, now) {
+  if (old.markets && Object.keys(markets).length < Object.keys(old.markets).length * 0.85) throw new Error("notice_tags_incomplete");
+  const events = [];
+  for (const [symbol, tagged] of Object.entries(markets)) if (old.markets && Object.hasOwn(old.markets, symbol) && old.markets[symbol] !== tagged) {
+    const kind = tagged ? "binance_monitoring_added" : "binance_monitoring_removed";
+    events.push({ id: `binance_tags:${symbol}:${kind}:${now}`, source: "binance_tags", kind, symbols: [symbol], detectedAt: now, publishedAt: 0,
+      title: `Binance ${symbol}/USDT Monitoring Tag ${tagged ? "Added" : "Removed"}`, url: `https://www.binance.com/en/trade/${encodeURIComponent(symbol)}_USDT?type=spot`, detail: "공식 USDT 현물 종목의 Monitoring 태그 변경 확인" });
+  }
+  return events;
+}
+
+function noticeTagMarkets(payload) {
+  noticeListForSource(payload, "binance_tags");
+  const rows = payload.data.filter(row => row.quoteAsset === "USDT" && row.trading === 1 && !row.specialAsset && row.onlyFutures !== true);
+  if (rows.length < 200 || rows.length > 3000 || rows.some(row => !noticeSymbol(row.baseAsset) || !Array.isArray(row.tags))
+    || new Set(rows.map(row => row.baseAsset)).size !== rows.length) throw new Error("notice_tags_invalid");
+  return Object.fromEntries(rows.map(row => [row.baseAsset, row.tags.includes("Monitoring")]));
+}
+
+export async function collectExchangeNotices(previous = {}, fetcher = fetch, now = Date.now(), relay = {}) {
   const sources = { ...previous }, events = [];
   for (const [source, url] of Object.entries(NOTICE_SOURCES)) {
     const old = previous[source] || {};
     if (now - (old.attemptedAt || 0) < 55000) continue;
     const next = { ...old, attemptedAt: now, error: "" };
     try {
+      const relayed = relay.sources?.[source];
+      if (source.startsWith("binance") && relayed?.checkedAt > 0 && relayed.checkedAt >= (old.checkedAt || 0) && relayed.checkedAt <= now + 60000 && now - relayed.checkedAt <= 15 * 60000) {
+        if (source === "binance_tags") {
+          events.push(...noticeTagEvents(old, relayed.markets, relayed.checkedAt));
+          Object.assign(next, { markets: relayed.markets, checkedAt: relayed.checkedAt, transport: "github_relay" });
+        } else {
+          const seen = { ...(old.seen || {}) };
+          for (const entry of relayed.entries) {
+            if (seen[entry.id]) continue;
+            if (old.checkedAt && entry.publishedAt >= old.startedAt && now - entry.publishedAt <= 7 * 86400000) events.push(...entry.events);
+            seen[entry.id] = now;
+          }
+          Object.assign(next, { checkedAt: relayed.checkedAt, transport: "github_relay", startedAt: old.startedAt || now,
+            seen: Object.fromEntries(Object.entries(seen).sort((a, b) => b[1] - a[1]).slice(0, 700)) });
+        }
+        sources[source] = next;
+        continue;
+      }
       let payload;
       try { payload = await noticeJson(url, fetcher); noticeListForSource(payload, source); }
       catch (error) {
@@ -158,16 +195,9 @@ export async function collectExchangeNotices(previous = {}, fetcher = fetch, now
         noticeListForSource(payload, source);
       }
       if (source === "binance_tags") {
-        const rows = payload.data.filter(row => row.quoteAsset === "USDT" && row.trading === 1 && !row.specialAsset && row.onlyFutures !== true);
-        if (rows.length < 200 || rows.length > 3000 || rows.some(row => !noticeSymbol(row.baseAsset) || !Array.isArray(row.tags))) throw new Error("notice_tags_invalid");
-        const markets = Object.fromEntries(rows.map(row => [row.baseAsset, row.tags.includes("Monitoring")]));
-        if (old.markets && Object.keys(markets).length < Object.keys(old.markets).length * 0.85) throw new Error("notice_tags_incomplete");
-        for (const [symbol, tagged] of Object.entries(markets)) if (old.markets && Object.hasOwn(old.markets, symbol) && old.markets[symbol] !== tagged) {
-          const kind = tagged ? "binance_monitoring_added" : "binance_monitoring_removed";
-          events.push({ id: `${source}:${symbol}:${kind}:${now}`, source, kind, symbols: [symbol], detectedAt: now, publishedAt: 0,
-            title: `Binance ${symbol}/USDT Monitoring Tag ${tagged ? "Added" : "Removed"}`, url: `https://www.binance.com/en/trade/${encodeURIComponent(symbol)}_USDT?type=spot`, detail: "공식 USDT 현물 종목의 Monitoring 태그 변경 확인" });
-        }
-        Object.assign(next, { markets, checkedAt: now });
+        const markets = noticeTagMarkets(payload);
+        events.push(...noticeTagEvents(old, markets, now));
+        Object.assign(next, { markets, checkedAt: now, transport: "direct" });
       } else {
         const rows = noticeList(payload, source), seen = { ...(old.seen || {}) };
         let remaining = 8;
@@ -194,13 +224,66 @@ export async function collectExchangeNotices(previous = {}, fetcher = fetch, now
           if (published >= old.startedAt && now - published <= 7 * 86400000) events.push(...parseExchangeNotice(source, detail, now));
           seen[id] = now;
         }
-        Object.assign(next, { checkedAt: now, startedAt: old.startedAt || now,
+        Object.assign(next, { checkedAt: now, transport: "direct", startedAt: old.startedAt || now,
           seen: Object.fromEntries(Object.entries(seen).sort((a, b) => b[1] - a[1]).slice(0, 700)) });
       }
     } catch (error) { next.error = /^notice_(?:http_\d+|feed_invalid|tags_invalid|tags_incomplete|detail_invalid|date_invalid|response_limit)$/.test(error.message) ? error.message : "notice_unavailable"; }
     sources[source] = next;
   }
   return { sources, events };
+}
+
+export async function buildBinanceNoticeRelay(fetcher = fetch, now = Date.now()) {
+  const sources = {}, errors = {};
+  for (const source of ["binance_spot", "binance_futures", "binance_tags"]) try {
+    const payload = await noticeJson(NOTICE_SOURCES[source], fetcher);
+    if (source === "binance_tags") { sources[source] = { checkedAt: now, markets: noticeTagMarkets(payload) }; continue; }
+    const entries = [], rows = noticeList(payload, source); let details = 0;
+    for (const item of rows) {
+      if (!noticeCandidate(source, item.title)) { entries.push({ id: item.code, publishedAt: 0, events: [] }); continue; }
+      if (details++ >= 20) continue;
+      const response = await noticeJson(`${NOTICE_CMS}/detail/query?articleCode=${item.code}`, fetcher), article = response?.data;
+      if (response?.code !== "000000" || article?.code !== item.code || typeof article.body !== "string") throw new Error("notice_detail_invalid");
+      const publishedAt = noticePublished(article, source);
+      if (!publishedAt || publishedAt > now + 60000) throw new Error("notice_date_invalid");
+      entries.push({ id: item.code, publishedAt, events: now - publishedAt <= 7 * 86400000 ? parseExchangeNotice(source, article, now) : [] });
+    }
+    sources[source] = { checkedAt: now, entries };
+  } catch (error) { errors[source] = /^notice_[a-z_0-9]+$/.test(error.message) ? error.message : "notice_unavailable"; }
+  return { version: 1, sources, errors };
+}
+
+export function normalizeBinanceNoticeRelay(value, now = Date.now()) {
+  if (value?.version !== 1 || !value.sources || typeof value.sources !== "object"
+    || new TextEncoder().encode(JSON.stringify(value)).byteLength > 120000) throw new Error("notice_relay_invalid");
+  const sources = {};
+  for (const [source, row] of Object.entries(value.sources)) {
+    if (!["binance_spot", "binance_futures", "binance_tags"].includes(source) || !Number.isSafeInteger(row?.checkedAt)
+      || row.checkedAt <= 0 || row.checkedAt > now + 60000 || now - row.checkedAt > 15 * 60000) throw new Error("notice_relay_invalid");
+    if (source === "binance_tags") {
+      const entries = Object.entries(row.markets || {});
+      if (entries.length < 200 || entries.length > 3000 || entries.some(([symbol, tagged]) => !noticeSymbol(symbol) || typeof tagged !== "boolean")) throw new Error("notice_relay_invalid");
+      sources[source] = { checkedAt: row.checkedAt, markets: Object.fromEntries(entries) };
+    } else {
+      if (!Array.isArray(row.entries) || !row.entries.length || row.entries.length > 100 || new Set(row.entries.map(entry => entry.id)).size !== row.entries.length) throw new Error("notice_relay_invalid");
+      const entries = row.entries.map(entry => {
+        if (!noticeCode(entry.id) || !Number.isSafeInteger(entry.publishedAt) || entry.publishedAt < 0 || entry.publishedAt > now + 60000
+          || !Array.isArray(entry.events) || entry.events.length > 1) throw new Error("notice_relay_invalid");
+        const kind = source === "binance_spot" ? "binance_usdt_listing" : "binance_usdt_futures_delisting";
+        const events = entry.events.map(event => {
+          if (event.source !== source || event.kind !== kind || event.id !== `${source}:${entry.id}:${kind}` || event.publishedAt !== entry.publishedAt
+            || event.detectedAt !== row.checkedAt || event.url !== `https://www.binance.com/en/support/announcement/detail/${entry.id}`
+            || event.symbols?.length > 100 || typeof event.title !== "string" || event.title.length > 400 || typeof event.detail !== "string" || event.detail.length > 700) throw new Error("notice_relay_invalid");
+          exchangeNoticeText(event);
+          return { id: event.id, source, kind, symbols: [...event.symbols], publishedAt: event.publishedAt, detectedAt: event.detectedAt, url: event.url, title: event.title, detail: event.detail };
+        });
+        return { id: entry.id, publishedAt: entry.publishedAt, events };
+      });
+      sources[source] = { checkedAt: row.checkedAt, entries };
+    }
+  }
+  if (!Object.keys(sources).length) throw new Error("notice_relay_empty");
+  return { version: 1, sources };
 }
 
 function noticeListForSource(payload, source) {
