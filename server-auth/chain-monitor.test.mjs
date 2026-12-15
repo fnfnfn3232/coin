@@ -291,6 +291,26 @@ test("new Cosmos backups require the exact registered mainnet and never trust an
   for (const id of ids) { assert.equal(wrong[id].samples, 0); assert.equal(wrong[id].proposed, "source_error"); }
 });
 
+test("a fresh validated snapshot repairs missing network metadata for the same coin ID", async () => {
+  const f = fixture(); let seed = false;
+  const readMarket = async () => ({ boards: { bithumb: [{ symbol: "ME", englishName: "Magic Eden", coinType: "C1004" }] },
+    bithumbAudit: { assets: seed ? { ME: { coinType: "C1004", englishName: "Magic Eden", networksCheckedAt: f.now() / 1000,
+      networks: [{ key: "N0107", name: "Solana", deposit: true, withdraw: true }] } } : {} } });
+  const fetcher = async url => {
+    if (url.includes("market/all")) return Response.json([{ market: "KRW-ME", korean_name: "ME", english_name: "Magic Eden" }]);
+    if (url.includes("network/wallet")) return Response.json([{ currency: "ME", net_type: "SOL", network_name: "Solana", wallet_state: "working", block_state: "normal", block_height: 123, block_updated_at: new Date(f.now()).toISOString() }]);
+    if (url.includes("assetsstatus")) return Response.json({ status: "0000", data: { ME: { deposit_status: 1, withdrawal_status: 1 } } });
+    throw new Error("direct_metadata_offline");
+  };
+  const dispatch = async ids => Object.fromEntries(ids.map(id => [id, { checkedAt: f.now(), samples: 2, proposed: "normal", height: 123, blockAt: f.now() }]));
+  let value = await collectChainMonitor(f.storage, readMarket, fetcher, f.now(), dispatch);
+  assert.equal(publicChainMonitor(value, f.now()).coverage.unidentifiedAssets, 1);
+  seed = true; f.advance(6 * 60000);
+  value = await collectChainMonitor(f.storage, readMarket, fetcher, f.now(), dispatch);
+  assert.equal(publicChainMonitor(value, f.now()).coverage.unidentifiedAssets, 0);
+  assert.equal(value.networks.ME.networks[0].name, "Solana");
+});
+
 test("learned fast-chain stagnation alerts before the full halt threshold without labeling slow chains or one lagging source as a whole-chain early warning", async () => {
   let now = Date.now(), height = 100, blockAt = now - 1000, divergent = false;
   const fetcher = async (url, options) => {

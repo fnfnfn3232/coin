@@ -6,9 +6,9 @@ const CM_CHAINS = [
   { id: "ethereum", names: ["Ethereum", "ETH", "Ethereum (ERC20)", "ETH (ERC20)", "ERC20"], chainId: 1, urls: ["https://eth.drpc.org", "https://mainnet.gateway.tenderly.co"] },
   { id: "bsc", names: ["BNB Smart Chain", "BSC", "BEP20"], urls: ["https://bsc-dataseed.binance.org", "https://bsc-rpc.publicnode.com"] },
   { id: "polygon", names: ["Polygon", "POLYGON", "MATIC"], urls: ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"] },
-  { id: "arbitrum", names: ["Arbitrum One", "ARBITRUM"], urls: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com"] },
+  { id: "arbitrum", names: ["Arbitrum One", "ARBITRUM"], chainId: 42161, urls: ["https://arb1.arbitrum.io/rpc", "https://arbitrum-one-rpc.publicnode.com", "https://arbitrum.drpc.org"] },
   { id: "base", names: ["Base", "BASE"], chainId: 8453, urls: ["https://base.gateway.tenderly.co", "https://base.drpc.org"] },
-  { id: "optimism", names: ["Optimism", "OP"], urls: ["https://mainnet.optimism.io", "https://optimism-rpc.publicnode.com"] },
+  { id: "optimism", names: ["Optimism", "OP"], chainId: 10, urls: ["https://mainnet.optimism.io", "https://optimism-rpc.publicnode.com", "https://optimism.drpc.org"] },
   { id: "avalanche", names: ["Avalanche C-Chain", "AVAXC"], urls: ["https://api.avax.network/ext/bc/C/rpc", "https://avalanche-c-chain-rpc.publicnode.com"] },
   { id: "conflux-core", names: ["Conflux", "Conflux Core Space", "CFX"], core: true, urls: ["https://main.confluxrpc.com", "https://main.confluxrpc.org"] },
   { id: "conflux-espace", names: ["Conflux eSpace", "CFX eSpace", "CFXEVM"], urls: ["https://evm.confluxrpc.com", "https://evm.confluxrpc.org"] },
@@ -92,7 +92,7 @@ CM_CHAINS.push(
   cmNative("hedera", ["Hedera", "HBAR"], "hedera", ["https://mainnet.mirrornode.hedera.com/api/v1/blocks?limit=1&order=desc", "https://mainnet-public.mirrornode.hedera.com/api/v1/blocks?limit=1&order=desc"]),
   cmNative("cardano", ["Cardano", "ADA"], "cardano", ["https://api.koios.rest/api/v1/tip"]),
   cmNative("tron", ["Tron", "TRX"], "tron", ["https://api.trongrid.io/wallet/getnowblock", "https://tron-rpc.publicnode.com/wallet/getnowblock"]),
-  cmNative("xrp", ["XRP Ledger", "XRP"], "xrp", ["https://s1.ripple.com:51234", "https://xrplcluster.com"]),
+  cmNative("xrp", ["XRP Ledger", "XRP"], "xrp", ["https://s1.ripple.com:51234", "https://xrplcluster.com", "https://honeycluster.io"]),
   cmNative("stellar", ["Stellar", "Stellar Network", "XLM"], "stellar", ["https://horizon.stellar.org/ledgers?order=desc&limit=1"]),
   cmNative("near", ["NEAR Protocol", "NEAR"], "near", ["https://rpc.mainnet.fastnear.com", "https://rpc.mainnet.near.org"]),
   cmNative("tezos", ["Tezos", "XTZ"], "tezos", ["https://rpc.tzkt.io/mainnet/chains/main/blocks/head/header", "https://mainnet.api.tez.ie/chains/main/blocks/head/header"]),
@@ -489,7 +489,7 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
     } catch { errors.push(`${exchange}_status`); }
   });
   // Read the site's verified coin-type/network catalog only when it needs renewing.
-  if (!cmFresh(value.seedAt, now, 60 * CM_MINUTE)) {
+  if (!cmFresh(value.seedAt, now, 5 * CM_MINUTE)) {
     try {
       const market = await readMarket();
       const listed = new Map((value.catalogs.bithumb?.rows || []).map(row => [row.symbol, row]));
@@ -498,7 +498,15 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
         if (!current || cmName(current.englishName) !== cmName(row.englishName) || !/^C\d{4,8}$/.test(row.coinType || "")) continue;
         const seed = market.bithumbAudit?.assets?.[row.symbol];
         const previous = value.networks[row.symbol];
-        if (previous?.coinType === row.coinType) continue;
+        if (previous?.coinType === row.coinType) {
+          const checkedAt = Number(seed?.networksCheckedAt) * 1000;
+          if (seed?.coinType === row.coinType && seed.englishName === row.englishName && !seed.networksError
+            && Array.isArray(seed.networks) && seed.networks.length > 0 && cmFresh(checkedAt, now, 60 * CM_MINUTE)
+            && checkedAt > (previous.at || 0)) {
+            Object.assign(previous, { networks: seed.networks, at: checkedAt, error: false });
+          }
+          continue;
+        }
         value.networks[row.symbol] = { coinType: row.coinType, at: 0, networks: [],
           ...(seed?.coinType === row.coinType && seed.englishName === row.englishName && !seed.networksError
             && Array.isArray(seed.networks) ? { networks: seed.networks, at: Number(seed.networksCheckedAt) * 1000 } : {}) };

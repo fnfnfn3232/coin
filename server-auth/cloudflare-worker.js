@@ -4844,10 +4844,12 @@ export class BoardStore {
       const exposure = Object.values(await this.readChainAlertExposure(result.rows.filter(row => row.scope === "supported")));
       await this.refreshExchangeAlerts();
       const exchangeStatus = await chainAlertStatus(this.state.storage);
-      return jsonResponse({ implementation: 7, monitorVersion: 18, probeVersion: result.probeVersion, alertFormatVersion: 5,
+      return jsonResponse({ implementation: 7, monitorVersion: 19, probeVersion: result.probeVersion, alertFormatVersion: 5,
         referenceRows: result.rows.filter(row => row.scope === "related").length,
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
+        degradedSources: result.coverage.redundancyDegraded.map(row => ({ ...row,
+          sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error })) })),
         notifications: { configured: alertStatus.configured, connected: alertStatus.connected, enabled: alertStatus.enabled,
           pending: alertStatus.pending, lastError: alertStatus.lastError, minimumHaltMinutes: alertStatus.minimumHaltMinutes,
           confirmations: alertStatus.confirmations, recoveryNotifications: alertStatus.recoveryNotifications,

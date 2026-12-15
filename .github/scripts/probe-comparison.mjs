@@ -34,7 +34,7 @@ for (const board of ["chain_monitor", "notification_health", "fx", "upbit", "bit
       if (!response.ok) throw new Error(`probe_http_${response.status}`);
       result = await response.json();
       if (result.implementation === 7 && (board !== "kucoin_spot" || result.kucoinVersion === 1)
-        && (board !== "chain_monitor" || result.monitorVersion === 18 && result.referenceRows === 0 && result.probeVersion === 5 && result.alertFormatVersion === 5 && result.rowCount > 0
+        && (board !== "chain_monitor" || result.monitorVersion === 19 && result.referenceRows === 0 && result.probeVersion === 5 && result.alertFormatVersion === 5 && result.rowCount > 0
           && Array.isArray(result.coverage?.singleSource) && Number.isInteger(result.coverage.redundantResponding)
           && result.coverage?.configured > 100 && result.coverage.responding + result.coverage.backupMonitoring > 100
           && Array.isArray(result.unavailable) && typeof result.notifications?.configured === "boolean" && result.notifications.minimumHaltMinutes === 10
