@@ -173,6 +173,9 @@ class RefreshHealthTests(unittest.TestCase):
         payload = self.snapshot()
         payload['refreshHealth'] = build_refresh_health(payload, now=10000)
         self.assertEqual(incident_report(payload, now=10000), {'state': 'healthy', 'affected': [], 'pending': []})
+        coverage_failed = incident_report(payload, now=10000, futures_coverage=False)
+        self.assertEqual(coverage_failed, {'state': 'degraded', 'affected': ['futures_listing_coverage'], 'pending': ['futures_listing_coverage']})
+        self.assertEqual(incident_report(payload, now=10000, futures_coverage=True)['affected'], [])
         for now in (12000, 9000):
             with self.assertRaises(ValueError):
                 incident_report(payload, now=now)

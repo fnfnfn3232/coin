@@ -27,6 +27,13 @@ const multiplier = { boards: { bitget: [{ symbol: 'CHEEMS', englishName: 'Cheems
 assert.equal(audit(multiplier).missing.length, 0);
 assert.equal(audit(multiplier).counts.binance.shown, 1);
 assert.equal(audit(multiplier).counts.bybit.shown, 1);
+const cats = { boards: { bybit: [{ symbol: "CAT", englishName: "Simon's Cat" }], kucoin: [{ symbol: "CAT", englishName: "Simons Cat" }] },
+  futuresListings: { binance: { ...entry, bases: ["1000CAT"], assets: { "1000CAT": ["1000Simon's Cat"] },
+    links: { "1000CAT": "https://www.binance.com/en/futures/1000CATUSDT" } } } };
+assert.equal(audit(cats).missing.length, 0);
+assert.equal(audit(cats).counts.binance.shown, 2);
+const unrelatedCat = { ...cats, boards: { bybit: [{ symbol: "CAT", englishName: "Other Cat" }] } };
+assert.equal(audit(unrelatedCat).counts.binance.shown, 0);
 const expired = { ...payload, futuresListings: { binance: { ...entry, observedAt: Date.now() / 1000 - 12 * 3600 } } };
 assert.equal(audit(expired).counts.binance.shown, 1, 'last verified logos remain visible during a stopped collector');
 assert.equal(audit(expired).missing.length, 0);

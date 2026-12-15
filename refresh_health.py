@@ -160,7 +160,7 @@ def build_refresh_health(payload, previous=None, *, now=None, maintenance=None):
             "components": components, "historyStartedAt": started_at, "events": events}
 
 
-def incident_report(payload, *, now=None):
+def incident_report(payload, *, now=None, futures_coverage=None):
     now = int(time.time()) if now is None else int(now)
     health = payload.get("refreshHealth") or {}
     if not isinstance(health.get("components"), dict) or not health["components"]:
@@ -170,11 +170,14 @@ def incident_report(payload, *, now=None):
         raise ValueError("refresh_snapshot_not_current")
     affected = sorted(name for name, state in health["components"].items() if state.get("needsAttention"))
     pending = sorted(name for name, state in health["components"].items() if state.get("state") != "healthy")
+    if futures_coverage is False:
+        affected = sorted(set(affected) | {"futures_listing_coverage"})
+        pending = sorted(set(pending) | {"futures_listing_coverage"})
     # No prices, holdings, raw upstream responses, or account data leave the protected snapshot.
-    return {"state": health.get("state"), "affected": affected, "pending": pending}
+    return {"state": "degraded" if futures_coverage is False else health.get("state"), "affected": affected, "pending": pending}
 
 
 if __name__ == "__main__":
     import sys
     with open(sys.argv[1], encoding="utf-8") as handle:
-        print(json.dumps(incident_report(json.load(handle)), separators=(",", ":")))
+        print(json.dumps(incident_report(json.load(handle), futures_coverage=False if "--futures-audit-failed" in sys.argv[2:] else None), separators=(",", ":")))

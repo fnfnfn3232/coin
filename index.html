@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-Jj81AVmCCG7qkvRfi9DtNX1zYw2dnsUEjjZYiWnH2jc='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-qWTyQp7SPowxfdaFnNmYGq/yWJM7nHSQbr5SGlAzgcU='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -20684,6 +20684,7 @@
         bitget: ["Bitget", "bitget.jpg"],
         gateio: ["Gate.io", "gateio.jpg"],
       });
+      const SPOT_FUTURES_NAME_ALIASES = window.BlockscopeComparisonIdentity.listingNameAliases();
 
       function spotFuturesMarketLink(exchange, value) {
         if (typeof value !== "string" || value.length > 240) return "";
@@ -20712,6 +20713,7 @@
         // https://api.gateio.ws/api/v4/spot/currencies/SATS
         const listingName = row.exchange === "gateio" && row.symbol === "SATS" && row.englishName === "SATS"
           ? "SATS (Ordinals)" : row.englishName;
+        const listingNameKey = String(listingName || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
         const logos = [];
         let unavailable = false;
         for (const [exchange, [name, logo]] of Object.entries(SPOT_FUTURES_EXCHANGES)) {
@@ -20732,6 +20734,8 @@
             if (row.marketIdentityVerified === true && row.coingeckoId && Array.isArray(ids) && ids.length && !ids.includes(row.coingeckoId)) continue;
             const matched = names.some(englishName => typeof englishName === "string" && englishName.length <= 120
               && (spotNamesMatch(key, listingName, englishName)
+                || (SPOT_FUTURES_NAME_ALIASES[key]?.includes(listingNameKey)
+                  && SPOT_FUTURES_NAME_ALIASES[key].includes(englishName.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")))
                 || String(listingName || "").normalize("NFKC").trim().toLowerCase() === englishName.normalize("NFKC").trim().toLowerCase()
                 || window.BlockscopeComparisonIdentity.matches({ ...row, englishName: listingName, symbol: key, compareSymbol: key },
                   { symbol: key, englishName }, { baseBoard: row.exchange, referenceBoard: exchange })));
