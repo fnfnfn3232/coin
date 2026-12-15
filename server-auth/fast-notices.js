@@ -127,22 +127,16 @@ export class FastExchangeNotices {
       let delay = 0;
       try {
         this.abortPoll = new AbortController();
-        const response = await this.fetcher("https://api.bithumb.com/v1/notices?count=20", { redirect: "manual", headers: { Accept: "application/json" },
-          signal: AbortSignal.any([this.abortPoll.signal, AbortSignal.timeout(5000)]) });
-        if (!response.ok) {
-          const retry = Number(response.headers?.get("Retry-After"));
-          if (response.status === 429) delay = Math.max(10000, Math.min(300000, (Number.isFinite(retry) && retry > 0 ? retry : 10) * 1000));
-          await response.body?.cancel(); throw new Error(response.status === 429 ? "bithumb_rate_limited" : "bithumb_unavailable");
-        }
-        const rows = normalizeBithumbNotices(await this.readJson(response), this.now());
+        const { rows, source } = await this.readBithumb();
         if (!this.active || this.generation !== generation) return;
         const digest = JSON.stringify(rows);
         if (digest !== this.digest) { await this.deliver("bithumb", rows, this.now()); this.digest = digest; }
         this.pollFailures = 0;
-        this.health.bithumb = { state: "polling", intervalMs: FAST_INTERVAL, checkedAt: this.now(), error: "", pollCount: this.pollCount, lastIntervalMs };
+        this.health.bithumb = { state: "polling", intervalMs: FAST_INTERVAL, checkedAt: this.now(), error: "", source, pollCount: this.pollCount, lastIntervalMs };
       } catch (error) {
         if (!this.active || this.generation !== generation) return;
         this.pollFailures = (this.pollFailures || 0) + 1;
+        if (error.retryMs) delay = error.retryMs;
         delay = Math.max(delay, Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, this.pollFailures)));
         this.health.bithumb = { ...this.health.bithumb, state: "backoff", error: error.message === "bithumb_rate_limited" ? error.message : "bithumb_unavailable" };
       } finally {
@@ -156,6 +150,34 @@ export class FastExchangeNotices {
       }
     })();
     return this.pollPromise;
+  }
+
+  async readBithumb() {
+    const endpoints = this.now() >= (this.primaryRetryAt || 0) ? ["open_api", "official_web"] : ["official_web"];
+    let failure;
+    for (const source of endpoints) try {
+      const url = source === "open_api" ? "https://api.bithumb.com/v1/notices?count=20"
+        : "https://gw.bithumb.com/feed/v2/customer-support/articles/notices/recent?count=20";
+      const response = await this.fetcher(url, { redirect: "manual", headers: { Accept: "application/json" },
+        signal: AbortSignal.any([this.abortPoll.signal, AbortSignal.timeout(5000)]) });
+      if (!response.ok) {
+        const retry = Number(response.headers?.get("Retry-After"));
+        await response.body?.cancel();
+        const error = new Error(response.status === 429 ? "bithumb_rate_limited" : "bithumb_unavailable");
+        if (response.status === 429) { error.retryMs = Math.max(10000, Math.min(300000, (Number.isFinite(retry) && retry > 0 ? retry : 10) * 1000)); throw error; }
+        throw error;
+      }
+      const payload = await this.readJson(response);
+      if (source === "open_api") return { rows: normalizeBithumbNotices(payload, this.now()), source };
+      if (payload?.status !== 200 || !Array.isArray(payload.data)) throw new Error("bithumb_unavailable");
+      return { rows: normalizeBithumbNotices(payload.data.map(item => ({ pc_url: item.pcUrl, title: item.title,
+        published_at: item.publicationDateTime, modified_at: item.modifyDateTime, categories: [item.categoryName1 || ""] })), this.now()), source };
+    } catch (error) {
+      if (error.message === "bithumb_rate_limited") throw error;
+      failure = error;
+      if (source === "open_api") this.primaryRetryAt = this.now() + 5 * 60000;
+    }
+    throw failure || new Error("bithumb_unavailable");
   }
 
   async readJson(response) {

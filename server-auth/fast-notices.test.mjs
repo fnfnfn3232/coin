@@ -36,9 +36,11 @@ async function fastFixture() {
       if (failure === 401) return new Response("denied", { status: 401 });
       socket = new FastSocket(); return { status: 101, webSocket: socket };
     }
-    assert.equal(url, "https://api.bithumb.com/v1/notices?count=20");
+    assert.ok(["https://api.bithumb.com/v1/notices?count=20", "https://gw.bithumb.com/feed/v2/customer-support/articles/notices/recent?count=20"].includes(url));
     if (gate) await gate;
-    return failure && failure !== 401 ? new Response("unavailable", { status: failure, headers: { "Retry-After": "10" } }) : Response.json(payload);
+    return failure && failure !== 401 ? new Response("unavailable", { status: failure, headers: { "Retry-After": "10" } })
+      : url.includes("gw.bithumb.com") ? Response.json({ status: 200, data: payload.map(item => ({ pcUrl: item.pc_url, title: item.title,
+        publicationDateTime: item.published_at, modifyDateTime: item.modified_at, categoryName1: item.categories[0] })) }) : Response.json(payload);
   };
   const state = { storage, waitUntil: task => { tasks.push(task); } };
   const monitor = new FastExchangeNotices(state, env, async (source, rows, at) => { deliveries.push({ source, rows, at }); }, {
@@ -149,4 +151,16 @@ test("lost heartbeat closes the old Upbit socket and the alarm reconnects a sing
   await f.tick(2000); await f.flush(); assert.notEqual(f.socket(), old); assert.equal(f.monitor.status().upbit.state, "connected");
   assert.equal(f.requests.filter(row => row.url.includes("websocket")).length, 2);
   f.monitor.stop();
+});
+
+test("blocked Open API falls back to the official web feed without retrying the blocked endpoint on every alarm", async () => {
+  const storage = new FastMemory(); let now = fastAt, primary = 0, web = 0;
+  await storage.put("chain-alert-config-v1", { id: "fallback", since: fastAt, enabled: true, chatId: "synthetic" });
+  const monitor = new FastExchangeNotices({ storage }, {}, async () => {}, { now: () => now,
+    fetcher: async url => {
+      if (url.includes("api.bithumb.com")) { primary++; return new Response("blocked", { status: 403 }); }
+      web++; return Response.json({ status: 200, data: [{ pcUrl: "https://feed.bithumb.com/notice/1", title: "신규(NEW) 원화 마켓 추가", publicationDateTime: "2026-12-15 19:00:00", modifyDateTime: "2026-12-15 19:00:00", categoryName1: "마켓 추가" }] });
+    }, setTimeout: () => 0, clearTimeout: () => {} });
+  await monitor.sync(); assert.equal(monitor.status().bithumb.state, "polling"); assert.equal(monitor.status().bithumb.source, "official_web");
+  now += 2000; storage.alarm = null; await monitor.sync(); assert.equal(primary, 1); assert.equal(web, 2);
 });

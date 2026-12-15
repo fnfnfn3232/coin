@@ -4835,7 +4835,7 @@ export class BoardStore {
       const exposure = Object.values(await this.readChainAlertExposure(result.rows.filter(row => row.scope === "supported")));
       await this.refreshExchangeAlerts();
       const exchangeStatus = await chainAlertStatus(this.state.storage);
-      return jsonResponse({ implementation: 7, monitorVersion: 16, probeVersion: result.probeVersion, alertFormatVersion: 5,
+      return jsonResponse({ implementation: 7, monitorVersion: 17, probeVersion: result.probeVersion, alertFormatVersion: 5,
         referenceRows: result.rows.filter(row => row.scope === "related").length,
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
