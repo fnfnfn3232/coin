@@ -5,8 +5,8 @@ const { chromium } = require('playwright');
 async function main() {
   const source = fs.readFileSync(path.join(__dirname, 'server-auth/cloudflare-worker.js'), 'utf8')
     .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', fs.readFileSync(path.join(__dirname, 'server-auth/chain-alerts.js'), 'utf8').replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
-    .replace('import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice } from "./exchange-notices.js";', fs.readFileSync(path.join(__dirname, 'server-auth/exchange-notices.js'), 'utf8'))
-    .replace('import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";', fs.readFileSync(path.join(__dirname, 'server-auth/fast-notices.js'), 'utf8').replace('import { normalizeBithumbNotices, resolveUpbitStreamNotice } from "./exchange-notices.js";', ''))
+    .replace(/^import \{[^}]+\} from "\.\/exchange-notices\.js";/m, fs.readFileSync(path.join(__dirname, 'server-auth/exchange-notices.js'), 'utf8'))
+    .replace('import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";', fs.readFileSync(path.join(__dirname, 'server-auth/fast-notices.js'), 'utf8').replace(/^import \{[^}]+\} from "\.\/exchange-notices\.js";/m, ''))
     .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', fs.readFileSync(path.join(__dirname, 'server-auth/chain-monitor.js'), 'utf8'))
     .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', fs.readFileSync(path.join(__dirname, 'server-auth/bithumb-audit.js'), 'utf8'))
     .replace('import "../comparison-identity.js";', fs.readFileSync(path.join(__dirname, 'comparison-identity.js'), 'utf8'));
