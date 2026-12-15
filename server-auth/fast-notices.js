@@ -3,6 +3,7 @@ import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, notic
 const FAST_KEY = "chain-alert-upbit-key-v1";
 const FAST_STATUS = "chain-alert-fast-status-v1";
 const FAST_INTERVAL = 2000;
+const FAST_RECOVERY_MS = 5 * 60000;
 const fastValidKey = value => typeof value === "string" && /^[A-Za-z0-9_-]{20,200}$/.test(value);
 const fastBase64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 
@@ -47,7 +48,7 @@ export class FastExchangeNotices {
     this.later = dependencies.setTimeout || setTimeout; this.cancel = dependencies.clearTimeout || clearTimeout;
     this.generation = 0; this.active = false; this.pending = new Map();
     this.polls = new Map();
-    this.health = { version: 2, bithumb: { state: "disabled", intervalMs: FAST_INTERVAL, checkedAt: 0, error: "" },
+    this.health = { version: 3, bithumb: { state: "disabled", intervalMs: FAST_INTERVAL, checkedAt: 0, error: "" },
       upbitPoll: { state: "disabled", intervalMs: FAST_INTERVAL, checkedAt: 0, error: "" },
       upbit: { state: "key_required", connectedAt: 0, lastMessageAt: 0, lastHeartbeatAt: 0, error: "" } };
   }
@@ -138,13 +139,13 @@ export class FastExchangeNotices {
   skipMinutePolls(now) {
     return ["upbit", "bithumb"].filter(source => {
       const key = source === "upbit" ? "upbitPoll" : source, health = this.health[key];
-      return this.polls.get(key)?.controller || (health.state === "polling" && now - health.checkedAt < 15000)
+      return this.polls.get(key)?.controller || (health.state === "polling" && now - health.checkedAt < Math.max(15000, health.intervalMs + 5000))
         || (health.error === source + "_rate_limited" && health.nextAt > now);
     });
   }
 
   async poll(key, started) {
-    const job = this.polls.get(key) || { failures: 0, count: 0 };
+    const job = this.polls.get(key) || { failures: 0, count: 0, intervalMs: FAST_INTERVAL };
     if (job.controller || started < (this.health[key].nextAt || 0)) return;
     this.polls.set(key, job);
     const generation = this.generation, upbit = key === "upbitPoll";
@@ -161,12 +162,20 @@ export class FastExchangeNotices {
         job.digest = digest;
       }
       job.failures = 0;
-      this.health[key] = { state: "polling", intervalMs: FAST_INTERVAL, checkedAt: this.now(), error: "", source,
-        pollCount: job.count, lastIntervalMs, nextAt: started + FAST_INTERVAL };
+      // Avoid immediately returning to the rejected rate after a single success.
+      job.stableSince ??= started;
+      if (job.intervalMs > FAST_INTERVAL && started - job.stableSince >= FAST_RECOVERY_MS) {
+        job.intervalMs -= FAST_INTERVAL;
+        job.stableSince = started;
+      }
+      this.health[key] = { state: "polling", intervalMs: job.intervalMs, checkedAt: this.now(), error: "", source,
+        pollCount: job.count, lastIntervalMs, nextAt: started + job.intervalMs };
     } catch (error) {
       if (!this.active || this.generation !== generation) return;
-      const delay = Math.max(error.retryMs || 0, Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, ++job.failures)));
-      this.health[key] = { ...this.health[key], state: "backoff", nextAt: this.now() + delay,
+      job.stableSince = null;
+      if (error.retryMs) job.intervalMs = Math.min(20000, job.intervalMs * 2);
+      const delay = Math.max(error.retryMs || 0, job.intervalMs, Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, ++job.failures)));
+      this.health[key] = { ...this.health[key], state: "backoff", intervalMs: job.intervalMs, nextAt: this.now() + delay,
         error: (upbit ? "upbit" : "bithumb") + (error.retryMs ? "_rate_limited" : "_unavailable") };
     } finally {
       job.controller = null;

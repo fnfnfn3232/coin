@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-MaDkmK8WSQ5i8Od8DGWxoIwv9PVs6rLVuUqoIbCgTrU='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-7e97mbC4r9f9641+FgeY94jcHbgd8dTPJmWxHYsiWro='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -14868,7 +14868,7 @@
           const pollLabel = poll => {
             if (poll?.state === "backoff") return poll.error?.endsWith("_rate_limited") ? "요청 제한 · 재시도 대기" : "조회 재시도 대기";
             if (poll?.state !== "polling") return "조회 대기";
-            return Date.now() - poll.checkedAt > 15000 ? "조회 지연" : `${poll.intervalMs / 1000}초 조회 중`;
+            return Date.now() - poll.checkedAt > Math.max(15000, poll.intervalMs + 5000) ? "조회 지연" : `${poll.intervalMs / 1000}초 조회 중`;
           };
           const upbitErrors = { upbit_auth_failed: "인증 실패", upbit_key_unavailable: "키 복호화 실패", upbit_connection_limited: "연결 수 제한", upbit_heartbeat_timeout: "연결 응답 지연", upbit_subscription_failed: "공지 구독 실패", upbit_notice_retry: "공지 본문 재확인 중" };
           const stream = fast?.upbit, live = stream?.state === "connected";

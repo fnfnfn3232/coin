@@ -134,6 +134,15 @@ test("Upbit 429 suspends only Upbit, including backup, until Retry-After", async
   f.upbitFail(0); await f.tick(2000);
   assert.equal(f.monitor.status().upbitPoll.state, "polling");
   assert.equal(f.upbitRequests.length, 2);
+  assert.equal(f.monitor.status().upbitPoll.intervalMs, 4000);
+  await f.tick(2000); assert.equal(f.upbitRequests.length, 2);
+  f.upbitFail(429); await f.tick(2000);
+  assert.equal(f.monitor.status().upbitPoll.intervalMs, 8000);
+  f.upbitFail(0); await f.tick(16000);
+  assert.equal(f.monitor.status().bithumb.intervalMs, 2000);
+  for (let i = 0; i < 460; i++) await f.tick(2000);
+  assert.equal(f.monitor.status().upbitPoll.intervalMs, 2000);
+  assert.equal(f.monitor.status().upbitPoll.lastIntervalMs, 2000);
 });
 
 test("public Upbit poll loads only unseen listing details, filters mixed markets and deduplicates socket IDs", async () => {

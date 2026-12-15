@@ -14,6 +14,11 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
           response = await fetch(`https://coin-board-auth.dlatl20000.workers.dev/api/market-data?probeComparison=${board}`, {
             headers: { Authorization: `Bearer ${await token()}`, "X-Market-Data-Sync": "1" }, signal: AbortSignal.timeout(45000),
           });
+          if (board === "chain_monitor" && response.status >= 500 && transportAttempt < 2) {
+            await response.body?.cancel();
+            await new Promise(resolve => setTimeout(resolve, 2000 * (transportAttempt + 1)));
+            continue;
+          }
           if (response.status === 401) {
             await response.body?.cancel();
             response = await fetch(`https://coin-board-auth.dlatl20000.workers.dev/api/market-data?probeComparison=${board}`, {
@@ -33,7 +38,7 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
           && result.coverage?.configured > 100 && result.coverage.responding + result.coverage.backupMonitoring > 100
           && Array.isArray(result.unavailable) && typeof result.notifications?.configured === "boolean" && result.notifications.minimumHaltMinutes === 10
           && result.notifications.confirmations === 2 && result.notifications.recoveryNotifications === false && result.notifications.exchangeNoticeVersion === 4
-          && result.notifications.fastNotices?.version === 2 && result.notifications.fastNotices.upbitPoll?.intervalMs === 2000
+          && result.notifications.fastNotices?.version === 3 && result.notifications.fastNotices.upbitPoll?.intervalMs >= 2000
           && result.holdingsCoverage?.targets > 0)
         && (board !== "bithumb_audit" || result.auditVersion === 1)
         && (board !== "delivery" || (result.securityVersion === 1 && result.deliveryVersion === 1 && result.coinContentVersion === 3 && result.coinRetentionVersion === 2 && result.coinContentIndexVersion === 1))
