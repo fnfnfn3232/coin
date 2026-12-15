@@ -3,7 +3,7 @@ import { createOidcTokenProvider } from "./oidc-token.mjs";
 
 const token = createOidcTokenProvider({ audience: "coin-board-auth-market-data" });
 let failed = 0;
-for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coinbase", "gateio", "bybit", "bitget", "okx", "coinbase_futures", "kucoin_spot", "bithumb_audit", "audit", "bootstrap", "delivery", "telegram"]) {
+for (const board of ["chain_monitor", "notification_health", "fx", "upbit", "bithumb", "binance", "coinbase", "gateio", "bybit", "bitget", "okx", "coinbase_futures", "kucoin_spot", "bithumb_audit", "audit", "bootstrap", "delivery", "telegram"]) {
   try {
     let result;
     const versionAttempts = ["delivery", "telegram", "chain_monitor"].includes(board) ? 25 : 13;
@@ -34,7 +34,8 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
       if (!response.ok) throw new Error(`probe_http_${response.status}`);
       result = await response.json();
       if (result.implementation === 7 && (board !== "kucoin_spot" || result.kucoinVersion === 1)
-        && (board !== "chain_monitor" || result.monitorVersion === 17 && result.referenceRows === 0 && result.probeVersion === 5 && result.alertFormatVersion === 5 && result.rowCount > 0
+        && (board !== "chain_monitor" || result.monitorVersion === 18 && result.referenceRows === 0 && result.probeVersion === 5 && result.alertFormatVersion === 5 && result.rowCount > 0
+          && Array.isArray(result.coverage?.singleSource) && Number.isInteger(result.coverage.redundantResponding)
           && result.coverage?.configured > 100 && result.coverage.responding + result.coverage.backupMonitoring > 100
           && Array.isArray(result.unavailable) && typeof result.notifications?.configured === "boolean" && result.notifications.minimumHaltMinutes === 10
           && result.notifications.confirmations === 2 && result.notifications.recoveryNotifications === false && result.notifications.exchangeNoticeVersion === 5
@@ -78,6 +79,7 @@ for (const board of ["chain_monitor", "fx", "upbit", "bithumb", "binance", "coin
     if (result.error || result.identityError || (board === "fx" ? !result.rate || result.stale : board === "telegram" ? !result.ok
       || !result.matchingRepair?.complete || result.matchingRepair.bodyUnavailable > 0
       || result.matchingAudit?.missing?.length > 0 || result.matchingAudit?.unexpected?.length > 0
+      : board === "notification_health" ? !result.ok
       : board === "chain_monitor" ? result.notifications?.enabled && (Object.keys(result.notifications.exchangeSources || {}).length !== 5
         || Object.values(result.notifications.exchangeSources).some(source => !source.checkedAt || source.error))
       : !["audit", "bootstrap", "delivery"].includes(board) && !result.quoteCount)) failed += 1;

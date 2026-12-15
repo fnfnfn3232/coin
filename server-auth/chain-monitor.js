@@ -16,7 +16,7 @@ const CM_CHAINS = [
 // Curated mainnet endpoints only. Runtime market data can select a registered
 // chain, but cannot introduce a URL, method, or testnet into the probe workers.
 const cmEvm = (id, names, chainId, urls) => ({ id, names, chainId, urls, protocol: "evm" });
-const cmNative = (id, names, protocol, urls, thresholdMinutes = 5) => ({ id, names, protocol, urls, thresholdMinutes });
+const cmNative = (id, names, protocol, urls, thresholdMinutes = 5, networkId = "") => ({ id, names, protocol, urls, thresholdMinutes, networkId });
 CM_CHAINS.push(
   cmEvm("0g", ["0G Chain", "0G"], 16661, ["https://evmrpc.0g.ai", "https://0g-rpc.publicnode.com"]),
   cmEvm("berachain", ["Berachain", "BERA"], 80094, ["https://rpc.berachain.com", "https://berachain-rpc.publicnode.com"]),
@@ -67,16 +67,16 @@ CM_CHAINS.push(
   cmNative("injective", ["Injective", "INJ"], "cosmos", ["https://injective-rpc.publicnode.com:443/status", "https://injective-rpc.polkachu.com/status"]),
   cmNative("celestia", ["Celestia", "TIA"], "cosmos", ["https://celestia-rpc.publicnode.com:443/status", "https://celestia-rpc.polkachu.com/status"]),
   cmNative("terra", ["Terra", "LUNA2"], "cosmos", ["https://terra-rpc.publicnode.com:443/status", "https://terra-rpc.polkachu.com/status"]),
-  cmNative("terra-classic", ["Terra Classic", "LUNC"], "cosmos", ["https://terra-classic-rpc.publicnode.com:443/status"]),
+  cmNative("terra-classic", ["Terra Classic", "LUNC"], "cosmos", ["https://terra-classic-rpc.publicnode.com:443/status", "https://terraclassic-rpc-server-01.stakely.io/status"], 5, "columbus-5"),
   cmNative("kava", ["Kava", "KAVA"], "cosmos", ["https://kava-rpc.publicnode.com:443/status", "https://kava-rpc.polkachu.com/status"]),
   cmNative("sei", ["Sei", "SEI"], "cosmos", ["https://sei-rpc.publicnode.com:443/status", "https://sei-rpc.polkachu.com/status"]),
   cmNative("medibloc", ["MediBloc", "MED"], "cosmos", ["https://medibloc-rpc.publicnode.com:443/status"]),
   cmNative("xpla", ["XPLA"], "cosmos", ["https://xpla-rpc.publicnode.com:443/status", "https://dimension-rpc.xpla.dev/status"]),
   cmNative("dydx", ["dYdX Chain"], "cosmos", ["https://dydx-rpc.publicnode.com:443/status", "https://dydx-rpc.polkachu.com/status"]),
   cmNative("initia", ["Initia", "INIT"], "cosmos", ["https://initia-rpc.polkachu.com/status", "https://rpc.initia.xyz/status"]),
-  cmNative("allora", ["Allora", "ALLO"], "cosmos", ["https://allora-rpc.polkachu.com/status"]),
-  cmNative("mantra", ["MANTRA"], "cosmos", ["https://mantra-rpc.polkachu.com/status"]),
-  cmNative("shentu", ["Shentu"], "cosmos", ["https://shentu-rpc.polkachu.com/status"]),
+  cmNative("allora", ["Allora", "ALLO"], "cosmos", ["https://allora-rpc.polkachu.com/status", "https://allora-rpc.mainnet.allora.network/status"], 5, "allora-mainnet-1"),
+  cmNative("mantra", ["MANTRA"], "cosmos", ["https://mantra-rpc.polkachu.com/status", "https://rpc.mantrachain.io/status"], 5, "mantra-1"),
+  cmNative("shentu", ["Shentu"], "cosmos", ["https://shentu-rpc.polkachu.com/status", "https://rpc.shentu.org/status"], 5, "shentu-2.2"),
   cmNative("bitcoin", ["Bitcoin", "BTC"], "bitcoin", ["https://bitcoin-rpc.publicnode.com", { url: "https://mempool.space/api/blocks", protocol: "esplora" }], 60),
   cmNative("bsv", ["Bitcoin SV", "BSV"], "bitcoin", ["https://bsv-rpc.publicnode.com"], 60),
   cmNative("dash", ["Dash", "DASH"], "bitcoin", ["https://dash-rpc.publicnode.com"], 20),
@@ -395,6 +395,7 @@ async function cmHead(chain, endpoint, previous, fetcher, now) {
     if (!/^\d{1,18}$/.test(String(tip?.result))) throw new Error("invalid_checkpoint_number");
     return { ...parseMonitorHead("iota-checkpoint", await rpc("iota_getCheckpoint", [tip.result])), validatedAt };
   } else payload = await cmJson(fetcher, url);
+  if (protocol === "cosmos" && chain.networkId && (payload?.result ?? payload)?.node_info?.network !== chain.networkId) throw new Error("wrong_cosmos_network");
   const head = parseMonitorHead(protocol, payload);
   if (chain.microseconds && protocol === "evm") head.at /= 1000000;
   if (protocol === "solana") {
@@ -665,6 +666,12 @@ export function publicChainMonitor(value, now = Date.now()) {
   return { version: 2, probeVersion: value?.probeVersion || 1, checkedAt: value?.checkedAt || 0, stale, errors: value?.errors || [],
     coverage: { total: chains.length, configured: chains.filter(row => row.directConfigured).length,
       responding: chains.filter(row => row.source === "rpc" && row.samples > 0 && row.blockState !== "source_error").length,
+      redundantResponding: chains.filter(row => row.source === "rpc" && row.samples >= 2 && row.blockState !== "source_error").length,
+      singleSource: chains.filter(row => row.directConfigured && CM_CHAINS.find(chain => chain.id === row.chain)?.urls.length < 2)
+        .map(row => ({ chain: row.chain, network: row.network })),
+      redundancyDegraded: chains.filter(row => row.directConfigured && row.source === "rpc" && row.samples < 2)
+        .map(row => ({ chain: row.chain, network: row.network, responding: row.samples })),
+      unidentified: networkRows.filter(row => row.network === "지원 체인 확인 중").map(row => ({ exchange: row.exchange, symbol: row.symbol })),
       backupMonitoring: chains.filter(row => row.source === "upbit_backup" && row.blockState !== "source_error").length,
       exchangeOnly: chains.filter(row => !row.directConfigured && row.source === "upbit").length,
       unidentifiedAssets: new Set(networkRows.filter(row => row.network === "지원 체인 확인 중").map(row => `${row.exchange}:${row.symbol}`)).size,

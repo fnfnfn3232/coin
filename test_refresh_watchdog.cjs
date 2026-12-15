@@ -10,7 +10,7 @@ function fixture(runs = [], state = 'active') {
   const calls = { created: [], updated: [], dispatched: [], enabled: [] };
   const open = [];
   const github = { paginate: async () => open, rest: {
-    issues: { listForRepo: () => {}, create: async data => { calls.created.push(data); open.push({ ...data, number: 1 }); },
+    issues: { listForRepo: () => {}, create: async data => { calls.created.push(data); open.push({ ...data, number: open.length + 1 }); },
       update: async data => { calls.updated.push(data); Object.assign(open.find(issue => issue.number === data.issue_number), data); } },
     actions: { listWorkflowRuns: async () => ({ data: { workflow_runs: runs } }), getWorkflow: async () => ({ data: { state } }),
       enableWorkflow: async data => calls.enabled.push(data), createWorkflowDispatch: async data => calls.dispatched.push(data) }
@@ -39,7 +39,7 @@ test('an old queued or approval-waiting refresh must not accumulate duplicate re
 
 test('successful and failed trusted monitors both check for a stopped data rebuild', () => {
   const workflow = readFileSync(require.resolve('./.github/workflows/refresh-watchdog.yml'), 'utf8');
-  assert.match(workflow, /workflow_run:\s+workflows: \['Comparison Monitor'\]\s+types: \[completed\]\s+branches: \[main\]/);
+  assert.match(workflow, /workflow_run:\s+workflows: \['Comparison Monitor', 'Exchange Notice Relay', 'Auto Refresh Data'\]\s+types: \[completed\]\s+branches: \[main\]/);
   assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'failure'/);
   assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
   assert.match(workflow, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
@@ -58,6 +58,32 @@ test('other branches and pull request successes cannot hide stale main', () => {
   assert.equal(recoveryPlan([run(45), run(1, { head_branch: 'feature' }), run(1, { event: 'pull_request' })], NOW).stale, true);
 });
 test('missing history starts one recovery run', () => assert.equal(recoveryPlan([], NOW).dispatch, true));
+
+test('notice relay has its own short stale window, cooldown and incident identity', async () => {
+  const args = fixture([run(20)]);
+  await updateIncident({ ...args, report: { state: 'degraded', affected: ['market_snapshot'] } });
+  await watchdog({ ...args, workflowId: 'exchange-notices.yml', staleMs: 12 * 60000, cooldownMs: 5 * 60000 });
+  assert.equal(args.calls.dispatched.length, 1);
+  assert.equal(args.calls.dispatched[0].workflow_id, 'exchange-notices.yml');
+  assert.equal(args.calls.created.length, 2);
+  assert.notEqual(args.calls.created[0].title, args.calls.created[1].title);
+  assert.ok(args.calls.created[1].body.includes('/exchange-notices.yml'));
+  args.github.rest.actions.listWorkflowRuns = async () => ({ data: { workflow_runs: [run(1)] } });
+  await watchdog({ ...args, workflowId: 'exchange-notices.yml', staleMs: 12 * 60000, cooldownMs: 5 * 60000 });
+  assert.equal(args.calls.dispatched.length, 1);
+  assert.equal(args.calls.updated.filter(x => x.state === 'closed').length, 1);
+  assert.equal(args.open[0].state, undefined, 'relay recovery cannot close a catalog incident');
+});
+
+test('notice recovery respects a manual disable and a pending run', async () => {
+  const args = fixture([run(40)], 'disabled_manually');
+  await watchdog({ ...args, workflowId: 'exchange-notices.yml', staleMs: 12 * 60000 });
+  assert.equal(args.calls.dispatched.length, 0); assert.equal(args.calls.enabled.length, 0);
+  const busy = fixture([run(40), run(1, { status: 'queued', conclusion: null })]);
+  await watchdog({ ...busy, workflowId: 'exchange-notices.yml', staleMs: 12 * 60000 });
+  assert.equal(busy.calls.dispatched.length, 0);
+  await assert.rejects(() => watchdog({ ...args, workflowId: 'untrusted.yml' }), /unsupported_recovery_workflow/);
+});
 test('watchdog dispatch is restricted to the expected workflow and main', async () => {
   const args = fixture([run(45)]);
   await watchdog(args);

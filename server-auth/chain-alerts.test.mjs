@@ -96,6 +96,20 @@ test("an existing webhook is never removed or hijacked", async () => {
   assert.equal(f.calls.some(call => /deleteWebhook|setWebhook/.test(call.method)), false);
 });
 
+test("notification diagnostics verify the bot without exposing secrets and explicit test sends are rate-limited", async () => {
+  const f = fixture(); await f.connect(); f.calls.length = 0;
+  const health = await f.run("health");
+  assert.equal(health.ok, true); assert.equal(health.testSent, false);
+  assert.deepEqual(f.calls.map(c => c.method), ["getMe"]);
+  assert.equal(JSON.stringify(health).includes(f.token), false);
+  assert.equal(JSON.stringify(health).includes("12345"), false);
+  assert.equal((await f.run("diagnostic-test")).testSent, true);
+  assert.equal((await f.run("diagnostic-test")).testSent, false);
+  assert.equal(f.calls.filter(c => c.method === "sendMessage").length, 1);
+  await f.run("enabled", { enabled: false });
+  await assert.rejects(() => f.run("diagnostic-test"), /telegram_start_required/);
+});
+
 test("one chain alert covers all current KRW coins; seed, repeated samples and restarts cannot duplicate a delivery", async () => {
   const f = fixture(); await f.connect(); const value = monitor(f.now());
   await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
@@ -372,6 +386,21 @@ test("queued halt alerts pause on unknown status, resume without duplicates afte
 
 const exchangeEvent = at => ({ id: "upbit:1:upbit_krw_listing", source: "upbit", kind: "upbit_krw_listing", symbols: ["NEW"],
   title: "신규(NEW) KRW 마켓 디지털 자산 추가", url: "https://www.upbit.com/service_center/notice?id=1", detectedAt: at, publishedAt: at });
+
+test("long-running notice history is atomically chunked below the value limit without resetting deduplication", async () => {
+  const f = fixture(); await f.connect();
+  const revisions = Object.fromEntries(Array.from({ length: 700 }, (_, i) => [i, "한글".repeat(90)]));
+  const source = { checkedAt: f.now(), revisions, seen: { 1: f.now() } };
+  await deliverExchangeAlerts(f.storage, f.env, async () => ({ sources: { upbit: source }, events: [] }), exchangeNoticeText, f.fetcher, f.now());
+  assert.ok((await f.storage.get("chain-alert-exchange-state-v1")).parts > 1);
+  assert.equal((await chainAlertStatus(f.storage, f.now())).exchangeSources.upbit.checkedAt, f.now());
+  await deliverExchangeAlerts(f.storage, f.env, async previous => {
+    assert.deepEqual(previous.upbit.revisions, revisions); assert.equal(previous.upbit.seen[1], f.now());
+    return { sources: { upbit: { checkedAt: f.now(), seen: previous.upbit.seen } }, events: [] };
+  }, exchangeNoticeText, f.fetcher, f.now());
+  assert.equal((await f.storage.get("chain-alert-exchange-state-v1")).parts, undefined);
+  assert.equal([...f.storage.data.keys()].some(key => key.includes(":part:")), false);
+});
 
 test("exchange notices share the paired bot but not chain valuation, halt or recovery filters; concurrent deliveries deduplicate", async () => {
   const f = fixture(); await f.connect();

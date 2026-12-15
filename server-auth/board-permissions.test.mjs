@@ -2066,6 +2066,8 @@ test("the minute cron warms shared FX without fetching quiet Telegram channels, 
     assert.equal((await f.request('/internal/chain-monitor-warm', 'POST', {}, '')).status, 404);
     assert.equal((await f.request('/internal/exchange-alerts-warm', 'POST', {}, '')).status, 404);
     assert.equal((await f.request('/api/chain-monitor', 'GET', undefined, '')).status, 401);
+    assert.equal((await f.request('/api/market-data?probeComparison=notification_test', 'GET', undefined, '')).status, 401);
+    assert.equal((await f.rawRequest('/api/market-data?probeComparison=notification_test', 'GET', undefined, f.adminToken, { 'X-Market-Data-Sync': '1' })).status, 401);
     assert.equal((await f.request('/api/price-difference-fx')).status, 200);
     assert.equal(calls, 1, 'visitors reuse the prewarmed quote');
   } finally { globalThis.fetch = previous; }

@@ -228,6 +228,7 @@ async function main() {
     });
     assert.equal(smallReference, '0.1313원', 'small converted prices retain precision and never show a signed delta');
     assert.match(await cell('BTC').locator('[title]').getAttribute('title'), /currency-converter.live.*장중 참고.*1300.*Coinbase USDT\/USD 1.01/);
+    await page.waitForFunction(() => document.querySelector('tr[data-live-product="KRW-AI"] [data-price-difference]')?.textContent === '비교 없음');
     assert.equal(await cell('AI').innerText(), '비교 없음');
     assert.equal(await cell('CLASH').innerText(), '자산 미확인');
     assert.equal(await cell('LOCAL').innerText(), '비교 없음');

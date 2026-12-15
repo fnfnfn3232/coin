@@ -281,6 +281,16 @@ test("unregistered ICP network aliases share coverage without becoming a direct 
   assert.ok(result.rows.filter(row => row.scope === "supported").every(row => !row.directConfigured));
 });
 
+test("new Cosmos backups require the exact registered mainnet and never trust an arbitrary non-test network", async () => {
+  const now = Date.now(), ids = ["allora", "mantra", "shentu", "terra-classic"];
+  const registry = monitorChainRegistry();
+  for (const id of ids) assert.equal(registry.find(row => row.id === id).providers, 2);
+  const wrong = await probeChainMonitorBatch(ids, {}, async () => Response.json({ result: {
+    node_info: { network: "unrelated-mainnet" }, sync_info: { catching_up: false, latest_block_height: "123", latest_block_time: new Date(now).toISOString() }
+  } }), now);
+  for (const id of ids) { assert.equal(wrong[id].samples, 0); assert.equal(wrong[id].proposed, "source_error"); }
+});
+
 test("learned fast-chain stagnation alerts before the full halt threshold without labeling slow chains or one lagging source as a whole-chain early warning", async () => {
   let now = Date.now(), height = 100, blockAt = now - 1000, divergent = false;
   const fetcher = async (url, options) => {

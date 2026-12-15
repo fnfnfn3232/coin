@@ -172,6 +172,21 @@ test("rate limiting backs off, never invents a healthy zero feed, and disabling 
   await f.tick(20000); assert.equal(f.storage.alarm, null); assert.equal(f.monitor.status().bithumb.state, "disabled");
 });
 
+test("an incomplete public notice is retried even if the feed payload does not change", async () => {
+  const f = await fastFixture(); let attempts = 0;
+  const deliver = f.monitor.deliver;
+  f.monitor.deliver = async (...args) => {
+    await deliver(...args);
+    return args[0] === "upbit" ? { pending: ++attempts === 1 } : {};
+  };
+  await f.monitor.sync();
+  assert.equal(f.monitor.status().upbitPoll.state, "backoff");
+  await f.tick(4000);
+  assert.equal(attempts, 2);
+  assert.equal(f.monitor.status().upbitPoll.state, "polling");
+  await f.tick(2000); assert.equal(attempts, 2);
+});
+
 test("Upbit opens exactly one authenticated socket, subscribes only to trade announcements and never polls trading/private REST APIs", async () => {
   const f = await fastFixture();
   await manageUpbitNoticeKey(f.storage, f.env, "upbit-key", { accessKey: access, secretKey: secret });

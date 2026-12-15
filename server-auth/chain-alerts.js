@@ -5,6 +5,36 @@ const ALERT_CURSOR = "chain-alert-cursor-v1";
 const ALERT_HALT_STATE = "chain-alert-halt-state-v1";
 const ALERT_EXCHANGE_STATE = "chain-alert-exchange-state-v1";
 const ALERT_EXCHANGE_QUEUE = "exchange-notices";
+
+async function readExchangeState(storage, atomic = false) {
+  if (!atomic && storage.transaction) return storage.transaction(tx => readExchangeState(tx, true));
+  const value = await storage.get(ALERT_EXCHANGE_STATE);
+  if (!value?.parts) return value;
+  if (!Number.isInteger(value.parts) || value.parts < 1 || value.parts > 128) throw new Error("notice_state_invalid");
+  let raw = "";
+  for (let index = 0; index < value.parts; index++) {
+    const part = await storage.get(ALERT_EXCHANGE_STATE + ":part:" + index);
+    if (typeof part !== "string") throw new Error("notice_state_invalid");
+    raw += part;
+  }
+  return JSON.parse(raw);
+}
+
+async function writeExchangeState(tx, value) {
+  const previous = await tx.get(ALERT_EXCHANGE_STATE), raw = JSON.stringify(value);
+  const parts = new TextEncoder().encode(raw).byteLength > 100000 ? Math.ceil(raw.length / 16000) : 0;
+  if (parts > 128) throw new Error("notice_state_limit");
+  // The caller's transaction publishes all chunks and the manifest together.
+  for (let index = 0; index < parts; index++) await tx.put(ALERT_EXCHANGE_STATE + ":part:" + index, raw.slice(index * 16000, (index + 1) * 16000));
+  for (let index = parts; index < (previous?.parts || 0); index++) await tx.delete(ALERT_EXCHANGE_STATE + ":part:" + index);
+  await tx.put(ALERT_EXCHANGE_STATE, parts ? { parts, configId: value.configId, since: value.since, checkedAt: value.checkedAt } : value);
+}
+
+async function clearExchangeState(tx) {
+  const value = await tx.get(ALERT_EXCHANGE_STATE);
+  for (let index = 0; index < Math.min(value?.parts || 0, 128); index++) await tx.delete(ALERT_EXCHANGE_STATE + ":part:" + index);
+  await tx.delete(ALERT_EXCHANGE_STATE);
+}
 const ALERT_FORMAT_VERSION = 5;
 const ALERT_VALUE_LIMIT_KRW = { upbit: 2500000000, bithumb: 1500000000 };
 const HALT_MINUTES = new Map(monitorChainRegistry().map(chain => [chain.id, chain.haltAlertMinutes]));
@@ -77,7 +107,7 @@ function alertTable(storage) {
 
 export async function chainAlertStatus(storage, now = Date.now()) {
   const config = await storage.get(ALERT_CONFIG);
-  const exchanges = await storage.get(ALERT_EXCHANGE_STATE);
+  const exchanges = await readExchangeState(storage);
   const fast = await storage.get("chain-alert-fast-status-v1");
   alertTable(storage);
   const pending = config ? storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0 : 0;
@@ -107,14 +137,31 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
     const id = nonce();
     const config = { id, secret: await sealToken(token, env, id), username: me.username, enabled: false, chatId: "", pairNonce: nonce(),
       pairAt: now, pairUntil: now + 10 * 60000, seed: true, since: now, lastSentAt: 0, lastError: "", alertFormatVersion: ALERT_FORMAT_VERSION };
-    await storage.transaction(async tx => { await tx.put(ALERT_CONFIG, config); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); await tx.delete(ALERT_EXCHANGE_STATE); });
+    await storage.transaction(async tx => { await tx.put(ALERT_CONFIG, config); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); await clearExchangeState(tx); });
     alertTable(storage); storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id <> ?", id);
     return chainAlertStatus(storage, now);
   }
   const config = await storage.get(ALERT_CONFIG);
   if (!config) throw failure("telegram_not_configured");
+  if (action === "health" || action === "diagnostic-test") {
+    const me = await telegram(await openToken(config, env), "getMe", {}, fetcher);
+    if (me?.is_bot !== true || me.username !== config.username) throw failure("telegram_invalid_token");
+    let sent = false;
+    if (action === "diagnostic-test") {
+      if (!config.enabled || !config.chatId) throw failure("telegram_start_required");
+      const reserved = await storage.transaction(async tx => {
+        const old = await tx.get("chain-alert-diagnostic-test-v1");
+        if (old?.configId === config.id && now - old.at < 15 * 60000) return false;
+        await tx.put("chain-alert-diagnostic-test-v1", { configId: config.id, at: now });
+        return true;
+      });
+      if (reserved) { await manageChainAlerts(storage, env, "test", {}, fetcher, now); sent = true; }
+    }
+    return { ok: true, configured: true, connected: Boolean(config.chatId), enabled: config.enabled === true, testSent: sent,
+      pending: (await chainAlertStatus(storage, now)).pending, checkedAt: now };
+  }
   if (action === "clear") {
-    await storage.transaction(async tx => { await tx.delete(ALERT_CONFIG); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); await tx.delete(ALERT_EXCHANGE_STATE); });
+    await storage.transaction(async tx => { await tx.delete(ALERT_CONFIG); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); await clearExchangeState(tx); });
     alertTable(storage); storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ?", config.id);
     return chainAlertStatus(storage, now);
   }
@@ -343,11 +390,11 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
   const config = await storage.get(ALERT_CONFIG);
   if (!config?.enabled || !config.chatId) return;
   alertTable(storage);
-  const previous = await storage.get(ALERT_EXCHANGE_STATE);
+  const previous = await readExchangeState(storage);
   const reusable = previous?.configId === config.id && previous.since === config.since;
   const result = await collectNotices(reusable ? previous.sources : {}, fetcher, now);
   await storage.transaction(async tx => {
-    const current = await tx.get(ALERT_CONFIG), latest = await tx.get(ALERT_EXCHANGE_STATE);
+    const current = await tx.get(ALERT_CONFIG), latest = await readExchangeState(tx, true);
     if (current?.id !== config.id || !current.enabled || current.since !== config.since) return;
     if (latest && (latest.configId !== config.id || latest.since !== config.since)) storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, ALERT_EXCHANGE_QUEUE);
     const count = Number(storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0);
@@ -358,10 +405,11 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
     for (const event of result.events.filter(event => accepted.has(event.source))) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
       `${config.id}:exchange:${event.id}`, config.id, formatNotice(event),
       ["upbit", "bithumb"].includes(event.source) ? event.publishedAt : event.detectedAt, now, 0, ALERT_EXCHANGE_QUEUE);
-    await tx.put(ALERT_EXCHANGE_STATE, { configId: config.id, since: config.since, checkedAt: Math.max(now, latest?.checkedAt || 0),
+    await writeExchangeState(tx, { configId: config.id, since: config.since, checkedAt: Math.max(now, latest?.checkedAt || 0),
       sources: { ...latestSources, ...Object.fromEntries([...accepted].map(source => [source, result.sources[source]])) } });
   });
   await flushAlertQueue(storage, env, config, [ALERT_EXCHANGE_QUEUE], fetcher, now);
+  return { pending: result.pending === true, retryMs: result.retryMs || 0 };
 }
 
 async function flushAlertQueue(storage, env, config, active, fetcher, now) {

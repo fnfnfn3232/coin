@@ -14,7 +14,7 @@ on:
     types: [completed]
     branches: [main]
   schedule:
-    - cron: '3,18,33,48 * * * *'
+    - cron: '4,19,34,49 * * * *'
 
 permissions:
   contents: read

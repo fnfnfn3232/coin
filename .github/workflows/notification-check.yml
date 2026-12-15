@@ -1,0 +1,33 @@
+name: Notification Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      send_test:
+        description: Send one fixed diagnostic message to the already paired bot
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: notification-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify Telegram API connectivity
+        if: inputs.send_test != true
+        run: node .github/scripts/check-notifications.mjs
+      - name: Send explicit diagnostic message
+        if: inputs.send_test == true
+        run: node .github/scripts/check-notifications.mjs --send-test

@@ -78,9 +78,19 @@ export function parseExchangeNotice(source, item, now = Date.now()) {
     // Each asset can have a different quote market in the same announcement.
     const marketTables = [...body.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)].filter(match => /마켓/.test(noticePlain(match[1])));
     if (marketTables.length) {
-      for (const table of marketTables) for (const row of table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-        const cells = [...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(match => noticePlain(match[1]));
-        if (cells.length >= 2 && /\bKRW\b|원화/.test(cells[1])) symbols.push(...noticeTickers(cells[0]).filter(symbol => candidates.includes(symbol)));
+      for (const table of marketTables) {
+        let marketColumn = 1, assetColumn = 0;
+        for (const row of table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+          const cells = [...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(match => noticePlain(match[1]));
+          const header = cells.findIndex(cell => /^(?:거래\s*)?(?:지원\s*)?마켓$/.test(cell));
+          if (header >= 0) {
+            marketColumn = header;
+            const asset = cells.findIndex(cell => /디지털\s*자산|자산명|종목|코인/.test(cell));
+            if (asset >= 0) assetColumn = asset;
+            continue;
+          }
+          if (/\bKRW\b|원화/.test(cells[marketColumn] || "")) symbols.push(...noticeTickers(cells[assetColumn] || "").filter(symbol => candidates.includes(symbol)));
+        }
       }
     } else if (/\bKRW\b|원화/.test(title)) symbols = candidates;
     kind = "upbit_krw_listing";
@@ -172,6 +182,7 @@ async function upbitDetail(item, fetcher) {
 
 export async function collectUpbitPoll(previous, rows, now, fetcher = fetch) {
   const old = previous.upbit || {}, seen = old.seen || {}, items = [];
+  let pending = false, retryMs = 0;
   for (const row of [...rows].reverse()) {
     const id = upbitNoticeIdentity(row);
     if (seen[id] && (!old.revisions?.[id] || old.revisions[id] === domesticRevision(row))) continue;
@@ -179,13 +190,20 @@ export async function collectUpbitPoll(previous, rows, now, fetcher = fetch) {
       items.push(row);
       continue;
     }
-    const detail = await upbitDetail(row, fetcher);
-    const published = noticePublished(detail, "upbit");
-    if (!published || published > now + 60000) throw new Error("notice_date_invalid");
-    items.push(detail);
+    try {
+      const detail = await upbitDetail(row, fetcher);
+      const published = noticePublished(detail, "upbit");
+      if (!published || published > now + 60000) throw new Error("notice_date_invalid");
+      if (!parseExchangeNotice("upbit", detail, now).length && !/\bBTC\b|\bUSDT\b/.test(noticePlain(detail.body))) throw new Error("notice_market_pending");
+      items.push(detail);
+    } catch (error) {
+      pending = true;
+      if (error.retryMs) { retryMs = error.retryMs; break; }
+    }
   }
-  if (!items.length) return { sources: {}, events: [] };
-  return collectFastExchangeNotice(previous, "upbit", items, now, "fast_poll");
+  const result = items.length ? collectFastExchangeNotice(previous, "upbit", items, now, "fast_poll") : { sources: {}, events: [] };
+  if (pending) result.sources.upbit = { ...(result.sources.upbit || old), attemptedAt: now, error: "notice_market_pending" };
+  return { ...result, pending, retryMs };
 }
 
 function noticeList(payload, source) {

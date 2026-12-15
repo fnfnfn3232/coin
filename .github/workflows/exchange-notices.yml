@@ -2,8 +2,12 @@ name: Exchange Notice Relay
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ['Deploy Cloudflare Worker', 'Auto Refresh Data']
+    types: [completed]
+    branches: [main]
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "2-59/5 * * * *"
 
 permissions:
   contents: read
@@ -15,6 +19,7 @@ concurrency:
 
 jobs:
   relay:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

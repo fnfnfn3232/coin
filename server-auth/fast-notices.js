@@ -157,7 +157,8 @@ export class FastExchangeNotices {
       if (!this.active || this.generation !== generation) return;
       const digest = JSON.stringify(rows);
       if (digest !== job.digest) {
-        await this.deliver(upbit ? "upbit" : "bithumb", rows, this.now(), "fast_poll");
+        const delivered = await this.deliver(upbit ? "upbit" : "bithumb", rows, this.now(), "fast_poll");
+        if (delivered?.pending) throw Object.assign(new Error("notice_market_pending"), { retryMs: delivered.retryMs || 0 });
         if (!this.active || this.generation !== generation) return;
         job.digest = digest;
       }

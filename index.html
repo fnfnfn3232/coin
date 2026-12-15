@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-7e97mbC4r9f9641+FgeY94jcHbgd8dTPJmWxHYsiWro='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-Jj81AVmCCG7qkvRfi9DtNX1zYw2dnsUEjjZYiWnH2jc='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -13660,7 +13660,7 @@
         const checked = coin.networks.map(row => row.sourceCheckedAt).filter(at => at > 0);
         return `<tr data-monitor-row="${escapeAttr(coin.id)}"><td>${coin.exchange === "upbit" ? "업비트" : "빗썸"}</td><td><strong>${text(coin.name)}</strong><small>${text(coin.symbol)}</small></td>
           <td><details class="monitor-chain-details"${expanded ? " open" : ""}><summary>${text(coin.networks.map(row => row.network).join(" · ") || "지원 체인 확인 중")}</summary><ul class="monitor-chain-list">${coin.networks.map(row => `<li><strong>${text(row.network)}</strong>${renderMonitorState(row, "block")}
-            <small>${row.source === "rpc" ? `체인 직접 조회 · ${text(row.samples)}곳 응답` : row.source === "upbit_backup" ? "직접 조회 제한 · 업비트 노드 보조 감시" : row.source === "upbit" ? "거래소 노드만 확인" : ""}</small>
+            <small>${row.source === "rpc" ? `체인 직접 조회 · ${text(row.samples)}곳 응답${row.samples < 2 ? " · 복수 확인 불가" : ""}` : row.source === "upbit_backup" ? "직접 조회 제한 · 업비트 노드 보조 감시" : row.source === "upbit" ? "거래소 노드만 확인" : ""}</small>
             <small>${row.blockAt ? `마지막 블록 ${text(monitorTime(row.blockAt))}` : row.progressAt ? `진행 관측 ${text(monitorTime(row.progressAt))}` : "마지막 블록 미확인"}${row.height ? ` · #${text(row.height)}` : ""}</small>
             ${row.monitorReason ? `<small>${text(row.monitorReason)}</small>` : ""}${renderMonitorState(row, "wallet")}<small>${text(monitorTime(row.walletAt))}</small></li>`).join("")}</ul></details></td>
           <td>${blockSummary.join("") || text(MONITOR_BLOCK_LABELS.unknown)}${lastIncidents.map(value => `<small>마지막 확인: ${text(MONITOR_BLOCK_LABELS[value])}</small>`).join("")}${coin.networks.length === 1 ? `<small>${text(monitorTime(coin.networks[0].blockAt || coin.networks[0].progressAt))}</small>` : ""}</td>

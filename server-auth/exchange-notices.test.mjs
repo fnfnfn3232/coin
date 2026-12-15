@@ -57,6 +57,26 @@ test("Upbit mixed-market tables include only the assets actually being listed in
   assert.deepEqual(parseExchangeNotice("upbit", upbit(3, "알파(AAA) KRW 마켓 디지털 자산 추가"), at)[0].symbols, ["AAA"]);
   assert.deepEqual(parseExchangeNotice("upbit", upbit(4, "알파(AAA) KRW 마켓 추가 취소"), at), []);
   assert.deepEqual(parseExchangeNotice("upbit", upbit(5, "알파(AAA) 거래지원 종료 안내"), at), []);
+  const reordered = upbit(6, item.title, "<table><tr><th>디지털 자산</th><th>네트워크</th><th>지원 마켓</th></tr><tr><td>알파(AAA), 베타(BBB)</td><td>Ethereum</td><td>KRW, BTC</td></tr><tr><td>감마(CCC)</td><td>Ethereum</td><td>BTC</td></tr></table>");
+  assert.deepEqual(parseExchangeNotice("upbit", reordered, at)[0].symbols, ["AAA", "BBB"]);
+});
+
+test("an incomplete fresh listing body cannot be permanently recorded as a non-listing", async () => {
+  const row = upbit(8, "알파(AAA) 신규 거래지원 안내");
+  const previous = { upbit: { checkedAt: at - 1000, startedAt: at - 60000, seen: {} } };
+  const pending = await collectUpbitPoll(previous, [row], at, async () => Response.json({ data: row }));
+  assert.equal(pending.pending, true);
+  assert.equal(pending.sources.upbit.seen[8], undefined);
+  assert.equal(previous.upbit.seen[8], undefined);
+  const full = { ...row, body: "<table><tr><th>디지털 자산</th><th>마켓</th></tr><tr><td>알파(AAA)</td><td>KRW, BTC</td></tr></table>" };
+  const result = await collectUpbitPoll(previous, [row], at + 2000, async () => Response.json({ data: full }));
+  assert.deepEqual(result.events[0].symbols, ["AAA"]);
+  const mixed = await collectUpbitPoll(previous, [{ ...row, id: 10 }, row], at + 3000, async url =>
+    Response.json({ data: url.endsWith("/10") ? { ...full, id: 10 } : row }));
+  assert.deepEqual(mixed.events[0].symbols, ["AAA"]);
+  assert.equal(mixed.pending, true);
+  assert.equal(mixed.sources.upbit.seen[8], undefined);
+  assert.ok(mixed.sources.upbit.seen[10]);
 });
 
 test("Bithumb KRW additions do not confuse wallet, warning or BTC announcements with listings", () => {
