@@ -16,6 +16,7 @@ CACHE_SECONDS = 86400
 RETRY_SECONDS = 3600
 PAGE_SIZE = 200
 MAX_PAGES = 10
+PARSER_VERSION = 2
 # These official asset names are themselves ticker symbols, not identity evidence
 # for arbitrary tokens that happen to reuse the same ticker.
 TICKER_NAME_IDENTITIES = {
@@ -164,6 +165,10 @@ class CurrentRatingsParser(HTMLParser):
             self.in_asset = False
         if tag == "tr" and self.row is not None:
             if "slug" in self.row:
+                if "score" not in self.row and re.fullmatch(r"\d{1,3}(?:\.\d+)?", self.row.get("grade", "")):
+                    self.row["score"] = self.row["grade"]
+                    self.row["grade"] = ""
+                    self.row["scoreOnly"] = True
                 self.rows.append(validate_rating(self.row, allow_unlinked=True))
             self.row = None
 
@@ -175,7 +180,8 @@ def validate_rating(raw, *, allow_unlinked=False):
         raise ValueError("apywa_invalid_slug")
     if not re.fullmatch(r"[A-Z0-9._-]{1,40}", rating["symbol"]) or not rating["name"]:
         raise ValueError("apywa_invalid_identity")
-    if rating["grade"] not in GRADES:
+    score_only = raw.get("scoreOnly") is True and not rating["grade"]
+    if not score_only and rating["grade"] not in GRADES:
         raise ValueError("apywa_invalid_grade")
     score = float(raw.get("score"))
     if not math.isfinite(score) or not 0 <= score <= 100:
@@ -185,6 +191,8 @@ def validate_rating(raw, *, allow_unlinked=False):
     else:
         rating["date"] = datetime.strptime(rating["date"].replace(".", "-"), "%Y-%m-%d").date().isoformat()
     rating["score"] = score
+    if score_only:
+        rating["scoreOnly"] = True
     return rating
 
 
@@ -217,7 +225,7 @@ def collect_ratings(previous=None, *, now=None, loader=None):
     old = copy.deepcopy(previous or {})
     if old.get("source") != SOURCE:
         old = {}
-    if now < min(int(old.get("nextCheckAt") or 0), now + CACHE_SECONDS):
+    if old.get("parserVersion") == PARSER_VERSION and now < min(int(old.get("nextCheckAt") or 0), now + CACHE_SECONDS):
         return old
     try:
         query = f"{SOURCE}?sortby=name_kr&sortby_key=asc&perPage={PAGE_SIZE}"
@@ -241,12 +249,12 @@ def collect_ratings(previous=None, *, now=None, loader=None):
             raise ValueError("apywa_inconsistent_evaluation_date")
         if max(dates) > datetime.fromtimestamp(now + 86400, timezone.utc).date().isoformat():
             raise ValueError("apywa_future_evaluation_date")
-        return {"source": SOURCE, "checkedAt": now, "lastSuccessAt": now,
+        return {"source": SOURCE, "parserVersion": PARSER_VERSION, "checkedAt": now, "lastSuccessAt": now,
                 "nextCheckAt": now + CACHE_SECONDS, "evaluationDate": max(dates), "evaluationDateUnavailable": undated,
                 "evaluationFloorDate": max(dates) or date_floor,
                 "total": total, "rows": rows, "error": ""}
     except Exception as error:
-        return {**old, "source": SOURCE, "checkedAt": now,
+        return {**old, "source": SOURCE, "parserVersion": PARSER_VERSION, "checkedAt": now,
                 "nextCheckAt": now + RETRY_SECONDS,
                 "error": f"apywa_refresh_failed:{type(error).__name__}:{str(error)[:180]}"}
 
@@ -283,12 +291,12 @@ def apply_ratings(boards, ratings):
                           or (symbol in OFFICIAL_TICKER_NAMES and item["slug"] == symbol.lower()
                               and name_key(row.get("englishName")) == name_key(item["name"]))
                           or alias_names.intersection(name_key(alias) for alias in NAME_ALIASES.get((symbol, item["slug"]), ()))]
-            identities = {(item["slug"], item["name"], item["date"], item["grade"]) for item in candidates}
+            identities = {(item["slug"], item["name"], item["date"], item["grade"], item["score"] if item.get("scoreOnly") else None) for item in candidates}
             # APYWA can publish duplicate rows for one asset. Only an identical
             # identity/date/grade is mergeable; conflicting grades stay unrated.
             if len(identities) != 1:
                 continue
-            row["apywaRating"] = {**{key: value for key, value in candidates[0].items() if key != "score"}, "lastSuccessAt": ratings.get("lastSuccessAt"),
+            row["apywaRating"] = {**{key: value for key, value in candidates[0].items() if key != "score" or candidates[0].get("scoreOnly")}, "lastSuccessAt": ratings.get("lastSuccessAt"),
                                   "stale": bool(ratings.get("error"))}
             matched += 1
     return matched

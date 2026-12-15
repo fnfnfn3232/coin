@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-qWTyQp7SPowxfdaFnNmYGq/yWJM7nHSQbr5SGlAzgcU='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-hiz0Au0928x5Bn4/M8heFAvdkFUXkFb+x3ie/69S1Ks='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -20450,6 +20450,8 @@
 
       function getRowRatingSortValue(row) {
         if (!/^[a-zA-Z0-9_-]{1,120}$/.test(String(row?.apywaRating?.slug || ""))) return null;
+        if (row.apywaRating.scoreOnly === true) return typeof row.apywaRating.score === "number" && Number.isFinite(row.apywaRating.score)
+          && row.apywaRating.score >= 0 && row.apywaRating.score <= 100 ? row.apywaRating.score : null;
         const value = ["NR", "D-", "D", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+"]
           .indexOf(row?.apywaRating?.grade);
         return value < 0 ? null : value;
@@ -20782,12 +20784,18 @@
       function renderCoinRating(row) {
         const rating = row?.apywaRating;
         const grade = String(rating?.grade || "");
-        if (!/^(?:[ABC][+-]?|D-?|NR)$/.test(grade) || !/^[a-zA-Z0-9_-]{1,120}$/.test(String(rating?.slug || ""))) {
+        const scoreOnly = rating?.scoreOnly === true;
+        const valid = scoreOnly ? getRowRatingSortValue(row) !== null : /^(?:[ABC][+-]?|D-?|NR)$/.test(grade);
+        if (!valid || !/^[a-zA-Z0-9_-]{1,120}$/.test(String(rating?.slug || ""))) {
           return '<span class="coin-rating grade-n" title="APYWA 평가 없음 또는 자산 일치 미확인">-</span>';
         }
         const date = /^\d{4}-\d{2}-\d{2}$/.test(String(rating.date || "")) ? rating.date : "";
         const stale = rating.stale || data.apywaRatings?.error;
         const title = `APYWA · 평가일 ${date || "미확인"}${stale ? " · 갱신 지연, 이전 확인 등급" : ""}`;
+        if (scoreOnly) {
+          const label = `${rating.score.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}점`;
+          return `<a class="coin-rating grade-n" href="https://www.apywa.io/en/cryptocurrencies/${encodeURIComponent(rating.slug)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(title + " · 공식 원본 점수 · 문자 등급 환산 안 함")}" aria-label="${escapeAttr("APYWA " + label)}">${escapeHtml(label)}</a>`;
+        }
         return `<a class="coin-rating grade-${grade[0].toLowerCase()}" href="https://www.apywa.io/en/cryptocurrencies/${encodeURIComponent(rating.slug)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(title)}" aria-label="${escapeAttr(`${title} · ${grade} · 공식 평가 보기`)}">${escapeHtml(grade)}</a>`;
       }
 

@@ -342,6 +342,9 @@ async function main() {
     assert.equal(await page.evaluate(() => renderCoinRating({})), '<span class="coin-rating grade-n" title="APYWA 평가 없음 또는 자산 일치 미확인">-</span>');
     assert.doesNotMatch(await page.evaluate(() => renderCoinRating({ apywaRating: { grade: 'A+', slug: '"><script>' } })), /<script>|href=/);
     assert.match(await page.evaluate(() => renderCoinRating({ apywaRating: { grade: 'B', slug: 'bitcoin', date: '2026-10-19', stale: true } })), /갱신 지연/);
+    assert.match(await page.evaluate(() => renderCoinRating({ apywaRating: { grade: '', scoreOnly: true, score: 95.1, slug: 'bitcoin' } })), /95\.1점/);
+    assert.equal(await page.evaluate(() => getRowRatingSortValue({ apywaRating: { scoreOnly: true, score: 95.1, slug: 'bitcoin' } })), 95.1);
+    assert.equal(await page.evaluate(() => getRowRatingSortValue({ apywaRating: { scoreOnly: true, score: 101, slug: 'bitcoin' } })), null);
     const gradeOrder = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D', 'D-', 'NR'];
     const ratingApiCalls = calls.length;
     await page.evaluate(grades => {

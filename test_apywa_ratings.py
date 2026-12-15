@@ -27,6 +27,20 @@ def v2_page(slug="bitcoin", symbol="BTC", name="Bitcoin", grade="A", score="89.9
 
 
 class ApywaTests(unittest.TestCase):
+    def test_score_only_public_layout_preserves_official_number_without_inventing_a_grade(self):
+        html = v2_page(grade="95.1").replace('<span class="v2-score">89.9</span>', '')
+        rows, total = parse_page(html)
+        self.assertEqual(total, 1)
+        self.assertEqual(rows[0]["grade"], "")
+        self.assertEqual(rows[0]["score"], 95.1)
+        self.assertTrue(rows[0]["scoreOnly"])
+        current = collect_ratings(now=NOW, loader=lambda _: html)
+        self.assertEqual(current["error"], "")
+        board = [{"symbol": "BTC", "englishName": "Bitcoin"}]
+        self.assertEqual(apply_ratings({"upbit": board}, current), 1)
+        self.assertEqual(board[0]["apywaRating"]["score"], 95.1)
+        self.assertEqual(board[0]["apywaRating"]["grade"], "")
+
     def test_redesigned_list_uses_current_grade_and_does_not_invent_evaluation_dates(self):
         rows, total = parse_page(v2_page())
         self.assertEqual(total, 1)
