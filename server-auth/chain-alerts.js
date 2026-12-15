@@ -84,7 +84,7 @@ export async function chainAlertStatus(storage, now = Date.now()) {
   return { configured: Boolean(config), enabled: config?.enabled === true, connected: Boolean(config?.chatId), botUsername: config?.username || "",
     minimumHaltMinutes: Math.min(...HALT_MINUTES.values()), confirmations: 2, recoveryNotifications: false,
     upbitKeyConfigured: Boolean(await storage.get("chain-alert-upbit-key-v1")), fastNotices: fast || null,
-    exchangeNoticeVersion: 4, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
+    exchangeNoticeVersion: 5, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
       .map(([source, value]) => {
         const poll = source === "upbit" ? fast?.upbitPoll : source === "bithumb" ? fast?.bithumb : null;
         return [source, poll?.state === "polling" && now - poll.checkedAt < 90000 && poll.checkedAt >= (value.checkedAt || 0)
@@ -356,7 +356,8 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
     const accepted = new Set(Object.keys(result.sources).filter(source => (result.sources[source].checkedAt || 0) >= (latestSources[source]?.checkedAt || 0)
       && (result.sources[source].attemptedAt || 0) >= (latestSources[source]?.attemptedAt || 0)));
     for (const event of result.events.filter(event => accepted.has(event.source))) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      `${config.id}:exchange:${event.id}`, config.id, formatNotice(event), event.detectedAt, now, 0, ALERT_EXCHANGE_QUEUE);
+      `${config.id}:exchange:${event.id}`, config.id, formatNotice(event),
+      ["upbit", "bithumb"].includes(event.source) ? event.publishedAt : event.detectedAt, now, 0, ALERT_EXCHANGE_QUEUE);
     await tx.put(ALERT_EXCHANGE_STATE, { configId: config.id, since: config.since, checkedAt: Math.max(now, latest?.checkedAt || 0),
       sources: { ...latestSources, ...Object.fromEntries([...accepted].map(source => [source, result.sources[source]])) } });
   });
@@ -388,6 +389,10 @@ async function flushAlertQueue(storage, env, config, active, fetcher, now) {
       return row;
     });
     if (!item) break;
+    if (/:exchange:(?:upbit|bithumb):/.test(item.id) && now - item.at > 10 * 60000) {
+      storage.sql.exec("UPDATE chain_alert_outbox_v1 SET sent_at = ? WHERE id = ?", now, item.id);
+      continue;
+    }
     try {
       await telegram(token, "sendMessage", { chat_id: config.chatId, text: item.text, link_preview_options: { is_disabled: true } }, fetcher);
       storage.sql.exec("UPDATE chain_alert_outbox_v1 SET sent_at = ? WHERE id = ?", now, item.id);

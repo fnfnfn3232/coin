@@ -383,7 +383,7 @@ test("exchange notices share the paired bot but not chain valuation, halt or rec
   await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
   assert.equal(f.calls.length, 2, "the existing chain halt still reaches the same bot");
   const status = await chainAlertStatus(f.storage, f.now());
-  assert.equal(status.exchangeNoticeVersion, 4); assert.equal(status.exchangeSources.upbit.checkedAt, f.now());
+  assert.equal(status.exchangeNoticeVersion, 5); assert.equal(status.exchangeSources.upbit.checkedAt, f.now());
   assert.equal(JSON.stringify(status).includes(f.token), false);
 });
 
@@ -397,6 +397,17 @@ test("rate-limited exchange notices survive chain cleanup and retry independentl
   assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 1);
   await deliverExchangeAlerts(f.storage, f.env, collect, exchangeNoticeText, f.fetcher, f.now());
   assert.equal(f.calls.length, 2); assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
+});
+
+test("a domestic listing delayed past ten minutes is retired without a Telegram replay", async () => {
+  const f = fixture(); await f.connect(); f.fail(429);
+  const event = exchangeEvent(f.now());
+  await deliverExchangeAlerts(f.storage, f.env, async () => ({ sources: { upbit: { checkedAt: f.now() } }, events: [event] }), exchangeNoticeText, f.fetcher, f.now());
+  assert.equal(f.calls.length, 1);
+  f.fail(0); f.advance(11 * 60000);
+  await deliverExchangeAlerts(f.storage, f.env, async () => ({ sources: {}, events: [] }), exchangeNoticeText, f.fetcher, f.now());
+  assert.equal(f.calls.length, 1);
+  assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
 });
 
 test("exchange cursor and outbox commit atomically; disabled or cleared bots cannot enqueue or send notices", async () => {

@@ -10,6 +10,14 @@ const noticeSymbol = value => /^(?!.*[a-z])[\p{L}\p{N}]{1,30}$/u.test(value || "
 const noticeCode = value => /^(?:[a-f0-9]{32}|\d{9,15})$/.test(value || "");
 const noticeClean = value => String(value || "").replace(/[\r\n\t]+/g, " ").trim();
 const noticeUnique = values => [...new Set(values)].filter(noticeSymbol);
+const DOMESTIC_NOTICE_MAX_AGE = 10 * 60000;
+const domesticListingTitle = title => /신규\s*거래\s*지원|(?:원화|KRW|BTC|USDT)?\s*마켓.*(?:추가|상장)|원화.*거래\s*지원/.test(title)
+  && !/이벤트|기념|에어드[랍롭]|보상|당첨|점검|입출금|입금|출금|유의|거래\s*지원\s*종료|상장\s*폐지|일정\s*변경|시간\s*변경|거래\s*(?:개시|시작|오픈).*변경/.test(title);
+const domesticRevision = item => JSON.stringify([item.title, item.listed_at || item.modifyDateTime || "", item.first_listed_at || item.publicationDateTime || ""]);
+const domesticFresh = (item, source, old, now) => {
+  const published = noticePublished(item, source);
+  return old.checkedAt && published >= old.startedAt && published <= now + 60000 && now - published <= DOMESTIC_NOTICE_MAX_AGE;
+};
 const noticeTickers = text => noticeUnique([...text.matchAll(/\(([\p{L}\p{N}]{1,30})\)/gu)].map(match => match[1]));
 const noticePairs = text => noticeUnique([...text.matchAll(/(?<![\p{L}\p{N}])([\p{L}\p{N}]{1,30}?)\s*\/?\s*USDT\b/gu)].map(match => match[1]));
 const upbitNoticeIdentity = item => /^(?:\d{1,16}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(String(item.uuid || "")) ? String(item.uuid).toLowerCase() : String(item.id);
@@ -63,6 +71,7 @@ export function parseExchangeNotice(source, item, now = Date.now()) {
   const title = noticeClean(item?.title), body = typeof item?.body === "string" ? item.body : "";
   if (!title || /취소|철회|\b(?:cancel(?:led|lation)?|postponed)\b/i.test(title)) return [];
   let kind, symbols = [], detail = "";
+  if (["upbit", "bithumb"].includes(source) && !domesticListingTitle(title)) return [];
   if (source === "upbit") {
     if (!/신규\s*거래\s*지원|마켓.*(?:디지털\s*자산\s*)?추가/.test(title)) return [];
     const candidates = noticeTickers(title);
@@ -76,7 +85,7 @@ export function parseExchangeNotice(source, item, now = Date.now()) {
     } else if (/\bKRW\b|원화/.test(title)) symbols = candidates;
     kind = "upbit_krw_listing";
   } else if (source === "bithumb") {
-    if (!/원화\s*마켓\s*(?:추가|상장|거래지원)|\bKRW\b.*(?:추가|상장|거래지원)/.test(title)
+    if (!/원화\s*(?:마켓\s*)?(?:추가|상장|신규\s*거래\s*지원|거래\s*지원)|\bKRW\b.*(?:추가|상장|거래\s*지원)/.test(title)
       || /이벤트|기념|에어드랍/.test(title) || item.categoryName1 === "이벤트") return [];
     symbols = noticeTickers(title); kind = "bithumb_krw_listing";
   } else if (source === "binance_spot") {
@@ -165,8 +174,8 @@ export async function collectUpbitPoll(previous, rows, now, fetcher = fetch) {
   const old = previous.upbit || {}, seen = old.seen || {}, items = [];
   for (const row of [...rows].reverse()) {
     const id = upbitNoticeIdentity(row);
-    if (seen[id]) continue;
-    if (!old.checkedAt || seen[row.id] || !noticeCandidate("upbit", row.title)) {
+    if (seen[id] && (!old.revisions?.[id] || old.revisions[id] === domesticRevision(row))) continue;
+    if (!domesticFresh(row, "upbit", old, now) || seen[row.id] && !old.revisions?.[id] || !noticeCandidate("upbit", row.title)) {
       items.push(row);
       continue;
     }
@@ -188,7 +197,7 @@ function noticeList(payload, source) {
 }
 
 function noticeCandidate(source, title) {
-  return source === "upbit" ? /신규\s*거래\s*지원|마켓.*추가/.test(title)
+  return source === "upbit" ? domesticListingTitle(title)
     : source === "bithumb" ? /원화|\bKRW\b/.test(title)
       : source === "binance_futures" ? /^Binance Futures\b.*\b(?:delist|delisting)\b/i.test(title)
         : /\b(?:list(?:ing|s)?|spot trading pairs|open trading)\b/i.test(title) && !/\b(?:futures|margin|options|convert|loan|collateral|bstocks)\b|\bBinance Alpha\b/i.test(title);
@@ -251,6 +260,13 @@ export async function collectExchangeNotices(previous = {}, fetcher = fetch, now
         events.push(...noticeTagEvents(old, markets, now));
         Object.assign(next, { markets, checkedAt: now, transport: "direct" });
       } else {
+        if (source === "upbit" || source === "bithumb") {
+          const result = source === "upbit" ? await collectUpbitPoll(previous, noticeList(payload, source), now, fetcher)
+            : collectFastExchangeNotice(previous, source, noticeList(payload, source), now, "direct");
+          events.push(...result.events);
+          sources[source] = result.sources[source] || { ...old, attemptedAt: now, checkedAt: now, error: "" };
+          continue;
+        }
         const rows = noticeList(payload, source), seen = { ...(old.seen || {}) };
         let remaining = 8;
         for (const item of [...rows].reverse()) {
@@ -323,16 +339,24 @@ export async function resolveUpbitStreamNotice(message, fetcher = fetch, now = D
 export function collectFastExchangeNotice(previous = {}, source, rows, now = Date.now(), transport = source === "upbit" ? "websocket" : "fast_poll") {
   if (!["upbit", "bithumb"].includes(source) || !Array.isArray(rows) || !rows.length || rows.length > 20) throw new Error("notice_feed_invalid");
   const old = previous[source] || {}, seen = { ...(old.seen || {}) }, events = [];
+  const revisions = { ...(old.revisions || {}) }, announced = { ...(old.announced || {}) };
   for (const item of rows) {
-    const id = source === "upbit" ? upbitNoticeIdentity(item) : String(item.id), publishedAt = noticePublished(item, source);
-    if (source === "upbit" && seen[item.id]) { seen[id] = seen[item.id]; continue; }
-    if (seen[id]) continue;
-    if (old.checkedAt && publishedAt >= old.startedAt && publishedAt <= now + 60000 && now - publishedAt <= 7 * 86400000)
-      events.push(...parseExchangeNotice(source, item, now));
+    const id = source === "upbit" ? upbitNoticeIdentity(item) : String(item.id);
+    if (source === "upbit" && id !== String(item.id) && seen[item.id] && !revisions[id]) { seen[id] = seen[item.id]; continue; }
+    if (seen[id] && (!revisions[id] || revisions[id] === domesticRevision(item))) continue;
+    if (domesticFresh(item, source, old, now)) for (const event of parseExchangeNotice(source, item, now)) {
+      const sent = announced[id] || [], symbols = event.symbols.filter(symbol => !sent.includes(symbol));
+      if (!symbols.length) continue;
+      events.push({ ...event, symbols, id: sent.length ? event.id + ":" + symbols.join(",") : event.id });
+      announced[id] = [...new Set([...sent, ...symbols])];
+    }
     seen[id] = now;
+    revisions[id] = domesticRevision(item);
   }
   return { events, sources: { [source]: { ...old, attemptedAt: now, checkedAt: now, error: "", transport,
-    startedAt: old.startedAt || now, seen: Object.fromEntries(Object.entries(seen).sort((a, b) => b[1] - a[1]).slice(0, 700)) } } };
+    startedAt: old.startedAt || now, seen: Object.fromEntries(Object.entries(seen).sort((a, b) => b[1] - a[1]).slice(0, 700)),
+    revisions: Object.fromEntries(Object.keys(revisions).filter(id => seen[id] >= now - 86400000).map(id => [id, revisions[id]])),
+    announced: Object.fromEntries(Object.keys(announced).filter(id => seen[id] >= now - 86400000).map(id => [id, announced[id]])) } } };
 }
 
 export async function buildBinanceNoticeRelay(fetcher = fetch, now = Date.now()) {

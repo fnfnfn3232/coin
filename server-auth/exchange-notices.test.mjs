@@ -1,12 +1,53 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collectExchangeNotices, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText, buildBinanceNoticeRelay, normalizeBinanceNoticeRelay } from "./exchange-notices.js";
+import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText, buildBinanceNoticeRelay, normalizeBinanceNoticeRelay } from "./exchange-notices.js";
 
 const at = Date.parse("2026-12-15T10:00:00Z");
 const code = value => String(value).padStart(32, "0");
 const tree = (...lines) => JSON.stringify({ node: "root", child: lines.map(text => ({ node: "element", tag: "p", child: [{ node: "text", text }] })) });
 const upbit = (id, title, body = "") => ({ id, title, body, first_listed_at: new Date(at).toISOString() });
 const binance = (id, title, body = "") => ({ id, code: code(id), title, body, publishDate: at });
+
+test("domestic listings exclude promotional, wallet and schedule-only announcements", () => {
+  for (const source of ["upbit", "bithumb"]) for (const title of [
+    "알파(AAA) 신규 거래지원 안내 (KRW 마켓) 기념 이벤트",
+    "알파(AAA) 원화 마켓 추가 기념 에어드롭",
+    "알파(AAA) 원화 마켓 추가 거래 오픈 시간 변경",
+    "알파(AAA) 신규 거래지원 안내 (KRW 마켓) 입출금 점검",
+    "알파(AAA) 원화 마켓 추가 일정 변경",
+    "알파(AAA) 원화 마켓 추가 취소",
+  ]) assert.deepEqual(parseExchangeNotice(source, { ...upbit(1, title), publicationDateTime: "2026-12-15 19:00:00" }, at), [], title);
+});
+
+test("old pinned listings and old notices revised now cannot become new domestic alerts", () => {
+  const old = { checkedAt: at - 3600000, startedAt: at - 86400000, seen: {} };
+  for (const source of ["upbit", "bithumb"]) {
+    const fresh = { ...upbit(1, "알파(AAA) 원화 마켓 추가"), publicationDateTime: "2026-12-15 19:00:00" };
+    const stale = { ...fresh, id: 2, first_listed_at: new Date(at - 11 * 60000).toISOString(),
+      publicationDateTime: "2026-12-15 18:49:00", listed_at: new Date(at).toISOString(), modifyDateTime: "2026-12-15 19:00:00" };
+    const result = collectFastExchangeNotice({ [source]: old }, source, [stale, fresh], at);
+    assert.deepEqual(result.events.map(event => event.symbols), [["AAA"]]);
+    assert.equal(result.events[0].id.includes(":1:"), true);
+    assert.equal(collectFastExchangeNotice(result.sources, source, [stale, fresh], at + 1000).events.length, 0);
+    assert.equal(collectFastExchangeNotice({}, source, [fresh], at).events.length, 0);
+  }
+});
+
+test("one mixed listing alerts every KRW asset; revisions alert only newly added KRW assets", async () => {
+  const title = "알파(AAA), 베타(BBB), 감마(CCC), 델타(DDD) 신규 거래지원 안내";
+  const table = markets => "<table><tr><th>자산</th><th>마켓</th></tr>" + markets.map(([s, m]) => `<tr><td>(${s})</td><td>${m}</td></tr>`).join("") + "</table>";
+  let row = { ...upbit(9, title), listed_at: new Date(at).toISOString(),
+    body: table([["AAA", "KRW BTC"], ["BBB", "BTC"], ["CCC", "KRW"], ["DDD", "KRW BTC USDT"]]) };
+  const fetcher = async () => Response.json({ data: row });
+  let result = await collectUpbitPoll({ upbit: { checkedAt: at - 1000, startedAt: at - 60000, seen: {} } }, [row], at, fetcher);
+  assert.deepEqual(result.events[0].symbols, ["AAA", "CCC", "DDD"]);
+  row = { ...row, listed_at: new Date(at + 1000).toISOString(), body: table([["AAA", "KRW BTC"], ["BBB", "BTC KRW"], ["CCC", "KRW"], ["DDD", "KRW BTC USDT"]]) };
+  result = await collectUpbitPoll(result.sources, [row], at + 1000, fetcher);
+  assert.deepEqual(result.events[0].symbols, ["BBB"]);
+  row = { ...row, listed_at: new Date(at + 2000).toISOString() };
+  result = await collectUpbitPoll(result.sources, [row], at + 2000, fetcher);
+  assert.equal(result.events.length, 0);
+});
 
 test("Upbit mixed-market tables include only the assets actually being listed in KRW", () => {
   const item = upbit(1, "알파(AAA), 베타(BBB), 감마(CCC) 신규 거래지원 안내", `<table><tr><th>디지털 자산</th><th>마켓</th></tr>
