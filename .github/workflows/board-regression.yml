@@ -92,7 +92,7 @@ jobs:
         run: |
           node .github/scripts/verify-commit-privacy.cjs
           node security-policy.cjs
-          node --test server-auth/chain-monitor.test.mjs server-auth/chain-alerts.test.mjs server-auth/exchange-notices.test.mjs
+          node --test server-auth/chain-monitor.test.mjs server-auth/chain-alerts.test.mjs server-auth/exchange-notices.test.mjs server-auth/fast-notices.test.mjs
           node --test test_audit_report.cjs test_app_update.cjs test_futures_health.mjs test_comparison_health.cjs comparison-identity.test.cjs server-auth/board-permissions.test.mjs server-auth/security-regression.test.mjs server-auth/backup-regression.test.mjs
       - name: Install isolated browser test tools
         run: |

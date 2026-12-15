@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 
 async function main() {
   const root = __dirname, html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), snapshot = require('./test_market_fixture.cjs')();
-  const token = '12345678:' + 'x'.repeat(35), password = 'TestAdministrator1', errors = [], calls = [];
+  const token = '12345678:' + 'x'.repeat(35), password = 'TestAdministrator1', errors = [], calls = [], accessKey = 'A'.repeat(40), secretKey = 'S'.repeat(40);
   let status = { configured: false, connected: false, enabled: false }, ready = false, delayed = false, release;
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH || process.env.CHROME_PATH });
   try {
@@ -36,6 +36,11 @@ async function main() {
             exchangeNoticeVersion: 1, exchangeSources: Object.fromEntries(['upbit', 'bithumb', 'binance_spot', 'binance_futures', 'binance_tags'].map(source => [source, { checkedAt: Date.now(), error: '' }])) };
         }
         if (action === 'enabled') status = { ...status, enabled: body.enabled };
+        if (action === 'upbit-key') {
+          assert.equal(body.accessKey, accessKey); assert.equal(body.secretKey, secretKey);
+          status = { ...status, upbitKeyConfigured: true, fastNotices: { upbit: { state: 'connected', lastMessageAt: 0, error: '' }, bithumb: { state: 'polling', intervalMs: 2000, checkedAt: Date.now() } } };
+        }
+        if (action === 'upbit-clear') status = { ...status, upbitKeyConfigured: false, fastNotices: { ...status.fastNotices, upbit: { state: 'key_required', error: '' } } };
         if (action === 'clear') status = { configured: false, connected: false, enabled: false };
         return route.fulfill({ json: status });
       }
@@ -64,6 +69,13 @@ async function main() {
     assert.match(await page.locator('#adminChainAlerts h3').innerText(), /블록·거래소/);
     assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /거래소 수집 5\/5/);
     assert.equal(await page.locator('#chainAlertBotLink').isVisible(), false);
+    assert.equal(await page.locator('#upbitNoticeAccessKey').getAttribute('type'), 'password');
+    assert.equal(await page.locator('#upbitNoticeSecretKey').getAttribute('type'), 'password');
+    await page.locator('#upbitNoticeAccessKey').fill(accessKey); await page.locator('#upbitNoticeSecretKey').fill(secretKey);
+    await page.locator('#upbitNoticeSetupForm button').click(); await page.waitForFunction(() => !chainAlertAdminPending && chainAlertAdminStatus?.upbitKeyConfigured);
+    assert.equal(await page.locator('#upbitNoticeAccessKey').inputValue(), ''); assert.equal(await page.locator('#upbitNoticeSecretKey').inputValue(), '');
+    assert.match(await page.locator('#upbitNoticeAdminStatus').innerText(), /실시간 연결됨.*빗썸: 2초 조회 중/);
+    for (const value of [accessKey, secretKey]) assert.equal(await page.evaluate(value => JSON.stringify({ ...localStorage, ...sessionStorage }).includes(value), value), false);
     await page.locator('#chainAlertTestBtn').click(); await page.waitForFunction(() => !chainAlertAdminPending);
     assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /테스트 발송 완료/);
     status.exchangeSources.binance_tags.error = 'notice_unavailable';
@@ -75,8 +87,11 @@ async function main() {
       await page.setViewportSize({ width, height: 1000 }); await page.locator('#adminChainAlerts').scrollIntoViewIfNeeded();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       assert.ok(await page.locator('#chainAlertSetupForm').evaluate(form => form.scrollWidth <= form.clientWidth + 1));
+      assert.ok(await page.locator('#upbitNoticeSetupForm').evaluate(form => form.scrollWidth <= form.clientWidth + 1));
       await page.screenshot({ path: path.join(process.env.MONITOR_QA_DIR || require('node:os').tmpdir(), `chain-alert-settings-${width}.png`) });
     }
+    await page.locator('#upbitNoticeClearBtn').click(); await page.waitForFunction(() => !chainAlertAdminPending && !chainAlertAdminStatus?.upbitKeyConfigured);
+    assert.match(await page.locator('#upbitNoticeAdminStatus').innerText(), /API Key 미연결/);
     await page.locator('#chainAlertClearBtn').click(); await page.waitForFunction(() => !chainAlertAdminPending);
     assert.equal(await page.locator('#chainAlertTestBtn').isDisabled(), true);
     delayed = true;

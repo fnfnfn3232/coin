@@ -78,12 +78,16 @@ function alertTable(storage) {
 export async function chainAlertStatus(storage, now = Date.now()) {
   const config = await storage.get(ALERT_CONFIG);
   const exchanges = await storage.get(ALERT_EXCHANGE_STATE);
+  const fast = await storage.get("chain-alert-fast-status-v1");
   alertTable(storage);
   const pending = config ? storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0 : 0;
   return { configured: Boolean(config), enabled: config?.enabled === true, connected: Boolean(config?.chatId), botUsername: config?.username || "",
     minimumHaltMinutes: Math.min(...HALT_MINUTES.values()), confirmations: 2, recoveryNotifications: false,
-    exchangeNoticeVersion: 2, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
-      .map(([source, value]) => [source, { checkedAt: value.checkedAt || 0, error: value.error || "", transport: value.transport || "direct" }])) : {},
+    upbitKeyConfigured: Boolean(await storage.get("chain-alert-upbit-key-v1")), fastNotices: fast || null,
+    exchangeNoticeVersion: 3, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
+      .map(([source, value]) => [source, source === "bithumb" && fast?.bithumb?.state === "polling" && now - fast.bithumb.checkedAt < 90000
+        ? { checkedAt: Math.max(value.checkedAt || 0, fast.bithumb.checkedAt), error: "", transport: "fast_poll" }
+        : { checkedAt: value.checkedAt || 0, error: value.error || "", transport: value.transport || "direct" }])) : {},
     pairUrl: config && !config.chatId && config.pairUntil > now ? `https://t.me/${config.username}?start=chain_${config.pairNonce}` : "",
     pairUntil: config?.pairUntil || 0, pending, lastSentAt: config?.lastSentAt || 0, lastError: config?.lastError || "" };
 }
@@ -341,13 +345,17 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
   const result = await collectNotices(reusable ? previous.sources : {}, fetcher, now);
   await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG), latest = await tx.get(ALERT_EXCHANGE_STATE);
-    if (current?.id !== config.id || !current.enabled || current.since !== config.since || latest?.checkedAt > now) return;
+    if (current?.id !== config.id || !current.enabled || current.since !== config.since) return;
     if (!reusable && previous) storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, ALERT_EXCHANGE_QUEUE);
     const count = Number(storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0);
     if (count + result.events.length > 4096) throw failure("telegram_queue_full");
-    for (const event of result.events) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    const latestSources = latest?.configId === config.id && latest.since === config.since ? latest.sources || {} : {};
+    const accepted = new Set(Object.keys(result.sources).filter(source => (result.sources[source].checkedAt || 0) >= (latestSources[source]?.checkedAt || 0)
+      && (result.sources[source].attemptedAt || 0) >= (latestSources[source]?.attemptedAt || 0)));
+    for (const event of result.events.filter(event => accepted.has(event.source))) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
       `${config.id}:exchange:${event.id}`, config.id, formatNotice(event), event.detectedAt, now, 0, ALERT_EXCHANGE_QUEUE);
-    await tx.put(ALERT_EXCHANGE_STATE, { configId: config.id, since: config.since, checkedAt: now, sources: result.sources });
+    await tx.put(ALERT_EXCHANGE_STATE, { configId: config.id, since: config.since, checkedAt: Math.max(now, latest?.checkedAt || 0),
+      sources: { ...latestSources, ...Object.fromEntries([...accepted].map(source => [source, result.sources[source]])) } });
   });
   await flushAlertQueue(storage, env, config, [ALERT_EXCHANGE_QUEUE], fetcher, now);
 }

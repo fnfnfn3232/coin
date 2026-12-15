@@ -12,6 +12,7 @@ const noticeClean = value => String(value || "").replace(/[\r\n\t]+/g, " ").trim
 const noticeUnique = values => [...new Set(values)].filter(noticeSymbol);
 const noticeTickers = text => noticeUnique([...text.matchAll(/\(([\p{L}\p{N}]{1,30})\)/gu)].map(match => match[1]));
 const noticePairs = text => noticeUnique([...text.matchAll(/(?<![\p{L}\p{N}])([\p{L}\p{N}]{1,30}?)\s*\/?\s*USDT\b/gu)].map(match => match[1]));
+const upbitNoticeIdentity = item => /^(?:\d{1,16}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(String(item.uuid || "")) ? String(item.uuid).toLowerCase() : String(item.id);
 
 function noticeUnescape(value) {
   return String(value || "").replace(/&(?:amp|lt|gt|quot|apos|nbsp);|&#(?:x[0-9a-f]+|\d+);/gi, entity => {
@@ -51,7 +52,7 @@ function noticePublished(item, source) {
 
 function noticeEvent(source, item, kind, symbols, now, detail = "") {
   if (!symbols.length) return null;
-  const id = source === "upbit" || source === "bithumb" ? String(item.id) : String(item.code);
+  const id = source === "upbit" ? upbitNoticeIdentity(item) : source === "bithumb" ? String(item.id) : String(item.code);
   const url = source === "upbit" ? `https://www.upbit.com/service_center/notice?id=${id}`
     : source === "bithumb" ? `https://feed.bithumb.com/notice/${id}` : `https://www.binance.com/en/support/announcement/detail/${id}`;
   return { id: `${source}:${id}:${kind}`, source, kind, symbols, title: noticeClean(item.title).slice(0, 400), url,
@@ -162,9 +163,10 @@ function noticeTagMarkets(payload) {
   return Object.fromEntries(rows.map(row => [row.baseAsset, row.tags.includes("Monitoring")]));
 }
 
-export async function collectExchangeNotices(previous = {}, fetcher = fetch, now = Date.now(), relay = {}) {
+export async function collectExchangeNotices(previous = {}, fetcher = fetch, now = Date.now(), relay = {}, skipSources = []) {
   const sources = { ...previous }, events = [];
   for (const [source, url] of Object.entries(NOTICE_SOURCES)) {
+    if (skipSources.includes(source)) continue;
     const old = previous[source] || {};
     if (now - (old.attemptedAt || 0) < 55000) continue;
     const next = { ...old, attemptedAt: now, error: "" };
@@ -202,13 +204,14 @@ export async function collectExchangeNotices(previous = {}, fetcher = fetch, now
         const rows = noticeList(payload, source), seen = { ...(old.seen || {}) };
         let remaining = 8;
         for (const item of [...rows].reverse()) {
-          const id = String(source.startsWith("binance") ? item.code : item.id);
+          const id = source === "upbit" ? upbitNoticeIdentity(item) : String(source.startsWith("binance") ? item.code : item.id);
+          if (source === "upbit" && id !== String(item.id) && seen[String(item.id)]) { seen[id] = seen[String(item.id)]; continue; }
           if (seen[id]) continue;
           if (!old.checkedAt || !noticeCandidate(source, item.title)) { seen[id] = now; continue; }
           if (!remaining--) continue;
           let detail = item;
           if (source === "upbit" || source.startsWith("binance")) {
-            const detailUrl = source === "upbit" ? `https://pub-info.upbit.com/api/v1/announcements/${id}` : `${NOTICE_CMS}/detail/query?articleCode=${id}`;
+            const detailUrl = source === "upbit" ? `https://pub-info.upbit.com/api/v1/announcements/${item.id}` : `${NOTICE_CMS}/detail/query?articleCode=${id}`;
             let response;
             try { response = await noticeJson(detailUrl, fetcher); }
             catch (error) {
@@ -216,7 +219,7 @@ export async function collectExchangeNotices(previous = {}, fetcher = fetch, now
               response = await noticeJson(detailUrl.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher);
             }
             detail = response?.data;
-            if (!detail || (source === "upbit" ? String(detail.id) !== id : detail.code !== id) || typeof detail.body !== "string") throw new Error("notice_detail_invalid");
+            if (!detail || (source === "upbit" ? upbitNoticeIdentity(detail) !== id : detail.code !== id) || typeof detail.body !== "string") throw new Error("notice_detail_invalid");
           }
           const published = noticePublished(detail, source);
           if (!published || published > now + 60000) throw new Error("notice_date_invalid");
@@ -231,6 +234,59 @@ export async function collectExchangeNotices(previous = {}, fetcher = fetch, now
     sources[source] = next;
   }
   return { sources, events };
+}
+
+export function normalizeBithumbNotices(payload, now = Date.now()) {
+  if (!Array.isArray(payload) || !payload.length || payload.length > 20) throw new Error("notice_feed_invalid");
+  const rows = payload.map(item => {
+    const url = new URL(item?.pc_url || "https://invalid.invalid"), match = url.pathname.match(/^\/notice\/(\d{1,16})$/);
+    if (url.protocol !== "https:" || url.hostname !== "feed.bithumb.com" || url.username || url.password || !match
+      || typeof item.title !== "string" || item.title.length > 1000 || !Array.isArray(item.categories) || item.categories.length > 10
+      || item.categories.some(category => typeof category !== "string") || typeof item.published_at !== "string") throw new Error("notice_feed_invalid");
+    const row = { id: match[1], title: item.title, categoryName1: item.categories.includes("이벤트") ? "이벤트" : item.categories[0] || "",
+      publicationDateTime: item.published_at, modifyDateTime: typeof item.modified_at === "string" ? item.modified_at : item.published_at };
+    const publishedAt = noticePublished(row, "bithumb");
+    if (!publishedAt || publishedAt > now + 60000) throw new Error("notice_date_invalid");
+    return row;
+  });
+  if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error("notice_feed_invalid");
+  return rows;
+}
+
+export async function resolveUpbitStreamNotice(message, fetcher = fetch, now = Date.now()) {
+  if (message?.type !== "announcement" || !["CREATED", "UPDATED"].includes(message.event_type) || message.category !== "trade") return null;
+  const id = String(message.uuid || ""), url = new URL(message.url || "https://invalid.invalid");
+  if (!/^(?:\d{1,16}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(id)
+    || url.protocol !== "https:" || !["upbit.com", "www.upbit.com"].includes(url.hostname) || url.pathname !== "/service_center/notice"
+    || url.username || url.password || url.searchParams.get("id")?.toLowerCase() !== id.toLowerCase() || typeof message.title !== "string") throw new Error("notice_stream_invalid");
+  const publishedAt = Date.parse(message.first_listed_at || message.listed_at);
+  if (!publishedAt || publishedAt > now + 60000 || now - publishedAt > 7 * 86400000) throw new Error("notice_stream_invalid");
+  if (typeof message.body === "string") return { id, uuid: id, title: message.title, body: message.body, first_listed_at: new Date(publishedAt).toISOString() };
+  let payload;
+  try { payload = await noticeJson(NOTICE_SOURCES.upbit, fetcher); noticeList(payload, "upbit"); }
+  catch { payload = await noticeJson(NOTICE_SOURCES.upbit.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher); noticeList(payload, "upbit"); }
+  const row = payload.data.notices.find(item => upbitNoticeIdentity(item) === id.toLowerCase());
+  if (!row) throw new Error("notice_stream_body_pending");
+  const endpoint = `https://pub-info.upbit.com/api/v1/announcements/${row.id}`;
+  let detail;
+  try { detail = (await noticeJson(endpoint, fetcher)).data; }
+  catch { detail = (await noticeJson(endpoint.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher)).data; }
+  if (!detail || upbitNoticeIdentity(detail) !== id.toLowerCase() || typeof detail.body !== "string") throw new Error("notice_detail_invalid");
+  return detail;
+}
+
+export function collectFastExchangeNotice(previous = {}, source, rows, now = Date.now()) {
+  if (!["upbit", "bithumb"].includes(source) || !Array.isArray(rows) || !rows.length || rows.length > 20) throw new Error("notice_feed_invalid");
+  const old = previous[source] || {}, seen = { ...(old.seen || {}) }, events = [];
+  for (const item of rows) {
+    const id = source === "upbit" ? upbitNoticeIdentity(item) : String(item.id), publishedAt = noticePublished(item, source);
+    if (seen[id]) continue;
+    if (old.checkedAt && publishedAt >= old.startedAt && publishedAt <= now + 60000 && now - publishedAt <= 7 * 86400000)
+      events.push(...parseExchangeNotice(source, item, now));
+    seen[id] = now;
+  }
+  return { events, sources: { [source]: { ...old, attemptedAt: now, checkedAt: now, error: "", transport: source === "upbit" ? "websocket" : "fast_poll",
+    startedAt: old.startedAt || now, seen: Object.fromEntries(Object.entries(seen).sort((a, b) => b[1] - a[1]).slice(0, 700)) } } };
 }
 
 export async function buildBinanceNoticeRelay(fetcher = fetch, now = Date.now()) {

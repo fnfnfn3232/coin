@@ -5,7 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
   .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
-  .replace('import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
+  .replace('import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
+  .replace('import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";', (await readFile(new URL("./fast-notices.js", import.meta.url), "utf8")).replace('import { normalizeBithumbNotices, resolveUpbitStreamNotice } from "./exchange-notices.js";', ''))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
@@ -166,6 +167,20 @@ test('exchange relay uploads require repository OIDC, validate the schema and ca
   assert.equal((await send({ version: 1, sources: { binance_tags: older } })).status, 200);
   const stored = await f.storage.get('chain-alert-exchange-relay-v1');
   assert.equal(stored.sources.binance_tags.checkedAt, checkedAt); assert.equal(stored.sources.binance_tags.markets.ASSET0, false);
+});
+
+test('Upbit announcement keys require fresh administrator authentication and never return either credential', async () => {
+  const f = await fixture(), path = '/api/admin/chain-alerts/upbit-key';
+  const accessKey = 'A'.repeat(40), secretKey = 'S'.repeat(40);
+  assert.equal((await f.request(path, 'POST', { accessKey, secretKey }, '')).status, 401);
+  assert.equal((await f.request(path, 'POST', { accessKey, secretKey }, f.adminToken)).status, 401);
+  const response = await f.request(path, 'POST', { accessKey, secretKey, adminPassword: f.adminPassword }, f.adminToken);
+  assert.equal(response.status, 200);
+  const raw = await response.text(); assert.doesNotMatch(raw, new RegExp(`${accessKey}|${secretKey}`));
+  assert.ok(await f.storage.get('chain-alert-upbit-key-v1'));
+  assert.equal(JSON.stringify(await f.storage.get('chain-alert-upbit-key-v1')).includes(secretKey), false);
+  assert.equal((await f.request('/api/admin/chain-alerts/upbit-clear', 'POST', { adminPassword: f.adminPassword }, f.adminToken)).status, 200);
+  assert.equal(await f.storage.get('chain-alert-upbit-key-v1'), undefined);
 });
 
 test('Telegram alert settings require active login and a fresh administrator password, never a role or supplied chat ID alone', async () => {

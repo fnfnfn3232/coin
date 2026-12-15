@@ -383,13 +383,13 @@ test("exchange notices share the paired bot but not chain valuation, halt or rec
   await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
   assert.equal(f.calls.length, 2, "the existing chain halt still reaches the same bot");
   const status = await chainAlertStatus(f.storage, f.now());
-  assert.equal(status.exchangeNoticeVersion, 2); assert.equal(status.exchangeSources.upbit.checkedAt, f.now());
+  assert.equal(status.exchangeNoticeVersion, 3); assert.equal(status.exchangeSources.upbit.checkedAt, f.now());
   assert.equal(JSON.stringify(status).includes(f.token), false);
 });
 
 test("rate-limited exchange notices survive chain cleanup and retry independently of chain health", async () => {
   const f = fixture(); await f.connect(); f.fail(429);
-  const collect = async () => ({ sources: {}, events: [exchangeEvent(f.now())] });
+  const collect = async () => ({ sources: { upbit: { checkedAt: f.now() } }, events: [exchangeEvent(f.now())] });
   await deliverExchangeAlerts(f.storage, f.env, collect, exchangeNoticeText, f.fetcher, f.now());
   assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 1);
   f.fail(0); f.advance(120000);
@@ -421,4 +421,21 @@ test("re-enabling exchange alerts establishes a new quiet baseline and discards 
   await deliverExchangeAlerts(f.storage, f.env, async previous => { baseline = previous; return { sources: {}, events: [] }; }, exchangeNoticeText, f.fetcher, f.now());
   assert.deepEqual(baseline, {}); assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
   assert.equal(f.calls.length, 1, "the old queued notice must not be sent after a pause");
+});
+
+test("slow minute collection cannot overwrite fast-source checkpoints or starve an unrelated Binance notice", async () => {
+  const f = fixture(); await f.connect(); let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const oldAt = f.now();
+  const slow = deliverExchangeAlerts(f.storage, f.env, async () => {
+    await gate;
+    return { sources: { bithumb: { checkedAt: oldAt, attemptedAt: oldAt, seen: { old: oldAt } }, binance_spot: { checkedAt: oldAt, attemptedAt: oldAt } },
+      events: [{ id: 'binance:notice', source: 'binance_spot', kind: 'binance_usdt_listing', symbols: ['AAA'], title: 'New AAA/USDT', url: 'https://www.binance.com/en/support/announcement/detail/' + 'a'.repeat(32), publishedAt: oldAt, detectedAt: oldAt }] };
+  }, exchangeNoticeText, f.fetcher, oldAt);
+  await Promise.resolve(); f.advance(2000);
+  await deliverExchangeAlerts(f.storage, f.env, async () => ({ sources: { bithumb: { checkedAt: f.now(), attemptedAt: f.now(), seen: { latest: f.now() } } }, events: [] }), exchangeNoticeText, f.fetcher, f.now());
+  release(); await slow;
+  const stored = await f.storage.get('chain-alert-exchange-state-v1');
+  assert.deepEqual(stored.sources.bithumb.seen, { latest: f.now() }); assert.equal(stored.sources.binance_spot.checkedAt, oldAt);
+  assert.equal(f.calls.length, 1); assert.match(f.calls[0].body.text, /바이낸스 USDT 현물/);
 });

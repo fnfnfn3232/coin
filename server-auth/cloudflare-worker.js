@@ -2,7 +2,8 @@ import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
 import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";
-import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay } from "./exchange-notices.js";
+import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice } from "./exchange-notices.js";
+import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -3175,11 +3176,19 @@ export class BoardStore {
     this.chainMonitorPromise = null;
     this.chainAlertDeliveryPromise = null;
     this.exchangeAlertPromise = null;
+    this.fastNotices = new FastExchangeNotices(state, env, (source, rows, now) => deliverExchangeAlerts(state.storage, env,
+      previous => collectFastExchangeNotice(previous, source, rows, now), exchangeNoticeText, fetch, now));
   }
 
+  async alarm() { await this.fastNotices.sync(); }
+
   async refreshExchangeAlerts() {
-    if (!this.exchangeAlertPromise) this.exchangeAlertPromise = deliverExchangeAlerts(this.state.storage, this.env,
-      async (sources, fetcher, now) => collectExchangeNotices(sources, fetcher, now, await this.state.storage.get("chain-alert-exchange-relay-v1")), exchangeNoticeText)
+    if (!this.exchangeAlertPromise) this.exchangeAlertPromise = this.fastNotices.sync().then(() => deliverExchangeAlerts(this.state.storage, this.env,
+      async (sources, fetcher, now) => {
+        const health = this.fastNotices.status(), skip = [];
+        if (health.bithumb.state === "polling" && now - health.bithumb.checkedAt < 15000) skip.push("bithumb");
+        return collectExchangeNotices(sources, fetcher, now, await this.state.storage.get("chain-alert-exchange-relay-v1"), skip);
+      }, exchangeNoticeText))
       .finally(() => { this.exchangeAlertPromise = null; });
     return this.exchangeAlertPromise;
   }
@@ -4826,14 +4835,15 @@ export class BoardStore {
       const exposure = Object.values(await this.readChainAlertExposure(result.rows.filter(row => row.scope === "supported")));
       await this.refreshExchangeAlerts();
       const exchangeStatus = await chainAlertStatus(this.state.storage);
-      return jsonResponse({ implementation: 7, monitorVersion: 15, probeVersion: result.probeVersion, alertFormatVersion: 5,
+      return jsonResponse({ implementation: 7, monitorVersion: 16, probeVersion: result.probeVersion, alertFormatVersion: 5,
         referenceRows: result.rows.filter(row => row.scope === "related").length,
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
         notifications: { configured: alertStatus.configured, connected: alertStatus.connected, enabled: alertStatus.enabled,
           pending: alertStatus.pending, lastError: alertStatus.lastError, minimumHaltMinutes: alertStatus.minimumHaltMinutes,
           confirmations: alertStatus.confirmations, recoveryNotifications: alertStatus.recoveryNotifications,
-          exchangeNoticeVersion: exchangeStatus.exchangeNoticeVersion, exchangeSources: exchangeStatus.exchangeSources },
+          exchangeNoticeVersion: exchangeStatus.exchangeNoticeVersion, exchangeSources: exchangeStatus.exchangeSources,
+          fastNotices: this.fastNotices.status(), upbitKeyConfigured: exchangeStatus.upbitKeyConfigured },
         holdingsCoverage: { targets: exposure.length, quantities: exposure.filter(row => row.quantity !== null).length,
           valuations: exposure.filter(row => row.valueKrw !== null).length },
         backupMonitoring: [...new Map(result.rows.filter(row => row.source === "upbit_backup").map(row => [row.chain,
@@ -6398,15 +6408,20 @@ export class BoardStore {
       );
     }
 
-    if (request.method === "POST" && /^\/api\/admin\/chain-alerts\/(status|setup|connect|test|enabled|clear)$/.test(url.pathname)) {
+    if (request.method === "POST" && /^\/api\/admin\/chain-alerts\/(status|setup|connect|test|enabled|clear|upbit-key|upbit-clear)$/.test(url.pathname)) {
       const access = await this.requireActiveAuth(request);
       if (access) return access;
       const body = await parseJsonBody(request);
       if (typeof body?.adminPassword !== "string" || !body.adminPassword) return jsonResponse({ error: "auth_required" }, 401, this.env);
       const denied = await this.checkAdminPassword(request, body.adminPassword);
       if (denied) return denied;
-      try { return jsonResponse(await manageChainAlerts(this.state.storage, this.env, url.pathname.split("/").at(-1), body), 200, this.env); }
-      catch (error) { return jsonResponse({ error: /^(telegram_[a-z_]+|alert_secret_unavailable)$/.test(error.message) ? error.message : "telegram_unavailable" }, 400, this.env); }
+      try {
+        const action = url.pathname.split("/").at(-1);
+        if (action.startsWith("upbit-")) await manageUpbitNoticeKey(this.state.storage, this.env, action, body);
+        else await manageChainAlerts(this.state.storage, this.env, action, body);
+        await this.fastNotices.sync();
+        return jsonResponse({ ...await chainAlertStatus(this.state.storage), fastNotices: this.fastNotices.status() }, 200, this.env);
+      } catch (error) { return jsonResponse({ error: /^(telegram_[a-z_]+|upbit_key_[a-z_]+|alert_secret_unavailable)$/.test(error.message) ? error.message : "telegram_unavailable" }, 400, this.env); }
     }
 
     if (isProtectedContentPath(url)) {
@@ -6971,7 +6986,7 @@ export default {
       const id = env.BOARD_STORE.idFromName("free-board");
       return env.BOARD_STORE.get(id).fetch(request);
     }
-    if (request.method === "POST" && /^\/api\/admin\/chain-alerts\/(status|setup|connect|test|enabled|clear)$/.test(url.pathname)) {
+    if (request.method === "POST" && /^\/api\/admin\/chain-alerts\/(status|setup|connect|test|enabled|clear|upbit-key|upbit-clear)$/.test(url.pathname)) {
       if (!env.BOARD_STORE) return jsonResponse({ error: "auth_storage_unavailable" }, 503, env);
       const denied = await requireActiveStoredAuth(request, env);
       if (denied) return denied;
