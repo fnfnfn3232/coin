@@ -30,6 +30,7 @@ async function main() {
   let slowAsset = '';
   let releaseSlow;
   let failIssueLists = false;
+  let quotaUntil = 0;
   let detailDelayMs = 0;
   try {
     async function start(role, clock = false) {
@@ -62,6 +63,11 @@ async function main() {
           ok: true, token, expiresAt, role, subject: 'owner', boardReadApproved: true, boardWriteApproved: false,
         }, headers });
         if (url.pathname === '/api/market-data') return route.fulfill({ json: fixture, headers });
+        if (quotaUntil && ['/api/coin-info', '/api/coin-issues'].includes(url.pathname)) {
+          return route.fulfill({ status: 503, json: { error: 'store_duration_limit', retryAt: quotaUntil }, headers });
+        }
+        if (url.pathname === '/api/coin-info') return route.fulfill({ json: { symbol: 'BTC', generatedAt: fixture.generatedAt,
+          info: { ...fixture.coinInfo.BTC, sources: { bithumb: { description: '비트코인 소개 복구' } } } }, headers });
         if (!url.pathname.startsWith('/api/coin-issues')) return route.fulfill({ json: {}, headers });
         const asset = url.searchParams.get('asset');
         const method = route.request().method();
@@ -279,8 +285,12 @@ async function main() {
     await livePage.getByRole('button', { name: '목록', exact: true }).click();
     failIssueLists = true;
     await livePage.clock.fastForward(61000);
-    await livePage.getByText('자동 뉴스 연결 지연 · 기존 글은 유지됩니다.').waitFor();
+    await livePage.getByText(/이전 뉴스 · .* 기준/).waitFor();
     assert.equal(await livePage.getByRole('button', { name: automatic.title, exact: true }).isVisible(), true);
+    await livePage.getByRole('button', { name: automatic.title, exact: true }).click();
+    assert.equal(await livePage.locator('.coin-issue-text').textContent(), automatic.body);
+    await livePage.getByRole('button', { name: '목록', exact: true }).click();
+    await livePage.getByText(/이전 뉴스 · .* 기준/).waitFor();
     failIssueLists = false;
     await livePage.locator('#coinIssuesTab').click();
     await livePage.getByRole('button', { name: seed.title, exact: true }).waitFor();
@@ -494,6 +504,29 @@ async function main() {
     await embeddedMember.page.clock.fastForward(20000);
     assert.equal(telegramRequests.length,afterEmbedExpiry,'expired users never retry or recreate media');
     await embeddedMember.context.close();
+    const outage = await start('member', true);
+    const btcPage = outage.page;
+    btcPage.setDefaultTimeout(8000);
+    posts.set('BTC:bitcoin', [automatic]);
+    quotaUntil = await btcPage.evaluate(() => Date.now() + 90000);
+    await btcPage.evaluate(() => {
+      data.detailsPartial = true;
+      data.coinInfo.BTC = { englishName: 'Bitcoin', koreanName: '비트코인', identityOnly: true };
+      openCoinInfo('BTC');
+    });
+    await btcPage.locator('#coinInfoBody').getByText(/오전 9시/).waitFor();
+    await btcPage.locator('#coinNewsTab').click();
+    await btcPage.locator('#coinIssueError').getByText(/오전 9시/).waitFor();
+    assert.doesNotMatch(await btcPage.locator('#coinIssuesPanel').textContent(), /저장 요청/);
+    await btcPage.clock.fastForward(61000);
+    assert.match(await btcPage.locator('#coinIssueError').textContent(), /오전 9시/);
+    quotaUntil = 0;
+    await btcPage.clock.fastForward(61000);
+    await btcPage.getByRole('button', { name: automatic.title, exact: true }).waitFor();
+    await btcPage.locator('#coinIntroTab').click();
+    await btcPage.locator('#coinInfoBody').getByText('비트코인 소개 복구').waitFor();
+    assert.doesNotMatch(await btcPage.evaluate(() => coinIssueError(new Error('offline'), '뉴스')), /저장/);
+    await outage.context.close();
     assert.deepEqual(errors, []);
     console.log('PASS: instant articles, bounded bodies, admin CRUD, automatic news, XSS, drafts, responsive Telegram click-only embeds, trusted-frame messages, retries, tab/list/modal teardown and expiry/logout privacy');
   } finally { await browser.close(); }

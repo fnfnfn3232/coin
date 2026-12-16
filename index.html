@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-hiz0Au0928x5Bn4/M8heFAvdkFUXkFb+x3ie/69S1Ks='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-uPmLUMUfg2ICAQwqCZbCgmatDvVp8daYo4aAu9KR+4M='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -8413,6 +8413,8 @@
       const coinIssuesPending = new Map();
       const coinIntroductionRequests = new Map();
       const coinIssuesRetryAt = new Map();
+      const storeLimitMessage = "서버 일일 실행 한도에 도달했습니다. 한국 시간 오전 9시에 초기화됩니다.";
+      let storeRetryAt = 0;
       let coinDetailGeneration = 0;
       let coinIntroRestorePromise = null;
       const coinInfoTitle = document.getElementById("coinInfoTitle");
@@ -8710,6 +8712,9 @@
           const error = new Error(message);
           error.status = response.status;
           error.payload = payload;
+          if (message === "store_duration_limit" && Number.isSafeInteger(payload.retryAt)) {
+            storeRetryAt = Math.min(payload.retryAt, Date.now() + 86400000);
+          }
           if (
             response.status === 401
             && message === "auth_required"
@@ -8721,6 +8726,7 @@
           }
           throw error;
         }
+        if (storeRetryAt && /^\/api\/(session|coin-info|coin-issues|market-data)(?:[/?]|$)/.test(path)) storeRetryAt = 0;
         syncServerSession(payload);
         return payload;
       }
@@ -9232,6 +9238,7 @@
 
       function getEmailLoginErrorMessage(error) {
         const message = String(error?.message || "");
+        if (message === "store_duration_limit") return storeLimitMessage;
         const retryAfter = Math.max(1, Math.ceil(Number(error?.payload?.retryAfterSeconds) || 0));
         if (message === "email_otp_expired") return "인증번호가 만료되었습니다. 새 코드를 받아 주세요.";
         if (message === "invalid_email_otp") {
@@ -9342,7 +9349,7 @@
           } catch (error) {
             lastError = error;
             const status = Math.max(0, Math.floor(Number(error?.status) || 0));
-            if (status > 0 && status < 500) throw error;
+            if (error?.message === "store_duration_limit" || (status > 0 && status < 500)) throw error;
           }
         }
         throw lastError || new Error("session_verification_failed");
@@ -15040,6 +15047,7 @@
       }
 
       function getLoginErrorMessage(error) {
+        if (error?.message === "store_duration_limit") return storeLimitMessage;
         if (Number(error?.status) === 429 || error?.payload?.error === "too_many_login_attempts") {
           const retryMs = Math.max(60, Number(error?.payload?.retryAfterSeconds) || 30 * 60) * 1000;
           return `로그인 시도가 너무 많습니다. ${formatRemainingLockTime(retryMs)} 후 다시 시도해 주세요.`;
@@ -15094,7 +15102,8 @@
             } else {
               renderLockTtl();
               showSiteLock();
-              lockError.textContent = "인증 서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
+              lockError.textContent = error?.message === "store_duration_limit" ? storeLimitMessage
+                : "인증 서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
             }
             return false;
           }
@@ -16389,7 +16398,18 @@
             }
           }
           if (!access.allowed() || coinIssuesPending.get(key) !== pending) throw new Error("retired_coin_issue_request");
-          const payload = await fetchServerAuth(`/api/coin-issues?asset=${encodeURIComponent(asset)}&page=${page}&section=${section}`, { method: "GET" });
+          let payload;
+          try {
+            payload = await fetchServerAuth(`/api/coin-issues?asset=${encodeURIComponent(asset)}&page=${page}&section=${section}`, { method: "GET" });
+          } catch (error) {
+            // A stale news page is only a fallback for transport failures, never for denied access or manual issues.
+            if (fresh || section !== "news" || (error.status && error.status < 500) || !access.allowed()) throw error;
+            const previous = cached || await window.BlockscopeCoinDetailCache?.read("issues3:" + key, access.owner, 86400000, access.allowed);
+            const age = Date.now() - previous?.at;
+            if (!access.allowed() || coinIssuesPending.get(key) !== pending || !(age >= 0 && age < 86400000)
+              || !previous.payload?.items?.length || previous.payload.page !== page) throw error;
+            return { ...previous.payload, cachedNewsAt: previous.at, newsSyncDelayed: true };
+          }
           if (!Array.isArray(payload.items) || !Number.isInteger(payload.total)) throw new Error("invalid_issue_response");
           if (access.allowed() && coinIssuesPending.get(key) === pending) {
             const at = Date.now();
@@ -16405,7 +16425,7 @@
       }
 
       function primeCoinIssueList(info) {
-        if (!canReadCoinIssueCache() || !navigator.onLine || coinIssuesPending.size >= 2) return;
+        if (!canReadCoinIssueCache() || !navigator.onLine || coinIssuesPending.size >= 2 || storeRetryAt > Date.now()) return;
         const asset = coinIssueAssetKey(info);
         const epoch = coinDetailGeneration;
         for (const section of ["news", "issues"]) {
@@ -16445,9 +16465,12 @@
           coinLogoIndex = null;
           refreshOpenCoinInfo();
           if (!cached) window.BlockscopeCoinDetailCache?.write("intro:" + symbol, access.owner, payload, Date.now(), getServerAuthTokenExpiry(), access.allowed);
-        }).catch(() => {
+        }).catch(error => {
           if (access.allowed() && needsCoinIntroduction(symbol) && (!data.coinInfo?.[symbol] || data.coinInfo[symbol].identityOnly)
-            && coinIssuesView?.symbol === symbol) coinInfoBody.innerHTML = '<p class="muted" role="status">소개 자료를 불러오지 못했습니다.</p><button type="button" data-coin-intro-retry>다시 시도</button>';
+            && coinIssuesView?.symbol === symbol) {
+            const message = error?.message === "store_duration_limit" ? storeLimitMessage : "소개 자료를 불러오지 못했습니다.";
+            coinInfoBody.innerHTML = `<p class="muted" role="status">${escapeHtml(message)}</p><button type="button" data-coin-intro-retry>다시 시도</button>`;
+          }
         }).finally(() => { if (coinIntroductionRequests.get(symbol) === pending) coinIntroductionRequests.delete(symbol); });
         coinIntroductionRequests.set(symbol, pending);
         return pending;
@@ -16459,7 +16482,8 @@
         return window.BlockscopeCoinDetailCache?.removePrefix(comparisonCacheOwner(), "issues3:" + asset + ":");
       }
 
-      function coinIssueError(error) {
+      function coinIssueError(error, reading = "") {
+        if (error?.message === "store_duration_limit") return storeLimitMessage;
         return ({
           invalid_password: "관리자 비밀번호가 올바르지 않습니다.",
           admin_password_required: "관리자 비밀번호를 입력해 주세요.",
@@ -16471,7 +16495,8 @@
           issue_limit: "이 코인의 글 저장 한도에 도달했습니다.",
           automatic_issue_read_only: "자동등록 글은 출처를 유지합니다. 의견은 이슈에서 새 글로 작성해 주세요.",
           login_locked: "비밀번호 확인이 잠시 제한되었습니다. 나중에 다시 시도해 주세요.",
-        })[error?.message] || "요청을 완료하지 못했습니다. 저장 요청이었다면 목록에서 결과를 확인해 주세요.";
+        })[error?.message] || (reading ? `${reading}를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.`
+          : "요청을 완료하지 못했습니다. 저장 요청이었다면 목록에서 결과를 확인해 주세요.");
       }
 
       function setCoinInfoTab(section) {
@@ -16492,10 +16517,14 @@
         document.getElementById("coinIssuesPanel").hidden = !issues;
         document.getElementById("coinIssuesPanel").setAttribute("aria-labelledby", issues ? ids[section] : "coinIssuesTab");
         if (!issues && view?.mode === "edit") view.mode = "list";
+        if (!issues && view && storeRetryAt <= Date.now() && coinInfoBody.querySelector("[data-coin-intro-retry]")) {
+          requestCoinIntroduction(view.symbol, view.fallbackRow);
+        }
         if (issues) {
           if (view.section !== section) {
             view.request++;
-            Object.assign(view, { section, page: 1, items: [], total: 0, post: null, loaded: false, mode: "list", loading: false, error: "" });
+            Object.assign(view, { section, page: 1, items: [], total: 0, post: null, loaded: false, mode: "list", loading: false, error: "",
+              cachedNewsAt: 0, newsSyncDelayed: false });
             view.details.clear(); view.pendingDetails.clear();
           }
           const cache = coinIssuesCache.get(coinIssueListKey(view.asset, view.page, view.section));
@@ -16545,7 +16574,8 @@
             ${view.error ? button("retry", "다시 시도") : view.items.length ? `<ul class="coin-issues-list">${view.items.map(post =>
               `<li><button type="button" data-coin-issue-id="${escapeAttr(post.id)}">${escapeHtml(post.title)}</button>
                 <time datetime="${new Date(post.createdAt).toISOString()}">${escapeHtml(attribution(post))} · ${escapeHtml(coinIssueDate(post.createdAt))}</time></li>`).join("")}</ul>` : `<p class="muted">등록된 ${heading}가 없습니다.</p>`}
-            ${view.newsSyncDelayed ? '<p class="muted" role="status">자동 뉴스 연결 지연 · 기존 글은 유지됩니다.</p>' : ""}
+            ${view.cachedNewsAt ? `<p class="muted" role="status">이전 뉴스 · ${escapeHtml(coinIssueDate(view.cachedNewsAt))} 기준</p>`
+              : view.newsSyncDelayed ? '<p class="muted" role="status">자동 뉴스 연결 지연 · 기존 글은 유지됩니다.</p>' : ""}
             ${view.total > 10 ? `<div class="coin-issue-actions">${view.page > 1 ? button("previous", "이전") : ""}
               <span>${view.page} / ${Math.ceil(view.total / 10)}</span>${view.page * 10 < view.total ? button("next", "다음") : ""}</div>` : ""}`;
         }
@@ -16662,7 +16692,8 @@
       function cachedCoinIssue(view, id) {
         const cached = view.details.get(id);
         const age = cached ? Date.now() - cached.at : -1;
-        return age >= 0 && age < 60000 ? cached.post : null;
+        const previousNews = view.section === "news" && view.cachedNewsAt && cached?.at === view.cachedNewsAt;
+        return age >= 0 && age < (previousNews ? 86400000 : 60000) ? cached.post : null;
       }
 
       function fetchCoinIssuePost(view, id) {
@@ -16702,12 +16733,13 @@
           const payload = id ? { post: await fetchCoinIssuePost(view, id) }
             : cached && Date.now() - cached.at < 60000 ? cached.payload
             : await requestCoinIssueList(view.asset, view.page, fresh, view.section);
-          if (coinIssuesView !== view || view.request !== request || !siteAuthConfirmed || isSiteLocked()) return;
+          if (coinIssuesView !== view || view.request !== request || !canReadCoinIssueCache()) return;
           if (id ? !payload.post || typeof payload.post.body !== "string"
             : !Array.isArray(payload.items) || !Number.isInteger(payload.total)) throw new Error("invalid_issue_response");
           if (id) { view.post = payload.post; view.mode = "read"; }
           else {
-            const validatedAt = coinIssuesCache.get(coinIssueListKey(view.asset, view.page, view.section))?.at || Date.now();
+            view.cachedNewsAt = view.section === "news" ? payload.cachedNewsAt || 0 : 0;
+            const validatedAt = view.cachedNewsAt || coinIssuesCache.get(coinIssueListKey(view.asset, view.page, view.section))?.at || Date.now();
             const included = new Map((Array.isArray(payload.includedPosts) ? payload.includedPosts : [])
               .filter(post => post && typeof post.body === "string").map(post => [post.id, post]));
             const details = new Map();
@@ -16721,14 +16753,14 @@
             if (Number.isSafeInteger(payload.page) && payload.page >= 1 && payload.page <= Math.max(1, Math.ceil(payload.total / 10))) view.page = payload.page;
             view.newsSyncDelayed = payload.newsSyncDelayed === true;
             view.mode = "list";
-            coinIssuesCache.set(coinIssueListKey(view.asset, view.page, view.section), { payload, at: validatedAt });
+            if (!view.cachedNewsAt) coinIssuesCache.set(coinIssueListKey(view.asset, view.page, view.section), { payload, at: validatedAt });
             if (coinIssuesCache.size > 100) coinIssuesCache.delete(coinIssuesCache.keys().next().value);
           }
           view.loaded = true;
         } catch (error) {
           if (coinIssuesView !== view || view.request !== request) return;
           if (background) view.newsSyncDelayed = true;
-          else view.error = coinIssueError(error);
+          else view.error = coinIssueError(error, view.section === "news" ? "뉴스" : "이슈");
         } finally {
           if (coinIssuesView === view && view.request === request) { view.loading = false; renderCoinIssues(); }
         }
@@ -16785,11 +16817,14 @@
       document.getElementById("coinNewsTab").addEventListener("click", () => setCoinInfoTab("news"));
       setInterval(() => {
         const view = coinIssuesView;
-        if (!view?.loaded || view.mode !== "list" || view.loading || view.busy || document.hidden || !navigator.onLine
-          || !siteAuthConfirmed || isSiteLocked() || coinInfoModal.classList.contains("hidden")
-          || document.getElementById("coinIssuesPanel").hidden) return;
+        if (!view || view.mode !== "list" || view.loading || view.busy || document.hidden || !navigator.onLine
+          || !siteAuthConfirmed || isSiteLocked() || coinInfoModal.classList.contains("hidden") || storeRetryAt > Date.now()) return;
+        if (document.getElementById("coinIssuesPanel").hidden) {
+          if (coinInfoBody.querySelector("[data-coin-intro-retry]")) requestCoinIntroduction(view.symbol, view.fallbackRow);
+          return;
+        }
         const cache = coinIssuesCache.get(coinIssueListKey(view.asset, view.page, view.section));
-        if (!cache || Date.now() - cache.at >= 60000) loadCoinIssues("", true);
+        if (!view.loaded || !cache || Date.now() - cache.at >= 60000) loadCoinIssues("", view.loaded && !view.error);
       }, 60000);
       document.querySelector(".coin-info-tabs").addEventListener("keydown", event => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
