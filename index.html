@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-uPmLUMUfg2ICAQwqCZbCgmatDvVp8daYo4aAu9KR+4M='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-iukB+e6U8a2qTQmI5KfKEandkARmOVQUSF80nxDIUvU='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -8413,8 +8413,6 @@
       const coinIssuesPending = new Map();
       const coinIntroductionRequests = new Map();
       const coinIssuesRetryAt = new Map();
-      const storeLimitMessage = "서버 일일 실행 한도에 도달했습니다. 한국 시간 오전 9시에 초기화됩니다.";
-      let storeRetryAt = 0;
       let coinDetailGeneration = 0;
       let coinIntroRestorePromise = null;
       const coinInfoTitle = document.getElementById("coinInfoTitle");
@@ -8666,6 +8664,9 @@
           xhr.send(options.body);
         });
       }
+
+      const storeLimitMessage = "서버 일일 실행 한도에 도달했습니다. 한국 시간 오전 9시에 초기화됩니다.";
+      let storeRetryAt = 0;
 
       async function fetchServerAuth(path, options = {}) {
         const { timeoutMs: requestTimeoutMs, skipAuthorization = false, onUploadProgress, ...fetchOptions } = options;
