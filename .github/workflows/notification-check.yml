@@ -25,6 +25,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Verify shared store, Bitcoin introduction and news index
+        if: inputs.send_test != true
+        run: node .github/scripts/check-delivery.mjs
       - name: Verify Telegram API connectivity
         if: inputs.send_test != true
         run: node .github/scripts/check-notifications.mjs
