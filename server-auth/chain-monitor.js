@@ -170,12 +170,21 @@ export async function readChainMonitor(storage) {
 }
 
 async function cmWrite(storage, value) {
-  const text = JSON.stringify(value), size = 20000;
-  if (text.length > size * 150) throw new Error("monitor_storage_limit");
+  const text = JSON.stringify(value);
+  if (text.length > 3000000) throw new Error("monitor_storage_limit");
+  // Reduce rows written each minute while keeping legacy string chunks readable.
+  const chunks = [], encoder = new TextEncoder();
+  for (let start = 0; start < text.length;) {
+    let chunk = text.slice(start, start + 60000);
+    if (encoder.encode(JSON.stringify(chunk)).length > 120000) chunk = chunk.slice(0, 30000);
+    if (/[\uD800-\uDBFF]$/.test(chunk)) chunk = chunk.slice(0, -1);
+    chunks.push(chunk);
+    start += chunk.length;
+  }
   await storage.transaction(async tx => {
     const old = await tx.get(CM_KEY);
-    const parts = Math.ceil(text.length / size);
-    for (let i = 0; i < parts; i++) await tx.put(`${CM_KEY}:${i}`, text.slice(i * size, (i + 1) * size));
+    const parts = chunks.length;
+    for (let i = 0; i < parts; i++) await tx.put(`${CM_KEY}:${i}`, chunks[i]);
     for (let i = parts; i < (old?.parts || 0); i++) await tx.delete(`${CM_KEY}:${i}`);
     await tx.put(CM_KEY, { parts });
   });
@@ -189,7 +198,10 @@ async function cmJson(fetcher, url, rpc = null, plain = false) {
       headers: { Accept: "application/json", ...(rpc ? { "Content-Type": "application/json" } : {}) },
       ...(rpc ? { method: "POST", body: JSON.stringify(plain ? rpc : { jsonrpc: "2.0", id: 1, ...rpc }) } : {}),
       cf: { cacheTtl: 0, cacheEverything: false } });
-    if (!response.ok) throw new Error(`monitor_upstream_error:${response.status}`);
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(`monitor_upstream_error:${response.status}`);
+    }
     const reader = response.body.getReader(), chunks = [];
     let bytes = 0;
     try {

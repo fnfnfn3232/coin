@@ -3195,8 +3195,10 @@ export class BoardStore {
 
   async refreshChainMonitor() {
     if (!this.chainMonitorPromise) this.chainMonitorPromise = collectChainMonitor(this.state.storage, () => this.readMarketData(), fetch, Date.now(), async (ids, previous, at) => {
-      const shard = this.env.BOARD_STORE.get(this.env.BOARD_STORE.idFromName(`chain-monitor-probe:${ids[0]}`));
-      const response = await shard.fetch(new Request("https://board-store/internal/chain-probe-batch", { method: "POST",
+      // Keep separate, bounded invocations, but share the board's billable wall time.
+      // The batch handler performs only network I/O and never re-enters refreshChainMonitor.
+      const board = this.env.BOARD_STORE.get(this.env.BOARD_STORE.idFromName("free-board"));
+      const response = await board.fetch(new Request("https://board-store/internal/chain-probe-batch", { method: "POST",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, previous, at }) }));
       if (!response.ok) throw new Error("chain_probe_batch_failed");
       return response.json();
@@ -4824,6 +4826,14 @@ export class BoardStore {
   }
 
   async probeComparisonSource(exchange) {
+    if (exchange === "coin_detail") {
+      const intro = await this.handleCoinInfoRequest(new URL("https://board-store/api/coin-info?symbol=BTC"));
+      const { info } = await intro.json();
+      const news = await this.readCoinContentPage("BTC:bitcoin", "news", 1);
+      const introduction = Boolean(info?.sources?.bithumb?.description || info?.sources?.upbit?.mainnetFeature || info?.sources?.upbit?.assetName);
+      const pageItems = news.records.filter(record => JSON.parse(record.summary_json)?.title).length;
+      return jsonResponse({ introduction, totalNews: news.total, pageItems }, 200, this.env);
+    }
     if (exchange === "notification_health" || exchange === "notification_test") {
       try {
         return jsonResponse({ implementation: 7, exchange, notificationHealthVersion: 1,
@@ -6838,7 +6848,16 @@ async function runScheduledBackup(env, scheduledTime = Date.now()) {
   return status;
 }
 
-export default {
+function storeQuotaResponse(error, env) {
+  const message = String(error?.message || "");
+  if (!/duration|GB-s/i.test(message) || !/quota|daily|free tier|limit exceeded|exceeded.*limit/i.test(message)) return null;
+  const retryAt = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
+  const response = jsonResponse({ error: "store_duration_limit", retryAt }, 503, env);
+  response.headers.set("Retry-After", new Date(retryAt).toUTCString());
+  return response;
+}
+
+const workerHandlers = {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return optionsResponse(request, env);
 
@@ -6864,6 +6883,8 @@ export default {
       try {
         return await env.BOARD_STORE.get(id).fetch(new Request(request.url, requestInit));
       } catch (error) {
+        const quota = storeQuotaResponse(error, env);
+        if (quota) return quota;
         return jsonResponse({
           error: "market_data_forward_failed",
           message: String(error?.message || error || "unknown_error").slice(0, 300),
@@ -7114,5 +7135,18 @@ export default {
       return;
     }
     ctx.waitUntil(runScheduledBackup(env, event?.scheduledTime || Date.now()));
+  },
+};
+
+export default {
+  scheduled: workerHandlers.scheduled,
+  async fetch(request, env) {
+    try {
+      return await workerHandlers.fetch(request, env);
+    } catch (error) {
+      const quota = storeQuotaResponse(error, env);
+      if (quota) return quota;
+      throw error;
+    }
   },
 };

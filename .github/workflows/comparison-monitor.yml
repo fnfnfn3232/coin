@@ -38,3 +38,6 @@ jobs:
         run: node --test test_futures_health.mjs test_comparison_health.cjs comparison-identity.test.cjs
       - name: Refresh bulk sources and audit every domestic listing
         run: node .github/scripts/monitor-comparison.mjs
+      - name: Verify Bitcoin introduction and news availability
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: node .github/scripts/check-delivery.mjs

@@ -29,10 +29,11 @@ jobs:
         if: inputs.send_test != true
         run: node .github/scripts/check-delivery.mjs
       - name: Verify Telegram API connectivity
-        if: inputs.send_test != true
+        if: "!cancelled() && inputs.send_test != true"
         run: node .github/scripts/check-notifications.mjs
       - name: Send explicit diagnostic message
         if: inputs.send_test == true
         run: node .github/scripts/check-notifications.mjs --send-test
       - name: Inspect live chain coverage without sending a message
+        if: "!cancelled()"
         run: node .github/scripts/check-notifications.mjs --coverage

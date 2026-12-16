@@ -138,7 +138,66 @@ async function fixture({ read = true, write = false } = {}) {
   return { store, storage, member, request, rawRequest, post, adminToken, memberToken, adminPassword, env };
 }
 
-test('chain probe shards are internal-only and reject arbitrary URLs, batches and stale clocks', async () => {
+test('Bitcoin availability probe checks real introduction and news fields without returning their contents', async () => {
+  const f = await fixture();
+  const path = '/api/market-data?probeComparison=coin_detail';
+  const r = await f.rawRequest(path, 'GET', undefined, f.adminToken, { 'X-Market-Data-Sync': '1' });
+  assert.equal(r.status, 401);
+  f.store.readMarketData = async () => ({ generatedAt: 123, coinInfo: { BTC: {} } });
+  assert.deepEqual(await (await f.store.probeComparisonSource('coin_detail')).json(), { introduction: false, totalNews: 0, pageItems: 0 });
+  f.store.readMarketData = async () => ({ generatedAt: 123, coinInfo: { BTC: { sources: { bithumb: { description: 'private' } } } } });
+  f.store.readCoinContentPage = async (asset, section, page) => {
+    assert.deepEqual([asset, section, page], ['BTC:bitcoin', 'news', 1]);
+    return { total: 1, records: [{ summary_json: JSON.stringify({ title: 'private title' }) }] };
+  };
+  assert.deepEqual(await (await f.store.probeComparisonSource('coin_detail')).json(), { introduction: true, totalNews: 1, pageItems: 1 });
+});
+
+test('shared duration exhaustion is a recoverable service outage, never an auth rejection or raw exception', async () => {
+  const f = await fixture();
+  f.env.BOARD_STORE.get = () => ({ fetch: async () => { throw new Error('Exceeded daily Durable Objects duration limit: private'); } });
+  for (const path of ['/api/session', '/api/coin-info?symbol=BTC', '/api/coin-issues?asset=BTC%3Abitcoin&section=news']) {
+    const r = await f.request(path);
+    assert.equal(r.status, 503);
+    assert.equal(r.headers.get('Access-Control-Allow-Origin'), f.env.FRONTEND_ORIGIN);
+    const retryAt = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
+    assert.equal(Date.parse(r.headers.get('Retry-After')), retryAt);
+    assert.deepEqual(await r.json(), { error: 'store_duration_limit', retryAt });
+  }
+  assert.equal((await f.request('/api/coin-info?symbol=BTC', 'GET', undefined, '')).status, 401);
+  f.env.BOARD_STORE.get = () => ({ fetch: async () => { throw new Error('unrelated error'); } });
+  await assert.rejects(f.request('/api/session'), /unrelated error/);
+});
+
+test('a full monitor cycle uses one billable board object for all bounded probe batches', async () => {
+  const f = await fixture(), original = globalThis.fetch, batches = [];
+  const chains = ['Ethereum', 'Solana', 'Arbitrum', 'Optimism', 'Base', 'Bitcoin', 'Sui', 'Polygon', 'Kaia', 'Avalanche C-Chain'];
+  const markets = chains.map((name, i) => ({ market: 'KRW-ASSET' + i, korean_name: name, english_name: name }));
+  f.store.readMarketData = async () => null;
+  f.env.BOARD_STORE.idFromName = name => name;
+  f.env.BOARD_STORE.get = name => ({ fetch: async request => {
+    batches.push({ name, ids: (await request.clone().json()).ids });
+    return f.store.fetch(request);
+  } });
+  globalThis.fetch = async url => {
+    if (url.includes('market/all')) return Response.json(markets);
+    if (url.includes('network/wallet')) return Response.json(chains.map((network_name, i) => ({
+      currency: 'ASSET' + i, net_type: 'NET' + i, network_name, wallet_state: 'working', block_state: 'normal',
+      block_height: 100, block_updated_at: new Date().toISOString(),
+    })));
+    return new Response(null, { status: 503 });
+  };
+  try {
+    const [a, b] = await Promise.all([f.store.refreshChainMonitor(), f.store.refreshChainMonitor()]);
+    assert.equal(a, b);
+    assert.ok(batches.length >= 2);
+    assert.ok(batches.every(batch => batch.name === 'free-board' && batch.ids.length <= 6));
+    assert.deepEqual(batches.flatMap(batch => batch.ids).sort(), Object.keys(a.probes).sort());
+    assert.ok(Object.values(a.probes).every(probe => probe.providers.length > 0 && !probe.samples));
+  } finally { globalThis.fetch = original; }
+});
+
+test('chain probe batches are internal-only and reject arbitrary URLs, batches and stale clocks', async () => {
   const f = await fixture();
   assert.equal((await f.request('/internal/chain-probe-batch', 'POST', { ids: ['ethereum'], at: Date.now() }, '')).status, 404);
   assert.equal((await f.request('/api/chain-monitor', 'GET', undefined, '')).status, 401);

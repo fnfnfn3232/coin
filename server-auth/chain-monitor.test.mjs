@@ -48,6 +48,20 @@ function fixture({ slowPoW = false } = {}) {
     rpcFail: value => { rpcFailed = value; }, nodeDelay: value => { nodeDelayed = value; } };
 }
 
+test("monitor compacts legacy chunks atomically and preserves mixed-language snapshots", async () => {
+  const f = fixture(), value = await f.run(), key = "chain-monitor-v1";
+  value.testText = "x".repeat(160000) + "원화".repeat(50000);
+  const legacy = JSON.stringify(value).match(/[\s\S]{1,20000}/g);
+  await f.storage.put(key, { parts: legacy.length });
+  for (const [i, chunk] of legacy.entries()) await f.storage.put(key + ":" + i, chunk);
+  f.advance();
+  await f.run();
+  const { parts } = await f.storage.get(key);
+  assert.ok(parts < legacy.length);
+  assert.equal(await f.storage.get(key + ":" + parts), undefined);
+  assert.equal((await readChainMonitor(f.storage)).testText, value.testText);
+});
+
 test("KRW-only monitoring distinguishes Conflux Core/eSpace, confirms stalls twice and deduplicates shared-chain probes", async () => {
   const f = fixture(); let value = await f.run();
   let data = publicChainMonitor(value, f.now());
