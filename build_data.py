@@ -4899,6 +4899,8 @@ def make_payload(previous_payload: dict | None = None) -> dict:
         if result.get("error"):
             refresh_issues[f"{name}_spot_notice"] = result["error"]
     print("Spot listing notice coverage:", json.dumps({
+        "upbitRefresh": {"checkedAt": listing_state["upbit"].get("checkedAt"), "error": listing_state["upbit"].get("error", ""),
+                         "latestDate": max((entry["date"] for entry in spot_listings["upbit"].values()), default="")},
         "dates": {key: len(entries) for key, entries in spot_listings.items()},
         "scheduled": {key: len(entries) for key, entries in spot_trading_ends.items()},
         "specialTreatment": {key: len(entry["pairs"]) for key, entry in spot_special_treatment.items()},

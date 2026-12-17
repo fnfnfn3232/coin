@@ -2,6 +2,46 @@
   "version": 1,
   "source": "upbit_official_notices",
   "items": {
+    "AEON/BTC": {
+      "date": "2026-12-17",
+      "at": 1797483600,
+      "url": "https://www.upbit.com/service_center/notice?id=6908"
+    },
+    "AEON/USDT": {
+      "date": "2026-12-17",
+      "at": 1797483600,
+      "url": "https://www.upbit.com/service_center/notice?id=6908"
+    },
+    "COOKIE/BTC": {
+      "date": "2026-12-17",
+      "at": 1797483600,
+      "url": "https://www.upbit.com/service_center/notice?id=6908"
+    },
+    "COOKIE/USDT": {
+      "date": "2026-12-17",
+      "at": 1797483600,
+      "url": "https://www.upbit.com/service_center/notice?id=6908"
+    },
+    "BANK/BTC": {
+      "date": "2026-12-15",
+      "at": 1797309000,
+      "url": "https://www.upbit.com/service_center/notice?id=6895"
+    },
+    "BANK/USDT": {
+      "date": "2026-12-15",
+      "at": 1797309000,
+      "url": "https://www.upbit.com/service_center/notice?id=6895"
+    },
+    "ZEST/BTC": {
+      "date": "2026-12-15",
+      "at": 1797309000,
+      "url": "https://www.upbit.com/service_center/notice?id=6895"
+    },
+    "ZEST/USDT": {
+      "date": "2026-12-15",
+      "at": 1797309000,
+      "url": "https://www.upbit.com/service_center/notice?id=6895"
+    },
     "0G/BTC": {
       "date": "2025-09-22",
       "at": 1758535200,

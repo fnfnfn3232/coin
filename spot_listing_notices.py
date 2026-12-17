@@ -210,20 +210,38 @@ def bybit_records(fetch_html, category, now, history_page=7):
     return output
 
 
+class UpbitDateBatch(dict):
+    def __init__(self, *args, incomplete=False):
+        super().__init__(*args)
+        self.incomplete = incomplete
+
+
 def upbit_dates(fetch):
     last_error = None
+    partial = UpbitDateBatch(incomplete=True)
     for endpoint in (UPBIT, UPBIT_BACKUP):
         try:
-            return upbit_dates_from_endpoint(fetch, endpoint)
+            result = upbit_dates_from_endpoint(fetch, endpoint)
+            partial.update(result)
+            if not result.incomplete:
+                return UpbitDateBatch(partial)
         except Exception as error:
             last_error = error
-    raise last_error
+    if partial:
+        return partial
+    raise last_error or ValueError("upbit_listing_details_unavailable")
 
 
 def upbit_dates_from_endpoint(fetch, endpoint):
     notices = []
+    incomplete = False
     for page in (1, 2, 3):
-        notices.extend(fetch(f"{endpoint}?os=web&page={page}&per_page=20&category=trade")["data"]["notices"])
+        try:
+            notices.extend(fetch(f"{endpoint}?os=web&page={page}&per_page=20&category=trade")["data"]["notices"])
+        except Exception:
+            if page == 1:
+                raise
+            incomplete = True
     try:
         notices.extend(fetch(f"{endpoint}?os=web&page=1&per_page=20&category=all")["data"]["notices"])
     except Exception:  # A secondary category outage must not discard the trading feed.
@@ -232,20 +250,29 @@ def upbit_dates_from_endpoint(fetch, endpoint):
                      key=lambda item: iso_timestamp(item.get("first_listed_at") or item.get("listed_at")) or 0, reverse=True)
     if not notices:
         raise ValueError("empty_upbit_listing_feed")
-    output = {}
+    output = UpbitDateBatch()
     eligible = [item for item in notices if re.search(r"신규 거래지원|마켓 디지털 자산 추가|마켓 오픈 이벤트", item.get("title", ""))
                 and not re.search(r"주년", item.get("title", ""))]
     for item in eligible[:12]:
         id_ = str(item.get("id") or "")
         if not id_.isdigit():
             continue
-        detail = fetch(f"{endpoint}/{id_}?os=web")["data"]
+        try:
+            detail = fetch(f"{endpoint}/{id_}?os=web")["data"]
+        except Exception:
+            incomplete = True
+            continue
         at = iso_timestamp(detail.get("first_listed_at") or item.get("first_listed_at") or item.get("listed_at"))
         if not at:
+            incomplete = True
             continue
         url = f"https://www.upbit.com/service_center/notice?id={id_}"
-        for pair, entry in parse_upbit_listing(detail.get("body") or "", datetime.fromtimestamp(at, KST), url, detail.get("title") or item.get("title") or "").items():
+        parsed = parse_upbit_listing(detail.get("body") or "", datetime.fromtimestamp(at, KST), url, detail.get("title") or item.get("title") or "")
+        if not parsed:
+            incomplete = True
+        for pair, entry in parsed.items():
             output.setdefault(pair, entry)
+    output.incomplete = incomplete
     return output
 
 
@@ -493,6 +520,7 @@ def collect_listing_notices(fetch, fetch_html, previous, now):
             return name, old
         try:
             items = load()
+            incomplete = name == "upbit" and getattr(items, "incomplete", False)
             if name == "bitget_st":
                 flags, version = items
                 return name, {"checkedAt": now, "confirmedAt": now, "items": flags, "version": version}
@@ -505,7 +533,7 @@ def collect_listing_notices(fetch, fetch_html, previous, now):
                 items = archive
             if name == "bybit":
                 return name, {"checkedAt": now, "items": items, "historyPage": history_page + 3 if history_page < 25 else 7}
-            return name, {"checkedAt": now, "items": items}
+            return name, {"checkedAt": now, "items": items, **({"error": "partial_upbit_notices"} if incomplete else {})}
         except Exception as error:
             return name, {**old, "checkedAt": now, "items": old.get("items") or {}, "error": type(error).__name__}
 

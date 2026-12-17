@@ -13,6 +13,31 @@ from spot_listing_notices import (
 
 
 class SpotListingNoticeTests(unittest.TestCase):
+    def test_one_failed_official_article_keeps_other_dates_and_retries_the_next_minute(self):
+        def fetch(url):
+            if "/123?" in url:
+                raise TimeoutError()
+            if "/124?" in url:
+                return {"data": {"title": "예시(AAA) 신규 거래지원 안내 (BTC 마켓)",
+                    "first_listed_at": "2026-12-17T10:00:00+09:00",
+                    "body": "오늘 (12/17) 예시(AAA)가 업비트 BTC 마켓에 추가됩니다."}}
+            return {"data": {"notices": [{"id": id_, "title": "예시(AAA) 신규 거래지원 안내 (BTC 마켓)",
+                                         "listed_at": "2026-12-17T10:00:00+09:00"} for id_ in [123, 124]]}}
+        result = upbit_dates(fetch)
+        self.assertTrue(result.incomplete)
+        self.assertEqual(result["AAA/BTC"]["date"], "2026-12-17")
+        with patch("spot_listing_notices.upbit_dates", return_value=result):
+            state, dates, _, _ = collect_listing_notices(lambda _: {}, lambda _: "", {}, 1797500000)
+        self.assertEqual(state["upbit"]["error"], "partial_upbit_notices")
+        self.assertIn("AAA/BTC", dates["upbit"])
+
+    def test_reviewed_recent_multi_asset_btc_dates_survive_official_feed_outages(self):
+        def fail(_):
+            raise TimeoutError()
+        _, dates, _, _ = collect_listing_notices(fail, fail, {}, 1797500000)
+        for symbol, day in [("AEON", "2026-12-17"), ("COOKIE", "2026-12-17"), ("BANK", "2026-12-15"), ("ZEST", "2026-12-15")]:
+            self.assertEqual(dates["upbit"][symbol + "/BTC"]["date"], day)
+
     def test_upbit_dates_refresh_after_five_minutes_and_failed_reads_retry_after_one_minute(self):
         now = 1797500000
         old = {"upbit": {"checkedAt": now - 301, "items": {"OLD/BTC": {"date": "2026-12-09"}}}}
