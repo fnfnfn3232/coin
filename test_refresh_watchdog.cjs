@@ -39,7 +39,8 @@ test('an old queued or approval-waiting refresh must not accumulate duplicate re
 
 test('successful and failed trusted monitors both check for a stopped data rebuild', () => {
   const workflow = readFileSync(require.resolve('./.github/workflows/refresh-watchdog.yml'), 'utf8');
-  assert.match(workflow, /workflow_run:\s+workflows: \['Comparison Monitor', 'Exchange Notice Relay', 'Auto Refresh Data'\]\s+types: \[completed\]\s+branches: \[main\]/);
+  assert.match(workflow, /workflow_run:\s+workflows: \['Comparison Monitor', 'Auto Refresh Data'\]\s+types: \[completed\]\s+branches: \[main\]/);
+  assert.doesNotMatch(workflow, /exchange-notices\.yml|Exchange Notice Relay/);
   assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'failure'/);
   assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
   assert.match(workflow, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);

@@ -3,7 +3,7 @@ name: Refresh Watchdog
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: ['Comparison Monitor', 'Exchange Notice Relay', 'Auto Refresh Data']
+    workflows: ['Comparison Monitor', 'Auto Refresh Data']
     types: [completed]
     branches: [main]
   push:
@@ -39,4 +39,3 @@ jobs:
           script: |
             const { watchdog } = require('./.github/scripts/refresh-watchdog.cjs');
             await watchdog({ github, context, core });
-            await watchdog({ github, context, core, workflowId: 'exchange-notices.yml', staleMs: 12 * 60000, cooldownMs: 5 * 60000 });

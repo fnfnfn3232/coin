@@ -35,8 +35,9 @@ async function clearExchangeState(tx) {
   for (let index = 0; index < Math.min(value?.parts || 0, 128); index++) await tx.delete(ALERT_EXCHANGE_STATE + ":part:" + index);
   await tx.delete(ALERT_EXCHANGE_STATE);
 }
-const ALERT_FORMAT_VERSION = 5;
-const ALERT_VALUE_LIMIT_KRW = { upbit: 2500000000, bithumb: 1500000000 };
+const ALERT_FORMAT_VERSION = 6;
+const UPBIT_NOTICE_GLOB = "*:exchange:upbit:*";
+const ALERT_VALUE_LIMIT_KRW = 2500000000;
 const HALT_MINUTES = new Map(monitorChainRegistry().map(chain => [chain.id, chain.haltAlertMinutes]));
 const BLOCK_ALERTS = new Set(["halt_suspected"]);
 const LABELS = { halt_suspected: "장기 블록 진행 중단 의심" };
@@ -112,11 +113,13 @@ export async function chainAlertStatus(storage, now = Date.now()) {
   alertTable(storage);
   const pending = config ? storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0 : 0;
   return { configured: Boolean(config), enabled: config?.enabled === true, connected: Boolean(config?.chatId), botUsername: config?.username || "",
+    alertFormatVersion: ALERT_FORMAT_VERSION,
     minimumHaltMinutes: Math.min(...HALT_MINUTES.values()), confirmations: 2, recoveryNotifications: false,
     upbitKeyConfigured: Boolean(await storage.get("chain-alert-upbit-key-v1")), fastNotices: fast || null,
-    exchangeNoticeVersion: 5, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
+    exchangeNoticeVersion: 6, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
+      .filter(([source]) => source === "upbit")
       .map(([source, value]) => {
-        const poll = source === "upbit" ? fast?.upbitPoll : source === "bithumb" ? fast?.bithumb : null;
+        const poll = fast?.upbitPoll;
         return [source, poll?.state === "polling" && now - poll.checkedAt < 90000 && poll.checkedAt >= (value.checkedAt || 0)
           ? { checkedAt: poll.checkedAt, error: "", transport: "fast_poll" }
           : { checkedAt: value.checkedAt || 0, error: value.error || "", transport: value.transport || "direct" }];
@@ -174,7 +177,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
       && message.date * 1000 >= config.pairAt - 1000 && message.date * 1000 <= now + 10000
       && message.text === `/start chain_${config.pairNonce}`);
     if (!message) throw failure("telegram_start_required");
-    await telegram(token, "sendMessage", { chat_id: message.chat.id, text: `알림 연결이 확인되었습니다. 블록 감시는 최소 ${Math.min(...HALT_MINUTES.values())}분 이상 정체와 복수 조회처의 연속 확인이 필요합니다. 조기 경보·단일 조회처 지연·복구 알림은 보내지 않습니다. 업비트·빗썸 원화 상장, 바이낸스 USDT 현물 상장·모니터링 지정/해제·USDT 선물 폐지 예정도 감시합니다.`, link_preview_options: { is_disabled: true } }, fetcher);
+    await telegram(token, "sendMessage", { chat_id: message.chat.id, text: `업비트 원화 신규 상장과 블록 감시 알림이 연결되었습니다. 블록 감시는 최소 ${Math.min(...HALT_MINUTES.values())}분 이상 정체와 복수 조회처의 연속 확인이 필요합니다. 조기 경보·단일 조회처 지연·복구 알림은 보내지 않습니다.`, link_preview_options: { is_disabled: true } }, fetcher);
     await storage.transaction(async tx => {
       const current = await tx.get(ALERT_CONFIG);
       if (current?.id !== config.id) throw failure("telegram_settings_changed");
@@ -263,10 +266,10 @@ function exposureText(target, info = {}) {
 }
 
 function alertText(event, exposure = {}) {
-  const eligible = (event.targets || []).filter(target => validTarget(target)
+  const eligible = (event.targets || []).filter(target => target.exchange === "upbit" && validTarget(target)
     && Number.isFinite(exposure[`${target.exchange}:${target.symbol}`]?.valueKrw)
     && exposure[`${target.exchange}:${target.symbol}`].valueKrw >= 0
-    && exposure[`${target.exchange}:${target.symbol}`].valueKrw < ALERT_VALUE_LIMIT_KRW[target.exchange]);
+    && exposure[`${target.exchange}:${target.symbol}`].valueKrw < ALERT_VALUE_LIMIT_KRW);
   if (!eligible.length) return [];
   const byExchange = new Map();
   for (const target of eligible) {
@@ -330,16 +333,26 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
   if (config.alertFormatVersion !== ALERT_FORMAT_VERSION) config = await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG);
     if (!current?.enabled || !current.chatId || current.alertFormatVersion === ALERT_FORMAT_VERSION) return current;
-    // Old pending text cannot be safely filtered. Rebuild current incidents using the new valuation policy.
-    storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", current.id);
-    await tx.delete(ALERT_CURSOR);
-    await tx.delete(ALERT_HALT_STATE);
-    const updated = { ...current, alertFormatVersion: ALERT_FORMAT_VERSION, seed: true, since: now };
+    // Old block pages can mix exchanges. Keep pending Upbit notices and retain dedup for delivered incidents.
+    const cursor = await tx.get(ALERT_CURSOR) || {};
+    if (current.alertFormatVersion === 5) {
+      for (const [chain, incident] of Object.entries(cursor)) {
+        const id = `${current.id}:${incident.id}`;
+        const rows = storage.sql.exec("SELECT sent_at FROM chain_alert_outbox_v1 WHERE id = ?", id).toArray();
+        if (rows[0]?.sent_at === 0) delete cursor[chain];
+      }
+      await tx.put(ALERT_CURSOR, cursor);
+    } else {
+      await tx.delete(ALERT_CURSOR);
+      await tx.delete(ALERT_HALT_STATE);
+    }
+    storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND (chain_id <> ? OR id NOT GLOB ?)", current.id, ALERT_EXCHANGE_QUEUE, UPBIT_NOTICE_GLOB);
+    const updated = { ...current, alertFormatVersion: ALERT_FORMAT_VERSION, seed: true };
     await tx.put(ALERT_CONFIG, updated); return updated;
   });
   if (!config?.enabled || !config.chatId) return;
   const snapshot = publicChainMonitor(value, now);
-  const rows = snapshot.rows.filter(row => row.scope === "supported");
+  const rows = snapshot.rows.filter(row => row.scope === "supported" && row.exchange === "upbit");
   const targets = new Map();
   for (const row of rows) {
     if (!targets.has(row.chain)) targets.set(row.chain, []);
@@ -392,21 +405,24 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
   alertTable(storage);
   const previous = await readExchangeState(storage);
   const reusable = previous?.configId === config.id && previous.since === config.since;
-  const result = await collectNotices(reusable ? previous.sources : {}, fetcher, now);
+  const result = await collectNotices(reusable && previous.sources?.upbit ? { upbit: previous.sources.upbit } : {}, fetcher, now);
+  const events = result.events.filter(event => event.source === "upbit" && event.kind === "upbit_krw_listing" && event.id.startsWith("upbit:"));
   await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG), latest = await readExchangeState(tx, true);
     if (current?.id !== config.id || !current.enabled || current.since !== config.since) return;
     if (latest && (latest.configId !== config.id || latest.since !== config.since)) storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, ALERT_EXCHANGE_QUEUE);
+    storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ? AND id NOT GLOB ?", config.id, ALERT_EXCHANGE_QUEUE, UPBIT_NOTICE_GLOB);
     const count = Number(storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0);
-    if (count + result.events.length > 4096) throw failure("telegram_queue_full");
-    const latestSources = latest?.configId === config.id && latest.since === config.since ? latest.sources || {} : {};
-    const accepted = new Set(Object.keys(result.sources).filter(source => (result.sources[source].checkedAt || 0) >= (latestSources[source]?.checkedAt || 0)
-      && (result.sources[source].attemptedAt || 0) >= (latestSources[source]?.attemptedAt || 0)));
-    for (const event of result.events.filter(event => accepted.has(event.source))) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      `${config.id}:exchange:${event.id}`, config.id, formatNotice(event),
-      ["upbit", "bithumb"].includes(event.source) ? event.publishedAt : event.detectedAt, now, 0, ALERT_EXCHANGE_QUEUE);
+    if (count + events.length > 4096) throw failure("telegram_queue_full");
+    const latestUpbit = latest?.configId === config.id && latest.since === config.since ? latest.sources?.upbit : null;
+    const nextUpbit = result.sources.upbit;
+    const accepted = nextUpbit && (nextUpbit.checkedAt || 0) >= (latestUpbit?.checkedAt || 0)
+      && (nextUpbit.attemptedAt || 0) >= (latestUpbit?.attemptedAt || 0);
+    if (accepted) for (const event of events) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      `${config.id}:exchange:${event.id}`, config.id, formatNotice(event), event.publishedAt, now, 0, ALERT_EXCHANGE_QUEUE);
+    const upbit = accepted ? nextUpbit : latestUpbit;
     await writeExchangeState(tx, { configId: config.id, since: config.since, checkedAt: Math.max(now, latest?.checkedAt || 0),
-      sources: { ...latestSources, ...Object.fromEntries([...accepted].map(source => [source, result.sources[source]])) } });
+      sources: upbit ? { upbit } : {} });
   });
   await flushAlertQueue(storage, env, config, [ALERT_EXCHANGE_QUEUE], fetcher, now);
   return { pending: result.pending === true, retryMs: result.retryMs || 0 };
@@ -437,7 +453,7 @@ async function flushAlertQueue(storage, env, config, active, fetcher, now) {
       return row;
     });
     if (!item) break;
-    if (/:exchange:(?:upbit|bithumb):/.test(item.id) && now - item.at > 10 * 60000) {
+    if (active.includes(ALERT_EXCHANGE_QUEUE) && (!item.id.includes(":exchange:upbit:") || now - item.at > 10 * 60000)) {
       storage.sql.exec("UPDATE chain_alert_outbox_v1 SET sent_at = ? WHERE id = ?", now, item.id);
       continue;
     }

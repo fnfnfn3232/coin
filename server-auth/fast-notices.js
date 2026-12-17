@@ -45,6 +45,7 @@ export class FastExchangeNotices {
     this.state = state; this.env = env; this.deliver = deliver;
     this.fetcher = dependencies.fetcher || ((...args) => fetch(...args));
     this.now = dependencies.now || Date.now;
+    this.pollBithumb = dependencies.pollBithumb !== false;
     this.later = dependencies.setTimeout || setTimeout; this.cancel = dependencies.clearTimeout || clearTimeout;
     this.generation = 0; this.active = false; this.pending = new Map();
     this.polls = new Map();
@@ -124,7 +125,7 @@ export class FastExchangeNotices {
     if (!record) this.health.upbit = { ...this.health.upbit, state: "key_required", error: "" };
     const tasks = [];
     if (due) {
-      tasks.push(this.poll("bithumb", now));
+      if (this.pollBithumb) tasks.push(this.poll("bithumb", now));
       if (!this.socket) tasks.push(this.poll("upbitPoll", now));
       else this.health.upbitPoll.state = "standby";
     }

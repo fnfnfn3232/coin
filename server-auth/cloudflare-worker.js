@@ -3178,7 +3178,7 @@ export class BoardStore {
     this.exchangeAlertPromise = null;
     this.fastNotices = new FastExchangeNotices(state, env, (source, rows, now, transport) => deliverExchangeAlerts(state.storage, env,
       previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now)
-        : collectFastExchangeNotice(previous, source, rows, now), exchangeNoticeText, fetch, now));
+        : collectFastExchangeNotice(previous, source, rows, now), exchangeNoticeText, fetch, now), { pollBithumb: false });
   }
 
   async alarm() { await this.fastNotices.sync({ background: true }); }
@@ -3187,7 +3187,7 @@ export class BoardStore {
     if (!this.exchangeAlertPromise) this.exchangeAlertPromise = this.fastNotices.sync().then(() => deliverExchangeAlerts(this.state.storage, this.env,
       async (sources, fetcher, now) => {
         const skip = this.fastNotices.skipMinutePolls(now);
-        return collectExchangeNotices(sources, fetcher, now, await this.state.storage.get("chain-alert-exchange-relay-v1"), skip);
+        return collectExchangeNotices(sources, fetcher, now, {}, [...skip, "bithumb", "binance_spot", "binance_futures", "binance_tags"]);
       }, exchangeNoticeText))
       .finally(() => { this.exchangeAlertPromise = null; });
     return this.exchangeAlertPromise;
@@ -4854,7 +4854,7 @@ export class BoardStore {
       const exposure = Object.values(await this.readChainAlertExposure(result.rows.filter(row => row.scope === "supported")));
       await this.refreshExchangeAlerts();
       const exchangeStatus = await chainAlertStatus(this.state.storage);
-      return jsonResponse({ implementation: 7, monitorVersion: 19, probeVersion: result.probeVersion, alertFormatVersion: 5,
+      return jsonResponse({ implementation: 7, monitorVersion: 19, probeVersion: result.probeVersion, alertFormatVersion: alertStatus.alertFormatVersion,
         referenceRows: result.rows.filter(row => row.scope === "related").length,
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,

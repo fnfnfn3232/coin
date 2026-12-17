@@ -26,7 +26,7 @@ class FastSocket extends EventTarget {
   close() { this.closed = true; this.dispatchEvent(new Event("close")); }
   message(value) { this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(value) })); }
 }
-async function fastFixture() {
+async function fastFixture({ pollBithumb = true } = {}) {
   const storage = new FastMemory(), env = { SESSION_SECRET: "synthetic-fast-notice-secret" }, tasks = [], deliveries = [], requests = [], timers = new Map();
   let now = fastAt, payload = [feedItem()], failure = 0, nextId = 0, socket, gate;
   const upbitRequests = [];
@@ -54,7 +54,7 @@ async function fastFixture() {
   };
   const state = { storage, waitUntil: task => { tasks.push(task); } };
   const monitor = new FastExchangeNotices(state, env, async (source, rows, at, transport) => { deliveries.push({ source, rows, at, transport }); }, {
-    fetcher, now: () => now, setTimeout: (callback, delay) => { const id = ++nextId; timers.set(id, { callback, delay }); return id; }, clearTimeout: id => timers.delete(id),
+    pollBithumb, fetcher, now: () => now, setTimeout: (callback, delay) => { const id = ++nextId; timers.set(id, { callback, delay }); return id; }, clearTimeout: id => timers.delete(id),
   });
   const flush = async () => { for (let turn = 0; tasks.length && turn < 30; turn++) await Promise.all(tasks.splice(0)); };
   return { storage, env, monitor, requests, deliveries, timers, flush, now: () => now, socket: () => socket,
@@ -89,6 +89,17 @@ test("Bithumb uses the official API every two seconds, suppresses unchanged payl
   for (let count = 0; count < 35; count++) await f.tick(2000);
   assert.equal(f.deliveries.length, 3);
   assert.ok(f.storage.writes.filter(key => key === "chain-alert-fast-status-v1").length < 6, "quiet polls must not write complete state every two seconds");
+});
+
+test("Upbit-only polling keeps its two-second alarm without fetching Bithumb notices", async () => {
+  const f = await fastFixture({ pollBithumb: false });
+  await f.monitor.sync();
+  await f.tick(2000);
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.upbitRequests.length, 2);
+  assert.deepEqual(f.deliveries.map(item => item.source), ["upbit"]);
+  assert.equal(f.monitor.status().bithumb.state, "disabled");
+  assert.deepEqual(f.monitor.skipMinutePolls(f.now()), ["upbit"]);
 });
 
 test("two public feeds share one alarm per tick and one checkpoint every 30 seconds", async () => {

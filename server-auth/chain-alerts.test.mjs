@@ -221,22 +221,24 @@ test("compact Korean values retain notification thresholds without rounding them
   assert.equal(formatChainAlertKrw(null), "미확인");
 });
 
-test("Upbit 25-eok and Bithumb 15-eok inclusive limits apply to summary and details independently, including recovery", async () => {
+test("only Upbit coins below 25 eok appear in the summary and details, even for shared chains", async () => {
   const f = fixture(); await f.connect(); const value = monitor(f.now());
   value.catalogs.upbit.rows = ["BELOW", "EQUAL", "ABOVE", "UNKNOWN", "ZERO"].map(symbol => ({ symbol, name: symbol }));
   value.wallets = value.catalogs.upbit.rows.map(row => ({ symbol: row.symbol, net: "ETH", name: "Ethereum", wallet: "working" }));
   value.catalogs.bithumb = { rows: ["EQUAL", "BLOW", "BEXACT", "BABOVE", "BUNKNOWN"].map(symbol => ({ symbol, name: symbol })) };
   for (const row of value.catalogs.bithumb.rows) value.networks[row.symbol] = { at: f.now(), networks: [{ name: "Ethereum", key: "N0100" }] };
-  const exposure = async () => ({ "upbit:BELOW": { valueKrw: 2499999999 }, "upbit:EQUAL": { valueKrw: 2500000000 },
+  const exposure = async targets => {
+    assert.ok(targets.every(target => target.exchange === "upbit"));
+    return { "upbit:BELOW": { valueKrw: 2499999999 }, "upbit:EQUAL": { valueKrw: 2500000000 },
     "upbit:ABOVE": { valueKrw: 2500000001 }, "upbit:UNKNOWN": { valueKrw: null }, "upbit:ZERO": { valueKrw: 0 },
     "bithumb:EQUAL": { valueKrw: 570000000 }, "bithumb:BLOW": { valueKrw: 1499999999 }, "bithumb:BEXACT": { valueKrw: 1500000000 },
-    "bithumb:BABOVE": { valueKrw: 1500000001 }, "bithumb:BUNKNOWN": { valueKrw: null } });
+    "bithumb:BABOVE": { valueKrw: 1500000001 }, "bithumb:BUNKNOWN": { valueKrw: null } };
+  };
   await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now(), exposure);
   let text = f.calls.map(call => call.body.text).join("\n");
   assert.match(text, /업비트 원화: BELOW, ZERO/); assert.doesNotMatch(text, /ABOVE|UNKNOWN/);
-  assert.doesNotMatch(text, /업비트 · EQUAL/); assert.match(text, /빗썸 · EQUAL/);
-  assert.match(text, /빗썸 원화: EQUAL, BLOW/); assert.doesNotMatch(text, /BEXACT/);
-  assert.match(text, /약 5.7억원/); assert.match(text, /약 24.9억원/); assert.match(text, /약 14.9억원/);
+  assert.doesNotMatch(text, /빗썸|EQUAL|BLOW|BEXACT/);
+  assert.match(text, /약 24.9억원/);
   f.advance(60000); value.checkedAt = f.now(); value.chains.ethereum.checkedAt = f.now(); value.chains.ethereum.state = "normal";
   value.events.unshift({ id: `${f.now()}:block:ethereum`, kind: "block", state: "normal", recovered: true, at: f.now(), network: "Ethereum" });
   const before = f.calls.length;
@@ -245,6 +247,15 @@ test("Upbit 25-eok and Bithumb 15-eok inclusive limits apply to summary and deta
   const g = fixture(); await g.connect();
   await deliverAlerts(g.storage, g.env, monitor(g.now()), g.fetcher, g.now());
   assert.equal(g.calls.length, 0, "missing enrichment is excluded by default");
+  value.catalogs.upbit.rows = [];
+  value.wallets = [];
+  for (let i = 0; i < 2; i++) {
+    const next = monitor(g.now());
+    Object.assign(next, { catalogs: value.catalogs, wallets: [], networks: value.networks });
+    await deliverChainAlerts(g.storage, g.env, next, g.fetcher, g.now(), fixtureExposure);
+    g.advance(60000);
+  }
+  assert.equal(g.calls.length, 0, "a Bithumb-only chain cannot alert even with complete valuation");
 });
 
 test("upgrading the alert policy retires old unfiltered pending pages and re-evaluates current incidents without changing bot credentials", async () => {
@@ -257,7 +268,7 @@ test("upgrading the alert policy retires old unfiltered pending pages and re-eva
   f.advance(60000); await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
   assert.equal(f.calls.length, 1); assert.doesNotMatch(f.calls[0].body.text, /old unfiltered/);
   const current = await f.storage.get(key);
-  assert.deepEqual(current.secret, config.secret); assert.equal(current.chatId, config.chatId); assert.equal(current.alertFormatVersion, 5);
+  assert.deepEqual(current.secret, config.secret); assert.equal(current.chatId, config.chatId); assert.equal(current.alertFormatVersion, 6);
   assert.equal(f.storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE id = ?", "old-page").toArray()[0].count, 0);
 });
 
@@ -412,7 +423,7 @@ test("exchange notices share the paired bot but not chain valuation, halt or rec
   await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
   assert.equal(f.calls.length, 2, "the existing chain halt still reaches the same bot");
   const status = await chainAlertStatus(f.storage, f.now());
-  assert.equal(status.exchangeNoticeVersion, 5); assert.equal(status.exchangeSources.upbit.checkedAt, f.now());
+  assert.equal(status.exchangeNoticeVersion, 6); assert.equal(status.exchangeSources.upbit.checkedAt, f.now());
   assert.equal(JSON.stringify(status).includes(f.token), false);
 });
 
@@ -463,19 +474,44 @@ test("re-enabling exchange alerts establishes a new quiet baseline and discards 
   assert.equal(f.calls.length, 1, "the old queued notice must not be sent after a pause");
 });
 
-test("slow minute collection cannot overwrite fast-source checkpoints or starve an unrelated Binance notice", async () => {
+test("slow minute collection cannot overwrite the Upbit checkpoint or send another exchange's event", async () => {
   const f = fixture(); await f.connect(); let release;
   const gate = new Promise(resolve => { release = resolve; });
   const oldAt = f.now();
   const slow = deliverExchangeAlerts(f.storage, f.env, async () => {
     await gate;
-    return { sources: { bithumb: { checkedAt: oldAt, attemptedAt: oldAt, seen: { old: oldAt } }, binance_spot: { checkedAt: oldAt, attemptedAt: oldAt } },
+    return { sources: { upbit: { checkedAt: oldAt, attemptedAt: oldAt, seen: { old: oldAt } }, binance_spot: { checkedAt: oldAt, attemptedAt: oldAt } },
       events: [{ id: 'binance:notice', source: 'binance_spot', kind: 'binance_usdt_listing', symbols: ['AAA'], title: 'New AAA/USDT', url: 'https://www.binance.com/en/support/announcement/detail/' + 'a'.repeat(32), publishedAt: oldAt, detectedAt: oldAt }] };
   }, exchangeNoticeText, f.fetcher, oldAt);
   await Promise.resolve(); f.advance(2000);
-  await deliverExchangeAlerts(f.storage, f.env, async () => ({ sources: { bithumb: { checkedAt: f.now(), attemptedAt: f.now(), seen: { latest: f.now() } } }, events: [] }), exchangeNoticeText, f.fetcher, f.now());
+  await deliverExchangeAlerts(f.storage, f.env, async () => ({ sources: { upbit: { checkedAt: f.now(), attemptedAt: f.now(), seen: { latest: f.now() } } }, events: [] }), exchangeNoticeText, f.fetcher, f.now());
   release(); await slow;
   const stored = await f.storage.get('chain-alert-exchange-state-v1');
-  assert.deepEqual(stored.sources.bithumb.seen, { latest: f.now() }); assert.equal(stored.sources.binance_spot.checkedAt, oldAt);
-  assert.equal(f.calls.length, 1); assert.match(f.calls[0].body.text, /바이낸스 USDT 현물/);
+  assert.deepEqual(stored.sources.upbit.seen, { latest: f.now() }); assert.equal(stored.sources.binance_spot, undefined);
+  assert.equal(f.calls.length, 0);
+});
+
+test("upgrade retires queued mixed block pages and non-Upbit notices without losing the Upbit notice baseline or retry", async () => {
+  const f = fixture(); await f.connect();
+  const configKey = "chain-alert-config-v1", stateKey = "chain-alert-exchange-state-v1";
+  const config = await f.storage.get(configKey), at = f.now();
+  await f.storage.put(configKey, { ...config, alertFormatVersion: 5 });
+  const upbit = { checkedAt: at, seen: { 42: at } };
+  await f.storage.put(stateKey, { configId: config.id, since: config.since, sources: { upbit, bithumb: upbit, binance_spot: upbit } });
+  for (const [id, chain, label] of [["exchange:upbit:42", "exchange-notices", "upbit queued"],
+    ["exchange:bithumb:42", "exchange-notices", "bithumb queued"], ["exchange:binance_spot:42", "exchange-notices", "binance queued"],
+    ["old-block", "ethereum", "mixed old block"]]) {
+    f.storage.sql.exec("INSERT INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, chain_id) VALUES (?, ?, ?, ?, ?, ?)",
+      config.id + ":" + id, config.id, label, at, at, chain);
+  }
+  const sources = { upbit, bithumb: upbit, binance_spot: upbit };
+  await deliverExchangeAlerts(f.storage, f.env, async previous => {
+    assert.deepEqual(previous, { upbit });
+    return { sources, events: ["bithumb", "binance_spot"].map(source => ({ ...exchangeEvent(at), source, id: source + ":43" })) };
+  }, exchangeNoticeText, f.fetcher, at);
+  await deliverChainAlerts(f.storage, f.env, monitor(at, "normal"), f.fetcher, at);
+  assert.deepEqual(f.calls.map(call => call.body.text), ["upbit queued"]);
+  assert.equal((await chainAlertStatus(f.storage, at)).pending, 0);
+  assert.deepEqual((await f.storage.get(stateKey)).sources, { upbit });
+  assert.equal((await f.storage.get(configKey)).since, config.since);
 });
