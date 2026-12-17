@@ -33,7 +33,7 @@ async function main() {
         if (action === 'connect') {
           if (!ready) return route.fulfill({ status: 400, json: { error: 'telegram_start_required' } });
           status = { configured: true, connected: true, enabled: true, botUsername: 'BlockWatchBot', pairUrl: '', lastSentAt: Date.now(), pending: 0,
-            fastNotices: { upbit: { state: 'key_required' }, upbitPoll: { state: 'polling', intervalMs: 2000, checkedAt: Date.now() },
+            fastNotices: { upbit: { state: 'key_required' }, upbitPoll: { state: 'polling', intervalMs: 2500, checkedAt: Date.now() },
               bithumb: { state: 'polling', intervalMs: 2000, checkedAt: Date.now() } },
             exchangeNoticeVersion: 4, exchangeSources: Object.fromEntries(['upbit', 'bithumb', 'binance_spot', 'binance_futures', 'binance_tags'].map(source => [source, { checkedAt: Date.now(), error: '' }])) };
         }
@@ -68,7 +68,7 @@ async function main() {
     ready = true; await page.locator('#chainAlertConnectBtn').click();
     await page.waitForFunction(() => !chainAlertAdminPending && chainAlertAdminStatus?.connected);
     assert.equal(await page.locator('#chainAlertEnabled').isChecked(), true);
-    assert.match(await page.locator('#upbitNoticeAdminStatus').innerText(), /업비트: 2초 조회 중/);
+    assert.match(await page.locator('#upbitNoticeAdminStatus').innerText(), /업비트: 2\.5초 조회 중/);
     assert.doesNotMatch(await page.locator('#upbitNoticeAdminStatus').innerText(), /빗썸/);
     assert.match(await page.locator('#adminChainAlerts h3').innerText(), /텔레그램 업비트 알림/);
     assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /업비트 공지 수집 중/);

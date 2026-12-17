@@ -2,7 +2,7 @@ import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, notic
 
 const FAST_KEY = "chain-alert-upbit-key-v1";
 const FAST_STATUS = "chain-alert-fast-status-v1";
-const FAST_INTERVAL = 2000;
+const FAST_INTERVAL = 2500;
 const FAST_RECOVERY_MS = 5 * 60000;
 const fastValidKey = value => typeof value === "string" && /^[A-Za-z0-9_-]{20,200}$/.test(value);
 const fastBase64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -49,7 +49,7 @@ export class FastExchangeNotices {
     this.later = dependencies.setTimeout || setTimeout; this.cancel = dependencies.clearTimeout || clearTimeout;
     this.generation = 0; this.active = false; this.pending = new Map();
     this.polls = new Map();
-    this.health = { version: 3, bithumb: { state: "disabled", intervalMs: FAST_INTERVAL, checkedAt: 0, error: "" },
+    this.health = { version: 3, baseIntervalMs: FAST_INTERVAL, bithumb: { state: "disabled", intervalMs: FAST_INTERVAL, checkedAt: 0, error: "" },
       upbitPoll: { state: "disabled", intervalMs: FAST_INTERVAL, checkedAt: 0, error: "" },
       upbit: { state: "key_required", connectedAt: 0, lastMessageAt: 0, lastHeartbeatAt: 0, error: "" } };
   }
@@ -167,7 +167,7 @@ export class FastExchangeNotices {
       // Avoid immediately returning to the rejected rate after a single success.
       job.stableSince ??= started;
       if (job.intervalMs > FAST_INTERVAL && started - job.stableSince >= FAST_RECOVERY_MS) {
-        job.intervalMs -= FAST_INTERVAL;
+        job.intervalMs = Math.max(FAST_INTERVAL, job.intervalMs - FAST_INTERVAL);
         job.stableSince = started;
       }
       this.health[key] = { state: "polling", intervalMs: job.intervalMs, checkedAt: this.now(), error: "", source,

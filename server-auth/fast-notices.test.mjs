@@ -79,22 +79,26 @@ test("Upbit credentials are separately encrypted and JWTs use HS512, a unique no
   await manageUpbitNoticeKey(storage, env, "upbit-clear"); assert.equal(await storage.get("chain-alert-upbit-key-v1"), undefined);
 });
 
-test("Bithumb uses the official API every two seconds, suppresses unchanged payloads and checkpoints health sparsely", async () => {
+test("the optional Bithumb feed suppresses unchanged payloads and checkpoints health sparsely", async () => {
   const f = await fastFixture(); await f.monitor.sync();
-  assert.equal(f.requests.length, 1); assert.equal(f.monitor.status().bithumb.intervalMs, 2000);
-  assert.equal(f.monitor.status().upbit.state, "key_required"); assert.ok(f.storage.alarm >= f.now() + 2000);
+  assert.equal(f.requests.length, 1); assert.equal(f.monitor.status().bithumb.intervalMs, 2500);
+  assert.equal(f.monitor.status().upbit.state, "key_required"); assert.equal(f.storage.alarm, f.now() + 2500);
   await f.tick(1000); assert.equal(f.requests.length, 1);
-  await f.tick(1000); assert.equal(f.requests.length, 2); assert.equal(f.deliveries.length, 2);
-  f.payload([feedItem(2), feedItem(1)]); await f.tick(2000); assert.equal(f.deliveries.length, 3);
-  for (let count = 0; count < 35; count++) await f.tick(2000);
+  await f.tick(1500); assert.equal(f.requests.length, 2); assert.equal(f.deliveries.length, 2);
+  f.payload([feedItem(2), feedItem(1)]); await f.tick(2500); assert.equal(f.deliveries.length, 3);
+  for (let count = 0; count < 35; count++) await f.tick(2500);
   assert.equal(f.deliveries.length, 3);
-  assert.ok(f.storage.writes.filter(key => key === "chain-alert-fast-status-v1").length < 6, "quiet polls must not write complete state every two seconds");
+  assert.ok(f.storage.writes.filter(key => key === "chain-alert-fast-status-v1").length < 6, "quiet polls must not write complete state on every tick");
 });
 
-test("Upbit-only polling keeps its two-second alarm without fetching Bithumb notices", async () => {
+test("Upbit-only polling waits 2.5 seconds per tick without fetching Bithumb notices", async () => {
   const f = await fastFixture({ pollBithumb: false });
   await f.monitor.sync();
-  await f.tick(2000);
+  assert.equal(f.monitor.status().baseIntervalMs, 2500);
+  assert.equal(f.storage.alarm, f.now() + 2500);
+  await f.tick(2499);
+  assert.equal(f.upbitRequests.length, 1);
+  await f.tick(1);
   assert.equal(f.requests.length, 0);
   assert.equal(f.upbitRequests.length, 2);
   assert.deepEqual(f.deliveries.map(item => item.source), ["upbit"]);
@@ -112,15 +116,15 @@ test("two public feeds share one alarm per tick and one checkpoint every 30 seco
   assert.equal(f.requests.length, 60); assert.equal(f.upbitRequests.length, 60);
   assert.equal(f.deliveries.length, 2);
   assert.equal(f.storage.alarms.length, 60);
-  assert.equal(f.storage.writes.filter(key => key === "chain-alert-fast-status-v1").length, 4);
+  assert.equal(f.storage.writes.filter(key => key === "chain-alert-fast-status-v1").length, 5);
   const saved = await f.storage.get("chain-alert-fast-status-v1");
   assert.equal(saved.upbitPoll.checkedAt, saved.bithumb.checkedAt);
   assert.equal(saved.upbitPoll.state, "polling");
-  assert.equal(f.monitor.status().upbitPoll.lastIntervalMs, 2000);
-  assert.equal(f.monitor.status().bithumb.lastIntervalMs, 2000);
+  assert.equal(f.monitor.status().upbitPoll.lastIntervalMs, 2500);
+  assert.equal(f.monitor.status().bithumb.lastIntervalMs, 2500);
   assert.deepEqual(f.monitor.skipMinutePolls(f.now()), ["upbit", "bithumb"]);
   f.storage.alarm = null; await f.monitor.sync();
-  assert.equal(f.storage.alarm, f.now() + 2000);
+  assert.equal(f.storage.alarm, f.now() + 2500);
   assert.equal(f.requests.length, 60);
 });
 
@@ -140,20 +144,23 @@ test("Upbit 429 suspends only Upbit, including backup, until Retry-After", async
   const f = await fastFixture(); f.upbitFail(429); await f.monitor.sync();
   assert.equal(f.monitor.status().upbitPoll.error, "upbit_rate_limited");
   assert.equal(f.monitor.skipMinutePolls(f.now()).includes("upbit"), true);
-  for (let i = 0; i < 7; i++) await f.tick(2000);
-  assert.equal(f.requests.length, 8); assert.equal(f.upbitRequests.length, 1);
-  f.upbitFail(0); await f.tick(2000);
+  for (let i = 0; i < 5; i++) await f.tick(2500);
+  assert.equal(f.requests.length, 6); assert.equal(f.upbitRequests.length, 1);
+  f.upbitFail(0); await f.tick(2500);
   assert.equal(f.monitor.status().upbitPoll.state, "polling");
   assert.equal(f.upbitRequests.length, 2);
-  assert.equal(f.monitor.status().upbitPoll.intervalMs, 4000);
-  await f.tick(2000); assert.equal(f.upbitRequests.length, 2);
-  f.upbitFail(429); await f.tick(2000);
-  assert.equal(f.monitor.status().upbitPoll.intervalMs, 8000);
-  f.upbitFail(0); await f.tick(16000);
-  assert.equal(f.monitor.status().bithumb.intervalMs, 2000);
-  for (let i = 0; i < 460; i++) await f.tick(2000);
-  assert.equal(f.monitor.status().upbitPoll.intervalMs, 2000);
-  assert.equal(f.monitor.status().upbitPoll.lastIntervalMs, 2000);
+  assert.equal(f.monitor.status().upbitPoll.intervalMs, 5000);
+  await f.tick(2500); assert.equal(f.upbitRequests.length, 2);
+  f.upbitFail(429); await f.tick(2500);
+  assert.equal(f.monitor.status().upbitPoll.intervalMs, 10000);
+  f.upbitFail(0); await f.tick(15000);
+  assert.equal(f.monitor.status().bithumb.intervalMs, 2500);
+  for (let i = 0; i < 380; i++) {
+    await f.tick(2500);
+    assert.ok(f.monitor.status().upbitPoll.intervalMs >= 2500);
+  }
+  assert.equal(f.monitor.status().upbitPoll.intervalMs, 2500);
+  assert.equal(f.monitor.status().upbitPoll.lastIntervalMs, 2500);
 });
 
 test("public Upbit poll loads only unseen listing details, filters mixed markets and deduplicates socket IDs", async () => {
@@ -175,9 +182,9 @@ test("public Upbit poll loads only unseen listing details, filters mixed markets
 
 test("rate limiting backs off, never invents a healthy zero feed, and disabling the existing bot stops the alarm", async () => {
   const f = await fastFixture(); await f.monitor.sync(); const checkedAt = f.monitor.status().bithumb.checkedAt;
-  f.fail(429); await f.tick(2000); const limited = f.monitor.status().bithumb;
+  f.fail(429); await f.tick(2500); const limited = f.monitor.status().bithumb;
   assert.equal(limited.state, "backoff"); assert.equal(limited.error, "bithumb_rate_limited"); assert.ok(limited.nextAt >= f.now() + 10000);
-  const requests = f.requests.length; await f.tick(2000); assert.equal(f.requests.length, requests);
+  const requests = f.requests.length; await f.tick(2500); assert.equal(f.requests.length, requests);
   f.fail(0); f.payload([]); await f.tick(10000); assert.equal(f.monitor.status().bithumb.checkedAt, checkedAt);
   const config = await f.storage.get("chain-alert-config-v1"); config.enabled = false; await f.storage.put("chain-alert-config-v1", config);
   await f.tick(20000); assert.equal(f.storage.alarm, null); assert.equal(f.monitor.status().bithumb.state, "disabled");
@@ -192,10 +199,10 @@ test("an incomplete public notice is retried even if the feed payload does not c
   };
   await f.monitor.sync();
   assert.equal(f.monitor.status().upbitPoll.state, "backoff");
-  await f.tick(4000);
+  await f.tick(5000);
   assert.equal(attempts, 2);
   assert.equal(f.monitor.status().upbitPoll.state, "polling");
-  await f.tick(2000); assert.equal(attempts, 2);
+  await f.tick(2500); assert.equal(attempts, 2);
 });
 
 test("Upbit opens exactly one authenticated socket, subscribes only to trade announcements and never polls trading/private REST APIs", async () => {
@@ -243,7 +250,7 @@ test("a disabled connection cannot deliver a response which was already in fligh
   assert.equal(f.deliveries.length, 0);
 });
 
-test("network time does not accidentally turn the two-second alarm into a four-second polling loop", async () => {
+test("the 2.5-second alarm does not add network wait time to the next polling interval", async () => {
   const storage = new FastMemory(); let now = fastAt;
   await storage.put("chain-alert-config-v1", { id: "latency", since: fastAt, enabled: true, chatId: "synthetic" });
   const monitor = new FastExchangeNotices({ storage }, {}, async () => {}, { now: () => now,
@@ -251,16 +258,16 @@ test("network time does not accidentally turn the two-second alarm into a four-s
       if (url.includes("upbit.com")) return Response.json({ success: true, data: { notices: [{ id: 42, title: "test" }] } });
       now += 175; return Response.json([feedItem()]);
     }, setTimeout: () => 0, clearTimeout: () => {} });
-  await monitor.sync(); assert.equal(storage.alarm, fastAt + 2000);
-  now = storage.alarm; storage.alarm = null; await monitor.sync(); assert.equal(storage.alarm, fastAt + 4000);
-  assert.equal(monitor.status().bithumb.lastIntervalMs, 2000);
+  await monitor.sync(); assert.equal(storage.alarm, fastAt + 2500);
+  now = storage.alarm; storage.alarm = null; await monitor.sync(); assert.equal(storage.alarm, fastAt + 5000);
+  assert.equal(monitor.status().bithumb.lastIntervalMs, 2500);
 });
 
 test("lost heartbeat closes the old Upbit socket and the alarm reconnects a single replacement", async () => {
   const f = await fastFixture(); await manageUpbitNoticeKey(f.storage, f.env, "upbit-key", { accessKey: access, secretKey: secret });
   await f.monitor.sync(); await f.flush(); const old = f.socket();
   await f.tick(71000); assert.equal(old.closed, true); assert.equal(f.monitor.status().upbit.error, "upbit_heartbeat_timeout");
-  await f.tick(2000); await f.flush(); assert.notEqual(f.socket(), old); assert.equal(f.monitor.status().upbit.state, "connected");
+  await f.tick(2500); await f.flush(); assert.notEqual(f.socket(), old); assert.equal(f.monitor.status().upbit.state, "connected");
   assert.equal(f.requests.filter(row => row.url.includes("websocket")).length, 2);
   f.monitor.stop();
 });
@@ -275,5 +282,5 @@ test("blocked Open API falls back to the official web feed without retrying the 
       web++; return Response.json({ status: 200, data: [{ pcUrl: "https://feed.bithumb.com/notice/1", title: "신규(NEW) 원화 마켓 추가", publicationDateTime: "2026-12-15 19:00:00", modifyDateTime: "2026-12-15 19:00:00", categoryName1: "마켓 추가" }] });
     }, setTimeout: () => 0, clearTimeout: () => {} });
   await monitor.sync(); assert.equal(monitor.status().bithumb.state, "polling"); assert.equal(monitor.status().bithumb.source, "official_web");
-  now += 2000; storage.alarm = null; await monitor.sync(); assert.equal(primary, 1); assert.equal(web, 2);
+  now += 2500; storage.alarm = null; await monitor.sync(); assert.equal(primary, 1); assert.equal(web, 2);
 });
