@@ -4862,7 +4862,7 @@ export class BoardStore {
           sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error })) })),
         notifications: { configured: alertStatus.configured, connected: alertStatus.connected, enabled: alertStatus.enabled,
           pending: alertStatus.pending, lastError: alertStatus.lastError, minimumHaltMinutes: alertStatus.minimumHaltMinutes,
-          confirmations: alertStatus.confirmations, recoveryNotifications: alertStatus.recoveryNotifications,
+          confirmations: alertStatus.confirmations, recoveryNotifications: alertStatus.recoveryNotifications, blockAlertExchanges: alertStatus.blockAlertExchanges,
           exchangeNoticeVersion: exchangeStatus.exchangeNoticeVersion, exchangeSources: exchangeStatus.exchangeSources,
           fastNotices: this.fastNotices.status(), upbitKeyConfigured: exchangeStatus.upbitKeyConfigured },
         holdingsCoverage: { targets: exposure.length, quantities: exposure.filter(row => row.quantity !== null).length,

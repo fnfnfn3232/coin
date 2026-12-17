@@ -70,7 +70,7 @@ async function main() {
     assert.equal(await page.locator('#chainAlertEnabled').isChecked(), true);
     assert.match(await page.locator('#upbitNoticeAdminStatus').innerText(), /업비트: 2\.5초 조회 중/);
     assert.doesNotMatch(await page.locator('#upbitNoticeAdminStatus').innerText(), /빗썸/);
-    assert.match(await page.locator('#adminChainAlerts h3').innerText(), /텔레그램 업비트 알림/);
+    assert.match(await page.locator('#adminChainAlerts h3').innerText(), /텔레그램 블록·업비트 공지 알림/);
     assert.match(await page.locator('#chainAlertAdminStatus').innerText(), /업비트 공지 수집 중/);
     assert.equal(await page.locator('#chainAlertBotLink').isVisible(), false);
     assert.equal(await page.locator('#upbitNoticeAccessKey').getAttribute('type'), 'password');

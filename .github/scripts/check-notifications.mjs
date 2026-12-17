@@ -12,7 +12,8 @@ if (board === "chain_monitor") {
   console.log(JSON.stringify({ monitorVersion: result.monitorVersion, checkedAt: result.checkedAt, stale: result.stale,
     coverage: result.coverage, unavailable: result.unavailable, degradedSources: result.degradedSources,
     notifications: { pending: result.notifications?.pending, lastError: result.notifications?.lastError,
-      exchangeSources: result.notifications?.exchangeSources, basePollIntervalMs: result.notifications?.fastNotices?.baseIntervalMs,
+      exchangeSources: result.notifications?.exchangeSources, blockAlertExchanges: result.notifications?.blockAlertExchanges,
+      basePollIntervalMs: result.notifications?.fastNotices?.baseIntervalMs,
       upbitPollIntervalMs: result.notifications?.fastNotices?.upbitPoll?.intervalMs } }));
 } else {
   if (!result.ok || result.notificationHealthVersion !== 1) throw new Error("notification_check_failed");

@@ -85,6 +85,7 @@ test("bot credentials stay encrypted and private; private one-time start payload
   await f.connect();
   const ready = await chainAlertStatus(f.storage, f.now());
   assert.equal(ready.connected, true); assert.equal(ready.enabled, true); assert.equal(ready.pairUrl, "");
+  assert.deepEqual(ready.blockAlertExchanges, ["upbit", "bithumb"]);
   assert.equal(JSON.stringify(ready).includes("12345"), false);
   await assert.rejects(() => f.run("connect"), /pair_expired/);
 });
@@ -221,24 +222,24 @@ test("compact Korean values retain notification thresholds without rounding them
   assert.equal(formatChainAlertKrw(null), "미확인");
 });
 
-test("only Upbit coins below 25 eok appear in the summary and details, even for shared chains", async () => {
+test("Upbit and Bithumb block alerts apply their own 25 and 15 eok limits to summaries and details", async () => {
   const f = fixture(); await f.connect(); const value = monitor(f.now());
   value.catalogs.upbit.rows = ["BELOW", "EQUAL", "ABOVE", "UNKNOWN", "ZERO"].map(symbol => ({ symbol, name: symbol }));
   value.wallets = value.catalogs.upbit.rows.map(row => ({ symbol: row.symbol, net: "ETH", name: "Ethereum", wallet: "working" }));
   value.catalogs.bithumb = { rows: ["EQUAL", "BLOW", "BEXACT", "BABOVE", "BUNKNOWN"].map(symbol => ({ symbol, name: symbol })) };
   for (const row of value.catalogs.bithumb.rows) value.networks[row.symbol] = { at: f.now(), networks: [{ name: "Ethereum", key: "N0100" }] };
   const exposure = async targets => {
-    assert.ok(targets.every(target => target.exchange === "upbit"));
+    assert.deepEqual([...new Set(targets.map(target => target.exchange))].sort(), ["bithumb", "upbit"]);
     return { "upbit:BELOW": { valueKrw: 2499999999 }, "upbit:EQUAL": { valueKrw: 2500000000 },
     "upbit:ABOVE": { valueKrw: 2500000001 }, "upbit:UNKNOWN": { valueKrw: null }, "upbit:ZERO": { valueKrw: 0 },
     "bithumb:EQUAL": { valueKrw: 570000000 }, "bithumb:BLOW": { valueKrw: 1499999999 }, "bithumb:BEXACT": { valueKrw: 1500000000 },
     "bithumb:BABOVE": { valueKrw: 1500000001 }, "bithumb:BUNKNOWN": { valueKrw: null } };
   };
   await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now(), exposure);
-  let text = f.calls.map(call => call.body.text).join("\n");
-  assert.match(text, /업비트 원화: BELOW, ZERO/); assert.doesNotMatch(text, /ABOVE|UNKNOWN/);
-  assert.doesNotMatch(text, /빗썸|EQUAL|BLOW|BEXACT/);
-  assert.match(text, /약 24.9억원/);
+  const text = f.calls.map(call => call.body.text).join("\n");
+  assert.match(text, /업비트 원화: BELOW, ZERO/); assert.doesNotMatch(text, /ABOVE|UNKNOWN|BEXACT|업비트 · EQUAL/);
+  assert.match(text, /빗썸 원화: EQUAL, BLOW/); assert.match(text, /빗썸 · EQUAL/);
+  assert.match(text, /약 24.9억원/); assert.match(text, /약 14.9억원/);
   f.advance(60000); value.checkedAt = f.now(); value.chains.ethereum.checkedAt = f.now(); value.chains.ethereum.state = "normal";
   value.events.unshift({ id: `${f.now()}:block:ethereum`, kind: "block", state: "normal", recovered: true, at: f.now(), network: "Ethereum" });
   const before = f.calls.length;
@@ -247,15 +248,53 @@ test("only Upbit coins below 25 eok appear in the summary and details, even for 
   const g = fixture(); await g.connect();
   await deliverAlerts(g.storage, g.env, monitor(g.now()), g.fetcher, g.now());
   assert.equal(g.calls.length, 0, "missing enrichment is excluded by default");
-  value.catalogs.upbit.rows = [];
-  value.wallets = [];
+});
+
+function addBithumbCoin(value) {
+  value.catalogs.bithumb = { rows: [{ symbol: "BONLY", name: "BONLY" }] };
+  value.networks.BONLY = { at: value.checkedAt, networks: [{ name: "Ethereum", key: "N0100" }] };
+  return value;
+}
+
+test("a Bithumb-only coin sends a confirmed chain halt but no Bithumb listing notice", async () => {
+  const f = fixture(); await f.connect();
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now(), "normal"), f.fetcher, f.now());
+  f.advance(60000);
   for (let i = 0; i < 2; i++) {
-    const next = monitor(g.now());
-    Object.assign(next, { catalogs: value.catalogs, wallets: [], networks: value.networks });
-    await deliverChainAlerts(g.storage, g.env, next, g.fetcher, g.now(), fixtureExposure);
-    g.advance(60000);
+    const value = addBithumbCoin(monitor(f.now()));
+    delete value.catalogs.upbit;
+    value.wallets = [];
+    await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now());
+    assert.equal(f.calls.length, i);
+    f.advance(60000);
   }
-  assert.equal(g.calls.length, 0, "a Bithumb-only chain cannot alert even with complete valuation");
+  assert.match(f.calls[0].body.text, /빗썸 원화: BONLY/);
+  assert.doesNotMatch(f.calls[0].body.text, /업비트 원화:/);
+  const at = f.now();
+  await deliverExchangeAlerts(f.storage, f.env, async () => ({ sources: { bithumb: { checkedAt: at } },
+    events: [{ ...exchangeEvent(at), source: "bithumb", id: "bithumb:3:bithumb_krw_listing", kind: "bithumb_krw_listing" }] }),
+  exchangeNoticeText, f.fetcher, at);
+  assert.equal(f.calls.length, 1);
+});
+
+test("restoring Bithumb halts preserves Upbit dedup and rechecks an incident previously skipped for lack of eligible coins", async () => {
+  for (const sent of [false, true]) {
+    const f = fixture(); await f.connect();
+    const key = "chain-alert-config-v1";
+    await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now(), sent ? fixtureExposure : async () => ({}));
+    assert.equal(f.calls.length, sent ? 1 : 0);
+    const config = await f.storage.get(key);
+    await f.storage.put(key, { ...config, alertFormatVersion: 6 });
+    f.advance(60000);
+    await deliverChainAlerts(f.storage, f.env, addBithumbCoin(monitor(f.now())), f.fetcher, f.now(),
+      async targets => fixtureExposure(targets.filter(target => target.exchange === "bithumb")));
+    assert.equal(f.calls.length, 1);
+    assert.match(f.calls[0].body.text, sent ? /업비트 원화:/ : /빗썸 원화: BONLY/);
+    const current = await f.storage.get(key);
+    assert.equal(current.alertFormatVersion, 7);
+    assert.equal(current.chatId, config.chatId);
+    assert.equal(current.since, config.since);
+  }
 });
 
 test("upgrading the alert policy retires old unfiltered pending pages and re-evaluates current incidents without changing bot credentials", async () => {
@@ -268,7 +307,7 @@ test("upgrading the alert policy retires old unfiltered pending pages and re-eva
   f.advance(60000); await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
   assert.equal(f.calls.length, 1); assert.doesNotMatch(f.calls[0].body.text, /old unfiltered/);
   const current = await f.storage.get(key);
-  assert.deepEqual(current.secret, config.secret); assert.equal(current.chatId, config.chatId); assert.equal(current.alertFormatVersion, 6);
+  assert.deepEqual(current.secret, config.secret); assert.equal(current.chatId, config.chatId); assert.equal(current.alertFormatVersion, 7);
   assert.equal(f.storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE id = ?", "old-page").toArray()[0].count, 0);
 });
 

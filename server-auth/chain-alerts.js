@@ -35,9 +35,9 @@ async function clearExchangeState(tx) {
   for (let index = 0; index < Math.min(value?.parts || 0, 128); index++) await tx.delete(ALERT_EXCHANGE_STATE + ":part:" + index);
   await tx.delete(ALERT_EXCHANGE_STATE);
 }
-const ALERT_FORMAT_VERSION = 6;
+const ALERT_FORMAT_VERSION = 7;
 const UPBIT_NOTICE_GLOB = "*:exchange:upbit:*";
-const ALERT_VALUE_LIMIT_KRW = 2500000000;
+const ALERT_VALUE_LIMIT_KRW = { upbit: 2500000000, bithumb: 1500000000 };
 const HALT_MINUTES = new Map(monitorChainRegistry().map(chain => [chain.id, chain.haltAlertMinutes]));
 const BLOCK_ALERTS = new Set(["halt_suspected"]);
 const LABELS = { halt_suspected: "장기 블록 진행 중단 의심" };
@@ -113,7 +113,7 @@ export async function chainAlertStatus(storage, now = Date.now()) {
   alertTable(storage);
   const pending = config ? storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0 : 0;
   return { configured: Boolean(config), enabled: config?.enabled === true, connected: Boolean(config?.chatId), botUsername: config?.username || "",
-    alertFormatVersion: ALERT_FORMAT_VERSION,
+    alertFormatVersion: ALERT_FORMAT_VERSION, blockAlertExchanges: Object.keys(ALERT_VALUE_LIMIT_KRW),
     minimumHaltMinutes: Math.min(...HALT_MINUTES.values()), confirmations: 2, recoveryNotifications: false,
     upbitKeyConfigured: Boolean(await storage.get("chain-alert-upbit-key-v1")), fastNotices: fast || null,
     exchangeNoticeVersion: 6, exchangeSources: config && exchanges?.configId === config.id ? Object.fromEntries(Object.entries(exchanges.sources || {})
@@ -177,7 +177,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
       && message.date * 1000 >= config.pairAt - 1000 && message.date * 1000 <= now + 10000
       && message.text === `/start chain_${config.pairNonce}`);
     if (!message) throw failure("telegram_start_required");
-    await telegram(token, "sendMessage", { chat_id: message.chat.id, text: `업비트 원화 신규 상장과 블록 감시 알림이 연결되었습니다. 블록 감시는 최소 ${Math.min(...HALT_MINUTES.values())}분 이상 정체와 복수 조회처의 연속 확인이 필요합니다. 조기 경보·단일 조회처 지연·복구 알림은 보내지 않습니다.`, link_preview_options: { is_disabled: true } }, fetcher);
+    await telegram(token, "sendMessage", { chat_id: message.chat.id, text: `업비트 원화 신규 상장 공지와 업비트·빗썸 블록 감시 알림이 연결되었습니다. 블록 감시는 최소 ${Math.min(...HALT_MINUTES.values())}분 이상 정체와 복수 조회처의 연속 확인이 필요합니다. 조기 경보·단일 조회처 지연·복구 알림은 보내지 않습니다.`, link_preview_options: { is_disabled: true } }, fetcher);
     await storage.transaction(async tx => {
       const current = await tx.get(ALERT_CONFIG);
       if (current?.id !== config.id) throw failure("telegram_settings_changed");
@@ -199,7 +199,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
   return chainAlertStatus(storage, now);
 }
 
-const validTarget = target => ["upbit", "bithumb"].includes(target?.exchange) && /^[A-Z0-9]{1,40}$/.test(target.symbol || "");
+const validTarget = target => Object.hasOwn(ALERT_VALUE_LIMIT_KRW, target?.exchange) && /^[A-Z0-9]{1,40}$/.test(target.symbol || "");
 const positive = value => ["number", "string"].includes(typeof value) && value !== "" && Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
 const validClock = (at, now) => Number.isFinite(at) && at > 0 && at <= now + 60000;
 const alertTime = at => at ? new Date(at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", hour12: false }) : "미확인";
@@ -266,10 +266,10 @@ function exposureText(target, info = {}) {
 }
 
 function alertText(event, exposure = {}) {
-  const eligible = (event.targets || []).filter(target => target.exchange === "upbit" && validTarget(target)
+  const eligible = (event.targets || []).filter(target => validTarget(target)
     && Number.isFinite(exposure[`${target.exchange}:${target.symbol}`]?.valueKrw)
     && exposure[`${target.exchange}:${target.symbol}`].valueKrw >= 0
-    && exposure[`${target.exchange}:${target.symbol}`].valueKrw < ALERT_VALUE_LIMIT_KRW);
+    && exposure[`${target.exchange}:${target.symbol}`].valueKrw < ALERT_VALUE_LIMIT_KRW[target.exchange]);
   if (!eligible.length) return [];
   const byExchange = new Map();
   for (const target of eligible) {
@@ -333,6 +333,14 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
   if (config.alertFormatVersion !== ALERT_FORMAT_VERSION) config = await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG);
     if (!current?.enabled || !current.chatId || current.alertFormatVersion === ALERT_FORMAT_VERSION) return current;
+    if (current.alertFormatVersion === 6) {
+      const cursor = await tx.get(ALERT_CURSOR) || {};
+      // Keep sent and pending Upbit alerts deduplicated; recheck incidents that qualified for neither.
+      const notified = Object.fromEntries(Object.entries(cursor).filter(([, entry]) => entry.incident));
+      if (Object.keys(notified).length !== Object.keys(cursor).length) await tx.put(ALERT_CURSOR, notified);
+      const updated = { ...current, alertFormatVersion: ALERT_FORMAT_VERSION };
+      await tx.put(ALERT_CONFIG, updated); return updated;
+    }
     // Old block pages can mix exchanges. Keep pending Upbit notices and retain dedup for delivered incidents.
     const cursor = await tx.get(ALERT_CURSOR) || {};
     if (current.alertFormatVersion === 5) {
@@ -352,7 +360,7 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
   });
   if (!config?.enabled || !config.chatId) return;
   const snapshot = publicChainMonitor(value, now);
-  const rows = snapshot.rows.filter(row => row.scope === "supported" && row.exchange === "upbit");
+  const rows = snapshot.rows.filter(row => row.scope === "supported" && validTarget(row));
   const targets = new Map();
   for (const row of rows) {
     if (!targets.has(row.chain)) targets.set(row.chain, []);
