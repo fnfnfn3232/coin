@@ -35,6 +35,7 @@ for (const board of ["chain_monitor", "notification_health", "fx", "upbit", "bit
       result = await response.json();
       if (result.implementation === 7 && (board !== "kucoin_spot" || result.kucoinVersion === 1)
         && (board !== "chain_monitor" || result.monitorVersion === 19 && result.referenceRows === 0 && result.probeVersion === 5 && result.alertFormatVersion === 7 && result.rowCount > 0
+          && result.cycle?.budgetMs === 45000 && Number.isInteger(result.cycle.deferred)
           && Array.isArray(result.coverage?.singleSource) && Number.isInteger(result.coverage.redundantResponding)
           && result.coverage?.configured > 100 && result.coverage.responding + result.coverage.backupMonitoring > 100
           && Array.isArray(result.unavailable) && typeof result.notifications?.configured === "boolean" && result.notifications.minimumHaltMinutes === 10
@@ -82,7 +83,7 @@ for (const board of ["chain_monitor", "notification_health", "fx", "upbit", "bit
       || !result.matchingRepair?.complete || result.matchingRepair.bodyUnavailable > 0
       || result.matchingAudit?.missing?.length > 0 || result.matchingAudit?.unexpected?.length > 0
       : board === "notification_health" ? !result.ok
-      : board === "chain_monitor" ? result.notifications?.enabled && (Object.keys(result.notifications.exchangeSources || {}).length !== 1
+      : board === "chain_monitor" ? result.stale || result.cycle?.deferred > 0 || result.cycle?.gapMs > 90000 || result.notifications?.enabled && (Object.keys(result.notifications.exchangeSources || {}).length !== 1
         || !result.notifications.exchangeSources?.upbit?.checkedAt || result.notifications.exchangeSources?.upbit?.error
         || result.notifications.fastNotices?.bithumb?.state !== "disabled")
       : !["audit", "bootstrap", "delivery"].includes(board) && !result.quoteCount)) failed += 1;

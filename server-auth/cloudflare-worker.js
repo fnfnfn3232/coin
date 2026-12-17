@@ -3194,15 +3194,17 @@ export class BoardStore {
   }
 
   async refreshChainMonitor() {
-    if (!this.chainMonitorPromise) this.chainMonitorPromise = collectChainMonitor(this.state.storage, () => this.readMarketData(), fetch, Date.now(), async (ids, previous, at) => {
+    if (!this.chainMonitorPromise) this.chainMonitorPromise = collectChainMonitor(this.state.storage, () => this.readMarketData(), fetch, Date.now(), async (ids, previous, at, deadlineAt) => {
       // Keep separate, bounded invocations, but share the board's billable wall time.
       // The batch handler performs only network I/O and never re-enters refreshChainMonitor.
       const board = this.env.BOARD_STORE.get(this.env.BOARD_STORE.idFromName("free-board"));
       const response = await board.fetch(new Request("https://board-store/internal/chain-probe-batch", { method: "POST",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, previous, at }) }));
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, previous, at, deadlineAt }),
+        signal: AbortSignal.timeout(Math.max(1, deadlineAt - Date.now() + 1000)) }));
       if (!response.ok) throw new Error("chain_probe_batch_failed");
       return response.json();
     }).then(async value => {
+      this.chainMonitorView = this.chainMonitorViewPromise = null;
       if (!this.chainAlertDeliveryPromise) this.chainAlertDeliveryPromise = deliverChainAlerts(this.state.storage, this.env, value, fetch, Date.now(), targets => this.readChainAlertExposure(targets))
         .catch(() => { console.error("chain_alert_delivery_failed"); }).finally(() => { this.chainAlertDeliveryPromise = null; });
       if (this.state.waitUntil) this.state.waitUntil(this.chainAlertDeliveryPromise);
@@ -3222,9 +3224,25 @@ export class BoardStore {
   }
 
   async handleChainMonitorRequest() {
-    const value = await readChainMonitor(this.state.storage);
-    if (!value || Date.now() - value.checkedAt >= 60000) this.state.waitUntil(this.refreshChainMonitor().catch(() => {}));
-    return jsonResponse(publicChainMonitor(value), 200, this.env);
+    if (!this.chainMonitorView || this.chainMonitorView.expiresAt <= Date.now()) {
+      if (!this.chainMonitorViewPromise) {
+        const pending = readChainMonitor(this.state.storage).then(value => {
+          const now = Date.now(), view = publicChainMonitor(value, now);
+          const entry = { view, expiresAt: Math.min(now + 15000, view.stale ? Infinity : view.checkedAt + 180000) };
+          if (this.chainMonitorViewPromise === pending) this.chainMonitorView = entry;
+          return entry;
+        }).finally(() => { if (this.chainMonitorViewPromise === pending) this.chainMonitorViewPromise = null; });
+        this.chainMonitorViewPromise = pending;
+      }
+    }
+    const { view } = this.chainMonitorViewPromise ? await this.chainMonitorViewPromise : this.chainMonitorView;
+    const now = Date.now();
+    // Cron owns the normal cadence. A stale read may recover a missed run, at most once per minute.
+    if (now - view.checkedAt >= 90000 && !this.chainMonitorPromise && now >= (this.chainMonitorRescueAt || 0)) {
+      this.chainMonitorRescueAt = now + 60000;
+      this.state.waitUntil?.(this.refreshChainMonitor().catch(() => {}));
+    }
+    return jsonResponse(view, 200, this.env);
   }
 
   async readMembers(storage = this.state.storage) {
@@ -4854,7 +4872,7 @@ export class BoardStore {
       const exposure = Object.values(await this.readChainAlertExposure(result.rows.filter(row => row.scope === "supported")));
       await this.refreshExchangeAlerts();
       const exchangeStatus = await chainAlertStatus(this.state.storage);
-      return jsonResponse({ implementation: 7, monitorVersion: 19, probeVersion: result.probeVersion, alertFormatVersion: alertStatus.alertFormatVersion,
+      return jsonResponse({ implementation: 7, monitorVersion: 19, probeVersion: result.probeVersion, alertFormatVersion: alertStatus.alertFormatVersion, cycle: value.cycle || null,
         referenceRows: result.rows.filter(row => row.scope === "related").length,
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
@@ -6323,8 +6341,10 @@ export class BoardStore {
     }
     if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/chain-probe-batch") {
       const body = await parseJsonBody(request);
-      if (!Number.isFinite(body?.at) || Math.abs(Date.now() - body.at) > 300000) return jsonResponse({ error: "invalid_probe_clock" }, 400, this.env);
-      try { return jsonResponse(await probeChainMonitorBatch(body.ids, body.previous || {}, fetch, body.at), 200, this.env); }
+      const now = Date.now(), deadlineAt = body?.deadlineAt ?? now + 20000;
+      if (!Number.isFinite(body?.at) || Math.abs(now - body.at) > 300000
+        || !Number.isFinite(deadlineAt) || deadlineAt > now + 60000) return jsonResponse({ error: "invalid_probe_clock" }, 400, this.env);
+      try { return jsonResponse(await probeChainMonitorBatch(body.ids, body.previous || {}, fetch, body.at, deadlineAt), 200, this.env); }
       catch { return jsonResponse({ error: "invalid_probe_batch" }, 400, this.env); }
     }
 

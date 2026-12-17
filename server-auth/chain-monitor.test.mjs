@@ -282,6 +282,63 @@ test("every watched registered chain is dispatched each cycle in bounded shards,
   assert.equal(view.coverage.total, registry.length, "unidentified assets must not inflate the unique-chain denominator");
 });
 
+test("a cycle deadline aborts slow providers without confirming a halt", async () => {
+  let requests = 0, aborted = 0;
+  const now = Date.now();
+  const result = await probeChainMonitorBatch(["ethereum"], {}, async (_url, { signal }) => {
+    requests++;
+    return new Promise((resolve, reject) => signal.addEventListener("abort", () => {
+      aborted++;
+      reject(signal.reason);
+    }, { once: true }));
+  }, now, now + 80);
+  assert.ok(requests > 0);
+  assert.equal(aborted, requests);
+  assert.equal(result.ethereum.deferredSince, now);
+  assert.equal(result.ethereum.proposed, "source_error");
+  assert.equal(result.ethereum.samples, 0);
+});
+
+test("over-budget batches are reported as unverified, then get first access to the next cycle", async () => {
+  const f = fixture(), registry = monitorChainRegistry().slice(0, 35);
+  let now = Date.now(), wall = now;
+  const markets = registry.map((chain, index) => ({ market: `KRW-TEST${index}`, korean_name: chain.names[0], english_name: chain.names[0] }));
+  const fetcher = async url => Response.json(url.includes("market/all") ? markets : url.includes("network/wallet")
+    ? registry.map((chain, index) => ({ currency: `TEST${index}`, net_type: `NET${index}`, network_name: chain.names[0],
+      wallet_state: "working", block_state: "normal", block_height: 100, block_updated_at: new Date(now).toISOString() }))
+    : { status: "0000", data: { TEST0: { deposit_status: 1, withdrawal_status: 1 } } });
+  const clock = () => wall;
+  const success = (ids, at) => Object.fromEntries(ids.map(id => [id, { checkedAt: at, proposed: "normal", blockAt: at, height: 100, samples: 2 }]));
+  const attempts = [];
+  const first = await collectChainMonitor(f.storage, async () => null, fetcher, now, async (ids, previous, at, deadlineAt) => {
+    attempts.push(...ids);
+    await Promise.resolve();
+    wall = deadlineAt;
+    return success(ids, at);
+  }, clock);
+  const postponed = Object.keys(first.probes).filter(id => first.probes[id].deferredSince);
+  assert.ok(postponed.length > 0);
+  assert.equal(first.cycle.deferred, postponed.length);
+  assert.equal(new Set([...attempts, ...postponed]).size, registry.length);
+  assert.ok(first.errors.includes("chain_probe_cycle_budget"));
+  for (const id of postponed) {
+    assert.equal(first.probes[id].samples, 0);
+    assert.equal(first.probes[id].proposed, "source_error");
+    assert.notEqual(first.chains[id].state, "halt_suspected");
+  }
+  const nextAttempts = [];
+  now += 60000;
+  wall = Date.now();
+  const second = await collectChainMonitor(f.storage, async () => null, fetcher, now, async (ids, previous, at) => {
+    nextAttempts.push(...ids);
+    return success(ids, at);
+  }, clock);
+  assert.deepEqual(nextAttempts.slice(0, postponed.length), postponed);
+  assert.equal(new Set(nextAttempts).size, registry.length);
+  assert.equal(second.cycle.deferred, 0);
+  assert.equal(second.cycle.gapMs, 60000);
+});
+
 test("unregistered ICP network aliases share coverage without becoming a direct or global-chain health claim", async () => {
   const f = fixture(), value = await f.run(), at = f.now();
   value.catalogs.upbit.rows = [{ symbol: "ICP", name: "Internet Computer" }];

@@ -1,5 +1,7 @@
 const CM_KEY = "chain-monitor-v1";
 const CM_MINUTE = 60000;
+const CM_CYCLE_BUDGET_MS = 45000;
+const CM_PROVIDER_BUDGET_MS = 6500;
 const CM_WALLET_URL = "https://ccx.upbit.com/api/v1/status/network/wallet";
 const CM_BITHUMB_URL = "https://api.bithumb.com/public/assetsstatus/ALL";
 const CM_CHAINS = [
@@ -191,8 +193,10 @@ async function cmWrite(storage, value) {
 }
 
 // Endpoints are fixed in this module; user input never selects an RPC or fetch URL.
-async function cmJson(fetcher, url, rpc = null, plain = false) {
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 6500);
+async function cmJson(fetcher, url, rpc = null, plain = false, deadlineAt = Infinity) {
+  const remaining = deadlineAt - Date.now();
+  if (remaining <= 0) throw new Error("monitor_probe_timeout");
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), Math.min(CM_PROVIDER_BUDGET_MS, remaining));
   try {
     const response = await fetcher(url, { signal: controller.signal, redirect: "manual",
       headers: { Accept: "application/json", ...(rpc ? { "Content-Type": "application/json" } : {}) },
@@ -216,6 +220,9 @@ async function cmJson(fetcher, url, rpc = null, plain = false) {
     const buffer = new Uint8Array(bytes); let offset = 0;
     for (const chunk of chunks) { buffer.set(chunk, offset); offset += chunk.length; }
     return JSON.parse(new TextDecoder().decode(buffer));
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("monitor_probe_timeout");
+    throw error;
   } finally { clearTimeout(timer); }
 }
 
@@ -371,10 +378,10 @@ export function parseMonitorHead(protocol, payload) {
   }
 }
 
-async function cmHead(chain, endpoint, previous, fetcher, now) {
+async function cmHead(chain, endpoint, previous, fetcher, now, deadlineAt) {
   const descriptor = typeof endpoint === "string" ? { url: endpoint } : endpoint;
   const url = descriptor.url, protocol = descriptor.protocol || (chain.core ? "conflux" : chain.protocol || "evm");
-  const rpc = (method, params = []) => cmJson(fetcher, url, { method, params });
+  const rpc = (method, params = []) => cmJson(fetcher, url, { method, params }, false, deadlineAt);
   let payload, validatedAt = previous?.validatedAt || 0;
   if (protocol === "evm" && chain.chainId && !cmFresh(validatedAt, now, 86400000)) {
     const identity = await rpc("eth_chainId");
@@ -399,14 +406,14 @@ async function cmHead(chain, endpoint, previous, fetcher, now) {
     starknet: ["starknet_getBlockWithTxHashes", { block_id: "latest" }], casper: ["chain_get_block", {}],
   };
   if (requests[protocol]) payload = await rpc(...requests[protocol]);
-  else if (protocol === "sui-graphql") payload = await cmJson(fetcher, url, { query: "{ checkpoint { sequenceNumber timestamp } }" }, true);
-  else if (protocol === "mina") payload = await cmJson(fetcher, url, { query: "{ bestChain(maxLength: 1) { protocolState { consensusState { blockHeight } blockchainState { date } } } }" }, true);
-  else if (protocol === "tron" || protocol === "eos") payload = await cmJson(fetcher, url, {}, true);
+  else if (protocol === "sui-graphql") payload = await cmJson(fetcher, url, { query: "{ checkpoint { sequenceNumber timestamp } }" }, true, deadlineAt);
+  else if (protocol === "mina") payload = await cmJson(fetcher, url, { query: "{ bestChain(maxLength: 1) { protocolState { consensusState { blockHeight } blockchainState { date } } } }" }, true, deadlineAt);
+  else if (protocol === "tron" || protocol === "eos") payload = await cmJson(fetcher, url, {}, true, deadlineAt);
   else if (protocol === "iota") {
     const tip = await rpc("iota_getLatestCheckpointSequenceNumber");
     if (!/^\d{1,18}$/.test(String(tip?.result))) throw new Error("invalid_checkpoint_number");
     return { ...parseMonitorHead("iota-checkpoint", await rpc("iota_getCheckpoint", [tip.result])), validatedAt };
-  } else payload = await cmJson(fetcher, url);
+  } else payload = await cmJson(fetcher, url, null, false, deadlineAt);
   if (protocol === "cosmos" && chain.networkId && (payload?.result ?? payload)?.node_info?.network !== chain.networkId) throw new Error("wrong_cosmos_network");
   const head = parseMonitorHead(protocol, payload);
   if (chain.microseconds && protocol === "evm") head.at /= 1000000;
@@ -416,13 +423,20 @@ async function cmHead(chain, endpoint, previous, fetcher, now) {
   return { ...head, validatedAt };
 }
 
-async function cmProbe(chain, fetcher, now, previous = {}) {
+function cmDeferredProbe(previous, now) {
+  return { ...previous, proposed: "source_error", samples: 0, checkedAt: now, deferredSince: previous?.deferredSince || now };
+}
+
+async function cmProbe(chain, fetcher, now, previous = {}, cycleDeadline = Infinity) {
+  if (Date.now() >= cycleDeadline) return cmDeferredProbe(previous, now);
+  // Multi-step lookups must share a single timeout instead of renewing it for every RPC call.
+  const deadlineAt = Math.min(cycleDeadline, Date.now() + CM_PROVIDER_BUDGET_MS);
   const threshold = (chain.thresholdMinutes || 5) * CM_MINUTE;
   const providers = await Promise.all(chain.urls.map(async endpoint => {
     const url = typeof endpoint === "string" ? endpoint : endpoint.url;
     const old = previous.providers?.find(provider => provider.url === url) || {};
     try {
-      const head = await cmHead(chain, endpoint, old, fetcher, now);
+      const head = await cmHead(chain, endpoint, old, fetcher, now, deadlineAt);
       if (!Number.isSafeInteger(head.height) || head.height <= 0 || head.at !== null
         && (!Number.isFinite(head.at) || head.at <= 0 || head.at > Math.max(now, Date.now()) + 10000)) throw new Error("invalid_head");
       const regressed = old.height > head.height;
@@ -450,6 +464,8 @@ async function cmProbe(chain, fetcher, now, previous = {}) {
   }));
   const good = providers.filter(row => row.status !== "error"), fresh = good.filter(row => row.status === "fresh");
   const stale = good.filter(row => row.status === "stale"), newest = [...good].sort((a, b) => (b.at || b.progressAt || 0) - (a.at || a.progressAt || 0))[0];
+  if (!good.length && deadlineAt === cycleDeadline && providers.some(row => row.error === "monitor_probe_timeout"))
+    return { ...cmDeferredProbe(previous, now), providers };
   const earlyWarning = good.length >= 2 && good.every(row => row.earlyDelayed) && !stale.length;
   return { providers, samples: good.length, checkedAt: now, blockAt: newest?.at || null, progressAt: newest?.progressAt || null,
     height: newest?.height || null, proposed: earlyWarning ? "early_warning" : fresh.length ? stale.length ? "source_error" : "normal"
@@ -460,37 +476,39 @@ async function cmProbe(chain, fetcher, now, previous = {}) {
 export function monitorChainRegistry() { return CM_CHAINS.map(chain => ({ id: chain.id, names: [...chain.names], providers: chain.urls.length,
   haltAlertMinutes: Math.max(10, chain.thresholdMinutes || 5), protocol: chain.protocol || (chain.core ? "conflux" : "evm") })); }
 
-export async function probeChainMonitorBatch(ids, previous = {}, fetcher = fetch, now = Date.now()) {
+export async function probeChainMonitorBatch(ids, previous = {}, fetcher = fetch, now = Date.now(), deadlineAt = Infinity) {
   if (!Array.isArray(ids) || !ids.length || ids.length > 6 || new Set(ids).size !== ids.length
     || ids.some(id => !CM_CHAINS.some(chain => chain.id === id))) throw new Error("invalid_probe_batch");
   const result = {};
-  await cmPool(ids, async id => { result[id] = await cmProbe(CM_CHAINS.find(chain => chain.id === id), fetcher, now, previous[id]); }, 2);
+  await cmPool(ids, async id => { result[id] = await cmProbe(CM_CHAINS.find(chain => chain.id === id), fetcher, now, previous[id], deadlineAt); }, 2);
   return result;
 }
 
-export async function collectChainMonitor(storage, readMarket, fetcher = fetch, now = Date.now(), dispatchProbes = null) {
+export async function collectChainMonitor(storage, readMarket, fetcher = fetch, now = Date.now(), dispatchProbes = null, clock = Date.now) {
+  const startedAt = clock(), deadlineAt = startedAt + CM_CYCLE_BUDGET_MS;
   const old = await readChainMonitor(storage);
   if (old && now - old.checkedAt < 50000) return old;
+  const previousCheckedAt = old?.checkedAt || 0;
+  const readJson = url => cmJson(fetcher, url, null, false, deadlineAt);
   const value = old || { version: 1, catalogs: {}, wallets: [], walletAt: 0, bithumb: {}, bithumbAt: 0, networks: {}, chains: {}, events: [], previousWallets: {} };
   const previousChains = structuredClone(value.chains);
   const errors = [];
-  await cmPool(["upbit", "bithumb"], async exchange => {
+  await Promise.all([cmPool(["upbit", "bithumb"], async exchange => {
     const previous = value.catalogs[exchange];
     if (cmFresh(previous?.at, now, 5 * CM_MINUTE)) return;
     try {
-      const rows = cmMarkets(await cmJson(fetcher, `https://api.${exchange}.com/v1/market/all`));
+      const rows = cmMarkets(await readJson(`https://api.${exchange}.com/v1/market/all`));
       if (previous?.rows.length >= 50 && rows.length < previous.rows.length * 0.7) throw new Error("catalog_drop");
       value.catalogs[exchange] = { at: now, rows };
     } catch { errors.push(`${exchange}_catalog`); }
-  });
-  await cmPool(["upbit", "bithumb"], async exchange => {
+  }), cmPool(["upbit", "bithumb"], async exchange => {
     try {
       if (exchange === "upbit") {
-        const wallets = normalizeMonitorWallets(await cmJson(fetcher, CM_WALLET_URL), now);
+        const wallets = normalizeMonitorWallets(await readJson(CM_WALLET_URL), now);
         if (value.wallets.length >= 50 && wallets.length < value.wallets.length * 0.7) throw new Error("wallet_drop");
         value.wallets = wallets; value.walletAt = now;
       } else {
-        const data = await cmJson(fetcher, CM_BITHUMB_URL);
+        const data = await readJson(CM_BITHUMB_URL);
         if (data?.status !== "0000" || !data.data || typeof data.data !== "object") throw new Error("invalid_bithumb_status");
         const entries = Object.entries(data.data).filter(([symbol, row]) => cmSymbol(symbol)
           && [0, 1, "0", "1"].includes(row.deposit_status) && [0, 1, "0", "1"].includes(row.withdrawal_status));
@@ -499,7 +517,7 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
         value.bithumbAt = now;
       }
     } catch { errors.push(`${exchange}_status`); }
-  });
+  })]);
   // Read the site's verified coin-type/network catalog only when it needs renewing.
   if (!cmFresh(value.seedAt, now, 5 * CM_MINUTE)) {
     try {
@@ -533,7 +551,7 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
   await cmPool(due, async ([symbol, item]) => {
     item.attemptAt = now;
     try {
-      const result = await cmJson(fetcher, `https://gw.bithumb.com/exchange/v1/coin-inout/info/${item.coinType}`);
+      const result = await readJson(`https://gw.bithumb.com/exchange/v1/coin-inout/info/${item.coinType}`);
       if (result?.status !== 200 || result.data?.coinType !== item.coinType || result.data?.coinSymbol !== symbol
         || !Array.isArray(result.data.networkInfoList) || !result.data.networkInfoList.length || result.data.networkInfoList.length > 40) throw new Error("network_identity");
       const networks = result.data.networkInfoList.map(row => {
@@ -560,19 +578,30 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
       checkedAt: errors.includes("upbit_status") ? previous?.checkedAt || 0 : now, source: "upbit", samples: 1 };
   }
   const watched = new Set(chainMonitorRows(value, now).map(row => row.chain));
-  const relevant = CM_CHAINS.filter(chain => watched.has(chain.id));
   value.probes ||= {};
+  const deferredOrder = id => value.probes[id]?.deferredSince || Number.MAX_SAFE_INTEGER;
+  const urgent = id => ["early_warning", "halt_suspected"].includes(value.probes[id]?.proposed);
+  const relevant = CM_CHAINS.filter(chain => watched.has(chain.id))
+    .sort((a, b) => deferredOrder(a.id) - deferredOrder(b.id) || Number(urgent(b.id)) - Number(urgent(a.id)));
   const batches = [];
   for (let index = 0; index < relevant.length; index += 6) batches.push(relevant.slice(index, index + 6).map(chain => chain.id));
   await cmPool(batches, async ids => {
+    if (clock() >= deadlineAt) {
+      for (const id of ids) value.probes[id] = cmDeferredProbe(value.probes[id], now);
+      return;
+    }
     try {
       const previous = Object.fromEntries(ids.map(id => [id, value.probes[id] || {}]));
-      const results = dispatchProbes ? await dispatchProbes(ids, previous, now) : await probeChainMonitorBatch(ids, previous, fetcher, now);
+      const results = dispatchProbes ? await dispatchProbes(ids, previous, now, deadlineAt) : await probeChainMonitorBatch(ids, previous, fetcher, now, deadlineAt);
       for (const id of ids) {
-        if (!results?.[id] || !cmFresh(results[id].checkedAt, now)) throw new Error("invalid_probe_result");
-        value.probes[id] = results[id];
+        const result = results?.[id];
+        value.probes[id] = result?.checkedAt === now ? result : clock() >= deadlineAt ? cmDeferredProbe(previous[id], now)
+          : { ...previous[id], proposed: "source_error", samples: 0, checkedAt: now };
       }
-    } catch { for (const id of ids) value.probes[id] = { ...value.probes[id], proposed: "source_error", samples: 0, checkedAt: now }; }
+    } catch {
+      for (const id of ids) value.probes[id] = clock() >= deadlineAt ? cmDeferredProbe(value.probes[id], now)
+        : { ...value.probes[id], proposed: "source_error", samples: 0, checkedAt: now };
+    }
   }, 4);
   for (const chain of relevant) {
     const probe = value.probes[chain.id];
@@ -593,6 +622,8 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
       : previous?.source === "rpc" ? previous : value.chains[chain.id];
   }
   value.probeVersion = 5;
+  const deferred = relevant.filter(chain => value.probes[chain.id]?.deferredSince).length;
+  if (deferred) errors.push("chain_probe_cycle_budget");
   const rows = chainMonitorRows(value, now), groups = new Map();
   for (const row of rows) {
     const key = `block:${row.chain}`;
@@ -621,6 +652,8 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
   while (JSON.stringify(value.events).length > 160000) value.events.pop();
   const used = new Set(rows.map(row => row.chain));
   for (const key of Object.keys(value.chains)) if (!used.has(key)) delete value.chains[key];
+  for (const key of Object.keys(value.probes)) if (!used.has(key)) delete value.probes[key];
+  value.cycle = { budgetMs: CM_CYCLE_BUDGET_MS, elapsedMs: clock() - startedAt, targets: relevant.length, deferred, gapMs: previousCheckedAt ? now - previousCheckedAt : 0 };
   await cmWrite(storage, value);
   return value;
 }

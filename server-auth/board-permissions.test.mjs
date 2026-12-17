@@ -197,6 +197,35 @@ test('a full monitor cycle uses one billable board object for all bounded probe 
   } finally { globalThis.fetch = original; }
 });
 
+test('chain monitor readers share one snapshot read and do not trigger regular probe cycles', async () => {
+  const f = await fixture(), now = Date.now();
+  const key = 'chain-monitor-v1';
+  const write = async checkedAt => {
+    await f.storage.put(key, { parts: 1 });
+    await f.storage.put(key + ':0', JSON.stringify({ checkedAt, errors: [], wallets: [], catalogs: {}, networks: {}, chains: {}, bithumb: {} }));
+  };
+  await write(now - 65000);
+  const pending = [], tx = f.storage.transaction.bind(f.storage);
+  let reads = 0, refreshes = 0;
+  f.storage.transaction = callback => { reads++; return tx(callback); };
+  f.store.state.waitUntil = task => pending.push(task);
+  f.store.refreshChainMonitor = async () => { refreshes++; };
+  const read = () => f.request('/api/chain-monitor');
+  const responses = await Promise.all(Array.from({ length: 24 }, read));
+  assert.ok(responses.every(response => response.status === 200));
+  assert.equal(reads, 1);
+  assert.equal(refreshes, 0);
+  assert.equal((await f.request('/api/chain-monitor', 'GET', undefined, '')).status, 401);
+  await write(now - 95000);
+  f.store.chainMonitorView.expiresAt = 0;
+  await Promise.all(Array.from({ length: 24 }, read));
+  await Promise.all(pending);
+  assert.equal(reads, 2);
+  assert.equal(refreshes, 1);
+  await read();
+  assert.equal(refreshes, 1);
+});
+
 test('chain probe batches are internal-only and reject arbitrary URLs, batches and stale clocks', async () => {
   const f = await fixture();
   assert.equal((await f.request('/internal/chain-probe-batch', 'POST', { ids: ['ethereum'], at: Date.now() }, '')).status, 404);
