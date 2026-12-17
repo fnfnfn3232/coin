@@ -4844,6 +4844,16 @@ export class BoardStore {
   }
 
   async probeComparisonSource(exchange) {
+    if (exchange === "upbit_listings") {
+      const market = await this.readMarketData();
+      const names = market?.upbitAssetNames || {};
+      const dates = market?.spotListings?.upbit || {};
+      const active = Object.entries(names).filter(([symbol, item]) => item?.active
+        && item.markets?.includes("BTC-" + symbol) && !item.markets?.includes("KRW-" + symbol));
+      return jsonResponse({ generatedAt: market?.generatedAt, btcOnly: active.length,
+        latest: Object.entries(dates).filter(([pair]) => pair.endsWith("/BTC")).sort((a, b) => b[1].date.localeCompare(a[1].date)).slice(0, 12)
+          .map(([pair, entry]) => ({ pair, date: entry.date, active: active.some(([symbol]) => pair === symbol + "/BTC") })) }, 200, this.env);
+    }
     if (exchange === "coin_detail") {
       const intro = await this.handleCoinInfoRequest(new URL("https://board-store/api/coin-info?symbol=BTC"));
       const { info } = await intro.json();

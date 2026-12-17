@@ -21,6 +21,8 @@ BITGET_SYMBOLS = "https://api.bitget.com/api/v2/spot/public/symbols"
 BITGET_LABELS = "https://www.bitget.com/v1/mix/symbol/getAllSymbolV2?languageType=0&md5="
 BITHUMB_NOTICES = "https://gw.bithumb.com/feed/v2/customer-support/articles/notices/recent?count=20"
 LISTING_INTERVAL = 6 * 3600
+UPBIT_LISTING_INTERVAL = 300
+LISTING_RETRY_INTERVAL = 60
 RISK_INTERVAL = 600
 
 # Official articles with day-level precision, including Robinhood US re-listings.
@@ -474,7 +476,7 @@ def bitget_special_treatment(fetch, previous):
 def collect_listing_notices(fetch, fetch_html, previous, now):
     history_page = int((previous.get("bybit") or {}).get("historyPage") or 7)
     jobs = {
-        "upbit": (LISTING_INTERVAL, lambda: upbit_dates(fetch)),
+        "upbit": (UPBIT_LISTING_INTERVAL, lambda: upbit_dates(fetch)),
         "bithumb": (LISTING_INTERVAL, lambda: bithumb_dates(fetch, fetch_html)),
         "binance": (LISTING_INTERVAL, lambda: binance_dates(fetch)),
         "coinbase": (LISTING_INTERVAL, lambda: coinbase_dates(fetch)),
@@ -486,6 +488,7 @@ def collect_listing_notices(fetch, fetch_html, previous, now):
 
     def refresh(name, interval, load):
         old = previous.get(name) or {}
+        interval = min(interval, LISTING_RETRY_INTERVAL) if old.get("error") else interval
         if 0 <= now - (old.get("checkedAt") or 0) < interval:
             return name, old
         try:

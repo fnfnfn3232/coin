@@ -13,6 +13,29 @@ from spot_listing_notices import (
 
 
 class SpotListingNoticeTests(unittest.TestCase):
+    def test_upbit_dates_refresh_after_five_minutes_and_failed_reads_retry_after_one_minute(self):
+        now = 1797500000
+        old = {"upbit": {"checkedAt": now - 301, "items": {"OLD/BTC": {"date": "2026-12-09"}}}}
+        fresh = {"NEW/BTC": {"date": "2026-12-17", "url": "https://www.upbit.com/service_center/notice?id=6908"}}
+        with patch("spot_listing_notices.upbit_dates", return_value=fresh) as load:
+            state, dates, _, _ = collect_listing_notices(lambda _: {}, lambda _: "", old, now)
+            load.assert_called_once()
+            self.assertEqual(dates["upbit"]["NEW/BTC"]["date"], "2026-12-17")
+            self.assertIn("OLD/BTC", dates["upbit"])
+            load.reset_mock()
+            collect_listing_notices(lambda _: {}, lambda _: "", state, now + 299)
+            load.assert_not_called()
+        with patch("spot_listing_notices.upbit_dates", side_effect=TimeoutError):
+            state, dates, _, _ = collect_listing_notices(lambda _: {}, lambda _: "", state, now + 301)
+            self.assertIn("NEW/BTC", dates["upbit"])
+            self.assertEqual(state["upbit"]["error"], "TimeoutError")
+        with patch("spot_listing_notices.upbit_dates", return_value=fresh) as load:
+            collect_listing_notices(lambda _: {}, lambda _: "", state, now + 360)
+            load.assert_not_called()
+            recovered, _, _, _ = collect_listing_notices(lambda _: {}, lambda _: "", state, now + 362)
+            load.assert_called_once()
+            self.assertNotIn("error", recovered["upbit"])
+
     def test_binance_html_json_and_quote_specific_trading_dates(self):
         article = {'code': 'a' * 32, 'body': '<p>Deposits for AAA/USDT open at 2026-11-01 10:00 (UTC).</p>'
                    '<p>Binance will list AAA and open trading for AAA/BTC and AAA/USDT at 2026-11-02 18:00 (UTC).</p>'}

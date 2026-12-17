@@ -37,3 +37,6 @@ jobs:
       - name: Inspect live chain coverage without sending a message
         if: "!cancelled()"
         run: node .github/scripts/check-notifications.mjs --coverage
+      - name: Inspect stored Upbit BTC listing dates
+        if: "!cancelled() && inputs.send_test != true"
+        run: node .github/scripts/check-notifications.mjs --listings

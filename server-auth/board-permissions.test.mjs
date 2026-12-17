@@ -138,6 +138,19 @@ async function fixture({ read = true, write = false } = {}) {
   return { store, storage, member, request, rawRequest, post, adminToken, memberToken, adminPassword, env };
 }
 
+test('Upbit BTC listing diagnostics use official quote-prefixed markets and expose no private records', async () => {
+  const f = await fixture();
+  f.store.readMarketData = async () => ({ generatedAt: 123, upbitAssetNames: {
+    AAA: { active: true, markets: ["BTC-AAA", "USDT-AAA"] },
+    BBB: { active: true, markets: ["KRW-BBB", "BTC-BBB"] },
+  }, spotListings: { upbit: { "AAA/BTC": { date: "2026-12-17" }, "BBB/KRW": { date: "2026-12-16" } } } });
+  assert.equal((await f.rawRequest('/api/market-data?probeComparison=upbit_listings', 'GET', undefined, f.adminToken,
+    { 'X-Market-Data-Sync': '1' })).status, 401);
+  assert.deepEqual(await (await f.store.probeComparisonSource('upbit_listings')).json(), {
+    generatedAt: 123, btcOnly: 1, latest: [{ pair: "AAA/BTC", date: "2026-12-17", active: true }],
+  });
+});
+
 test('Bitcoin availability probe checks real introduction and news fields without returning their contents', async () => {
   const f = await fixture();
   const path = '/api/market-data?probeComparison=coin_detail';
