@@ -13,7 +13,7 @@ if (board === "upbit_listings") {
 } else if (board === "chain_monitor") {
   if (result.monitorVersion !== 19) throw new Error("chain_diagnostics_not_current");
   console.log(JSON.stringify({ monitorVersion: result.monitorVersion, checkedAt: result.checkedAt, stale: result.stale, cycle: result.cycle,
-    coverage: result.coverage, unavailable: result.unavailable, degradedSources: result.degradedSources,
+    coverage: result.coverage, holdingsCoverage: result.holdingsCoverage, unavailable: result.unavailable, degradedSources: result.degradedSources,
     notifications: { pending: result.notifications?.pending, lastError: result.notifications?.lastError,
       exchangeSources: result.notifications?.exchangeSources, blockAlertExchanges: result.notifications?.blockAlertExchanges,
       basePollIntervalMs: result.notifications?.fastNotices?.baseIntervalMs,
