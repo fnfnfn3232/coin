@@ -14,9 +14,8 @@ from functools import cache
 from html.parser import HTMLParser
 from pathlib import Path
 from refresh_health import build_refresh_health, call_notice_provider
-from apywa_ratings import collect_ratings, apply_ratings
 from robinhood_market import build_robinhood_board
-from spot_market import (SOURCES as SPOT_BOARD_SOURCES, build_spot_board, collect_names, collect_paprika_caps,
+from spot_market import (ACTIVE_SPOT_BOARDS as SPOT_BOARD_SOURCES, build_spot_board, collect_names, collect_paprika_caps,
                          fill_board_supplies, pack_spot_catalogs, unpack_spot_catalogs)
 from spot_listing_notices import collect_listing_notices
 from futures_listings import collect_listings as collect_futures_listings
@@ -4816,13 +4815,6 @@ def make_payload(previous_payload: dict | None = None) -> dict:
         refresh_issues["robinhood"] = robinhood_status["error"]
     print("Robinhood audit:", json.dumps(robinhood_status, ensure_ascii=False))
     apply_coin_logos(boards, futures, coingecko_supply_candidates, previous_payload)
-    apywa_ratings = collect_ratings((previous_payload or {}).get("apywaRatings"))
-    apywa_matched = apply_ratings(boards, apywa_ratings)
-    if apywa_ratings.get("error"):
-        refresh_issues["apywa"] = apywa_ratings["error"]
-    print("APYWA ratings audit:", json.dumps({"total": apywa_ratings.get("total", 0),
-          "matchedSpotRows": apywa_matched, "evaluationDate": apywa_ratings.get("evaluationDate"),
-          "lastSuccessAt": apywa_ratings.get("lastSuccessAt"), "error": apywa_ratings.get("error", "")}))
     coin_info = build_coin_info(boards, previous_payload)
     defillama_rankings = build_defillama_rankings(
         boards,
@@ -4982,7 +4974,6 @@ def make_payload(previous_payload: dict | None = None) -> dict:
         "fxUsdKrw": FX_USD_KRW,
         "fxSource": FX_SOURCE,
         "boards": boards,
-        "apywaRatings": apywa_ratings,
         "robinhoodRefresh": robinhood_status,
         "spotMarketReferences": spot_references,
         "spotMarketCatalogs": pack_spot_catalogs(spot_catalogs),

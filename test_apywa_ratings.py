@@ -207,7 +207,7 @@ class ApywaTests(unittest.TestCase):
             data["rows"][0]["slug"] = "unrelated-token"
             self.assertEqual(apply_ratings({"upbit": rows}, data), 0)
 
-    def test_stale_ratings_keep_evaluation_date_and_health_failure(self):
+    def test_legacy_ratings_keep_their_date_but_no_longer_participate_in_site_health(self):
         data = collect_ratings(now=NOW, loader=lambda _: page())
         data.update(error="blocked", checkedAt=NOW + 86400)
         rows = [{"symbol": "BTC", "name": "Bitcoin"}]
@@ -215,8 +215,7 @@ class ApywaTests(unittest.TestCase):
         self.assertTrue(rows[0]["apywaRating"]["stale"])
         self.assertEqual(rows[0]["apywaRating"]["date"], "2026-10-19")
         health = build_refresh_health({"apywaRatings": data}, now=NOW + 86400)
-        self.assertEqual(health["components"]["apywa"]["lastSuccessAt"], NOW)
-        self.assertEqual(health["components"]["apywa"]["state"], "degraded")
+        self.assertNotIn("apywa", health["components"])
 
 
 if __name__ == "__main__":

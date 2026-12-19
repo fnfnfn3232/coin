@@ -3,7 +3,7 @@ import { createOidcTokenProvider } from "./oidc-token.mjs";
 
 const token = createOidcTokenProvider({ audience: "coin-board-auth-market-data" });
 let failed = 0;
-for (const board of ["chain_monitor", "notification_health", "fx", "upbit", "bithumb", "binance", "coinbase", "gateio", "bybit", "bitget", "okx", "coinbase_futures", "kucoin_spot", "bithumb_audit", "audit", "bootstrap", "delivery", "telegram"]) {
+for (const board of ["chain_monitor", "notification_health", "fx", "upbit", "bithumb", "binance", "coinbase", "gateio", "bybit", "bitget", "okx", "coinbase_futures", "bithumb_audit", "audit", "bootstrap", "delivery", "telegram"]) {
   try {
     let result;
     const versionAttempts = ["delivery", "telegram", "chain_monitor"].includes(board) ? 25 : 13;
@@ -33,7 +33,7 @@ for (const board of ["chain_monitor", "notification_health", "fx", "upbit", "bit
       }
       if (!response.ok) throw new Error(`probe_http_${response.status}`);
       result = await response.json();
-      if (result.implementation === 7 && (board !== "kucoin_spot" || result.kucoinVersion === 1)
+      if (result.implementation === 7
         && (board !== "chain_monitor" || result.monitorVersion === 19 && result.referenceRows === 0 && result.probeVersion === 5 && result.alertFormatVersion === 7 && result.rowCount > 0
           && result.cycle?.budgetMs === 45000 && Number.isInteger(result.cycle.deferred)
           && Array.isArray(result.coverage?.singleSource) && Number.isInteger(result.coverage.redundantResponding)

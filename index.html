@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-JF8kC/L6DHdpXFnVomCZ7zp0laX+za62R2OzqPG3MN4='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-zr89LDzDrFeXyb22tjt//5x0axFWIZrz4Aj2iglkgbk='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -4332,7 +4332,6 @@
     #marketTable .cap-main { font-size: 16px; }
     #marketTable .supply-main { font-size: 14px; }
 
-    #marketTable .rating-cell { width: 48px; min-width: 48px; white-space: nowrap; }
     #marketTable .spot-listing-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
     #marketTable td.spot-listing-cell { font-size: 13px; }
     .spot-listing-cell a { color: var(--text); text-decoration-color: var(--muted); }
@@ -4365,12 +4364,6 @@
     .price-difference-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; font-size: 13px; color: var(--muted); }
     .price-difference-tools select { width: auto; max-width: 100%; padding: 7px 26px 7px 10px; font-size: 13px; }
     .price-difference-tools[hidden], #thPriceDifference[hidden], #marketTable .price-difference-cell[hidden] { display: none !important; }
-    .coin-rating { color: var(--accent); font-size: 15px; font-weight: 700; letter-spacing: 0; text-decoration: none; }
-    a.coin-rating:hover { text-decoration: underline; text-underline-offset: 3px; }
-    .coin-rating.grade-b { color: #087b67; }
-    .coin-rating.grade-c { color: #866213; }
-    .coin-rating.grade-d { color: #b64040; }
-    .coin-rating.grade-n { color: var(--muted); }
 
     @media (min-width: 821px) and (hover: hover) {
       #marketTable th,
@@ -5765,14 +5758,12 @@
           min-width: 0;
         }
 
-        #marketTable .rating-cell { width: auto; min-width: 0; }
         .futures-sort-select { display: inline-flex; width: auto; max-width: 100%; min-height: 34px; font-size: 12px; }
         #marketTable .spot-listing-values { grid-column: 2; }
         #marketTable .price-difference-cell { min-width: 0; }
         #marketTable .price-difference-value,
         #marketTable .price-difference-sub,
         #marketTable .price-difference-source { grid-column: 2; }
-        #marketTable .coin-rating { grid-column: 2; width: fit-content; }
 
         #marketTable .price-main,
         #marketTable .cap-main,
@@ -7223,11 +7214,6 @@
             <div class="stat-value">-</div>
             <span class="stat-history-hint">변경 내역 보기</span>
           </button>
-          <button class="stat" data-stat-board="kucoin" type="button" aria-label="쿠코인 USDT 변경 내역 보기">
-            <div class="stat-label">쿠코인 USDT</div>
-            <div class="stat-value">-</div>
-            <span class="stat-history-hint">변경 내역 보기</span>
-          </button>
         </div>
         </div>
       </section>
@@ -7261,7 +7247,6 @@
         <button class="tab" data-board="bybit" type="button">바이비트 USDT</button>
         <button class="tab" data-board="bitget" type="button">비트겟 USDT</button>
         <button class="tab" data-board="gateio" type="button">게이트아이오 USDT</button>
-        <button class="tab" data-board="kucoin" type="button">쿠코인 USDT</button>
       </div>
       <div class="compare-grid">
         <div class="field">
@@ -7344,7 +7329,6 @@
             <th id="thPrice"></th>
             <th id="thPriceDifference">시세차이</th>
             <th id="thCap"></th>
-            <th class="rating-cell" title="APYWA" id="thRating">등급</th>
             <th class="spot-listing-cell" id="thListingDate" scope="col"><span id="marketListingTitle">상장일</span></th>
             <th class="spot-futures-cell" scope="col">선물상장</th>
             <th id="thFdv"></th>
@@ -7785,7 +7769,7 @@
     const APP_VIEW_STATE_KEY = "fdv_app_view_state_v1";
     const SCREEN_SETTINGS_KEY = "fdv_screen_settings_v1";
     const MARKET_SOURCE_VISIBLE_KEY = "fdv_market_source_visible_v1";
-    const EXTRA_SPOT_LABELS = { bybit: "바이비트 USDT", bitget: "비트겟 USDT", gateio: "게이트아이오 USDT", kucoin: "쿠코인 USDT" };
+    const EXTRA_SPOT_LABELS = { bybit: "바이비트 USDT", bitget: "비트겟 USDT", gateio: "게이트아이오 USDT" };
     const EXTRA_SPOT_BOARDS = Object.keys(EXTRA_SPOT_LABELS);
     const MARKET_BOARDS = ["binance", "upbit", "bithumb", "coinbase", "robinhood", ...EXTRA_SPOT_BOARDS];
     const publicSpotBoards = new Map();
@@ -7841,7 +7825,6 @@
         bybit: true,
         bitget: true,
         gateio: true,
-        kucoin: true,
       },
       visibleStatus: {
         auto: true,
@@ -8141,7 +8124,6 @@
         bybit: document.querySelector('[data-stat-board="bybit"]'),
         bitget: document.querySelector('[data-stat-board="bitget"]'),
         gateio: document.querySelector('[data-stat-board="gateio"]'),
-        kucoin: document.querySelector('[data-stat-board="kucoin"]'),
       };
       const autoUpdatePill = document.getElementById("autoUpdatePill");
       const autoUpdateStatus = document.getElementById("autoUpdateStatus");
@@ -8171,7 +8153,6 @@
       const thCap = document.getElementById("thCap");
       const thListingDate = document.getElementById("thListingDate");
       const marketListingTitle = document.getElementById("marketListingTitle");
-      const thRating = document.getElementById("thRating");
       const thFdv = document.getElementById("thFdv");
       const baseBoardSelect = document.getElementById("baseBoardSelect");
       const compareBoardSelect = document.getElementById("compareBoardSelect");
@@ -15796,14 +15777,6 @@
             ? "클릭하면 낮은 시총순으로 정렬"
             : "클릭하면 높은 시총순으로 정렬";
 
-        thRating.classList.add("sortable-th");
-        thRating.innerHTML = `<span class="sort-label">등급${state.sortKey === "rating" ? (state.sortDirection === "asc" ? " ↑" : " ↓") : ""}</span>`;
-        thRating.title = state.sortKey === "rating" && state.sortDirection === "desc"
-          ? "APYWA · 클릭하면 낮은 등급순으로 정렬"
-          : "APYWA · 클릭하면 높은 등급순으로 정렬";
-        thRating.tabIndex = 0;
-        thRating.setAttribute("aria-sort", state.sortKey === "rating"
-          ? (state.sortDirection === "asc" ? "ascending" : "descending") : "none");
       }
 
       renderCapHeader();
@@ -16072,7 +16045,6 @@
           bybit: "바이비트",
           bitget: "비트겟",
           gateio: "게이트아이오",
-          kucoin: "쿠코인",
           binance: "바이낸스",
           upbit: "업비트",
           bithumb: "빗썸",
@@ -16287,7 +16259,6 @@
           const { exchange, pair, englishName, name } = fallbackRow;
           const base = encodeURIComponent(fallbackRow.symbol);
           const url = exchange === "bybit" ? `https://www.bybit.com/en/trade/spot/${base}/USDT`
-            : exchange === "kucoin" ? `https://www.kucoin.com/trade/${base}-USDT`
             : exchange === "gateio" ? `https://www.gate.com/trade/${base}_USDT` : `https://www.bitget.com/spot/${base}USDT`;
           const matches = spotNamesMatch(key, englishName, info.englishName);
           return { symbol: key, koreanName: name, englishName, sources: matches ? info.sources || {} : {},
@@ -17561,9 +17532,6 @@
           gateio_spot: "게이트아이오 현물",
           gateio_spot_identity: "게이트아이오 현물 자산 확인",
           gateio_spot_cap: "게이트아이오 현물 시총",
-          kucoin_spot: "쿠코인 현물",
-          kucoin_spot_identity: "쿠코인 현물 자산 확인",
-          kucoin_spot_cap: "쿠코인 현물 시총",
           bithumb_audit: "빗썸 내부 유통량",
           bybit_spot_identity: "바이비트 현물 자산 확인",
           bitget_spot_identity: "비트겟 현물 자산 확인",
@@ -17571,7 +17539,7 @@
           bitget_spot_cap: "비트겟 현물 시총",
           upbit_notices: "업비트 공지", bithumb_notices: "빗썸 공지", binance_notices: "바이낸스 공지",
           upbit_spot_notice: "업비트 상장일", bithumb_spot_notice: "빗썸 상장일", binance_spot_notice: "바이낸스 상장일", coinbase_spot_notice: "코인베이스 상장일",
-          binance_futures: "바이낸스 선물", coinbase_futures: "코인베이스 선물", defillama: "디파이 자료", apywa: "APYWA 등급", upbit_audit: "업비트 실사 보고서", upbit_asset_names: "업비트 공식 코인명", upbit_audit_market: "업비트 실사 시세·발행량", upbit_wallet_networks: "업비트 입출금 네트워크", pipeline: "서버 갱신" };
+          binance_futures: "바이낸스 선물", coinbase_futures: "코인베이스 선물", defillama: "디파이 자료", upbit_audit: "업비트 실사 보고서", upbit_asset_names: "업비트 공식 코인명", upbit_audit_market: "업비트 실사 시세·발행량", upbit_wallet_networks: "업비트 입출금 네트워크", pipeline: "서버 갱신" };
         const kinds = { failure: "장애 감지", recovered: "복구 완료", attention: "반복 장애", fallback: "예비 경로 전환",
           fallback_active: "예비 경로 사용", source_changed: "수집 경로 변경", pipeline_resumed: "갱신 재개", maintenance: "개발 수정" };
         const details = { failure: "수집 확인에 실패해 마지막 정상 데이터를 유지하고 있습니다.",
@@ -17611,7 +17579,7 @@
           const unresolved = (comparison.rows || []).filter(row => !["ok", "domestic"].includes(row[2])).map(row =>
             `<li>${escapeHtml(boardShortLabel(row[0]))} · ${escapeHtml(row[1])} · ${escapeHtml(comparisonLabels[row[2]] || "점검 필요")}${row[3] ? ` · ${escapeHtml(comparisonExchangeLabel(row[3]))}` : ""}</li>`).join("");
           const sourceLabels = { binance_futures: "바이낸스 선물 실시간 연결", coinbase_futures: "코인베이스 선물 API", bybit_futures: "바이비트 선물 실시간 연결",
-            news: "뉴스", telegram: "텔레그램 이슈 수집", l1fees: "L1 수수료", l2fees: "L2 수수료", market_snapshot: "시총·자료 스냅샷", futures_listings: "6개 거래소 선물상장 목록", defillama: "디파이 자료", apywa: "코인 등급" };
+            news: "뉴스", telegram: "텔레그램 이슈 수집", l1fees: "L1 수수료", l2fees: "L2 수수료", market_snapshot: "시총·자료 스냅샷", futures_listings: "6개 거래소 선물상장 목록", defillama: "디파이 자료" };
           const comparisonEvents = (comparison.events || []).slice(0, 20).map(event => {
             const sources = Object.entries(event.sourceChecks || {}).filter(([key]) => sourceLabels[key])
               .map(([key, ok]) => `${sourceLabels[key]} ${ok ? "정상" : "지연"}`).join(" · ");
@@ -18826,37 +18794,25 @@
         publicSpotBoards.set(board, entry);
         const bybit = board === "bybit";
         const gate = board === "gateio";
-        const kucoin = board === "kucoin";
         const endpoints = bybit
           ? ["https://api.bybit.com/v5/market/instruments-info?category=spot", "https://api.bybit.com/v5/market/tickers?category=spot"]
           : gate ? ["https://api.gateio.ws/api/v4/spot/currency_pairs", "https://api.gateio.ws/api/v4/spot/tickers"]
-          : kucoin ? ["https://api.kucoin.com/api/v2/symbols", "https://api.kucoin.com/api/v1/market/allTickers", "https://api.kucoin.com/api/v3/currencies"]
           : ["https://api.bitget.com/api/v3/market/instruments?category=SPOT", "https://api.bitget.com/api/v2/spot/market/tickers"];
         const items = payload => {
-          const list = kucoin ? payload.code === "200000" && (Array.isArray(payload.data) ? payload.data : payload.data?.ticker)
-            : gate && Array.isArray(payload) ? payload : bybit ? payload.retCode === 0 && payload.result?.category === "spot"
+          const list = gate && Array.isArray(payload) ? payload : bybit ? payload.retCode === 0 && payload.result?.category === "spot"
             && !payload.result.nextPageCursor && payload.result.list : payload.code === "00000" && payload.data;
           if (!Array.isArray(list) || !list.length) throw new Error("invalid_spot_feed");
           return list;
         };
-        const load = kucoin ? fetchServerAuth("/api/kucoin-spot?part=market", { method: "GET", timeoutMs: 15000 })
-          .then(payload => [payload.listings, payload.quotes, payload.currencies]) : Promise.all(endpoints.map(async url => {
+        const load = Promise.all(endpoints.map(async url => {
           const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(7000) });
           if (!response.ok) throw new Error("spot_feed_unavailable");
           return response.json();
         }));
-        load.then(([listings, quotes, currencies]) => {
+        load.then(([listings, quotes]) => {
           if (owner !== comparisonCacheOwner() || isSiteLocked() || requestedSnapshot !== Number(data.generatedAt || 0)) return;
           const now = Date.now();
-          const currencyNames = kucoin ? new Map(items(currencies).filter(item => typeof item.fullName === "string"
-            && item.fullName.trim() && item.fullName.length <= 120).map(item => [item.currency, item.fullName.trim()])) : null;
-          const listingRows = kucoin ? items(listings).filter(item => item.enableTrading === true && item.quoteCurrency === "USDT"
-            && item.symbol === `${item.baseCurrency}-USDT` && !/[235][LS]$/.test(item.baseCurrency)
-            && !(Number(item.tradingStartTime) > now)
-            && !/xstocks?|tokenized\s+stocks?|stock\s+tokens?/i.test(currencyNames.get(item.baseCurrency) || "")).map(item => ({
-              symbol: `${item.baseCurrency}USDT`, baseCoin: item.baseCurrency, quoteCoin: "USDT", fullName: currencyNames.get(item.baseCurrency) || "",
-              status: "online", category: "SPOT", symbolType: "crypto", launchTime: item.tradingStartTime || "", stTag: item.st === true ? "1" : "0",
-            })) : gate ? items(listings).filter(item => ["tradable", "buyable", "sellable"].includes(item.trade_status)
+          const listingRows = gate ? items(listings).filter(item => ["tradable", "buyable", "sellable"].includes(item.trade_status)
             && (item.type ?? "normal") === "normal" && item.quote === "USDT" && item.id === `${item.base}_USDT`
             && typeof item.base_name === "string" && item.base_name.trim() && item.base_name.length <= 120
             && !(Number(item.buy_start) * 1000 > now) && !/[235][LS]$/.test(item.base)
@@ -18865,8 +18821,7 @@
               status: "online", category: "SPOT", symbolType: "crypto", launchTime: Number(item.buy_start) > 0 ? String(item.buy_start * 1000) : "",
               stTag: item.st_tag === true ? "1" : "0", delistingTime: item.delisting_time,
             })) : items(listings);
-          const byProduct = new Map(items(quotes).map(row => kucoin ? [String(row.symbol).replace("-", ""), { lastPr: row.last, ts: quotes.data.time }]
-            : gate ? [String(row.currency_pair).replace("_", ""), { lastPr: row.last, ts: now }] : [row.symbol, row]));
+          const byProduct = new Map(items(quotes).map(row => gate ? [String(row.currency_pair).replace("_", ""), { lastPr: row.last, ts: now }] : [row.symbol, row]));
           const refs = data.spotMarketReferences?.[board] || {};
           const referencesFresh = now - Number(data.generatedAt || 0) * 1000 < 21600000;
           const fx = toPositiveNumber(data.fxUsdKrw);
@@ -18907,7 +18862,7 @@
             rows.push({ ...ref, exchange: board, symbol, pair: `${symbol}/USDT`, name: ref.koreanName || name,
               englishName: name, nativeCurrency: "USDT", priceUsd: price,
               spotListingDate: listedAt && listedAt <= now ? new Date(listedAt + 32400000).toISOString().slice(0, 10) : null,
-              spotSpecialTreatmentAt: (bybit || gate || kucoin) && String(item.stTag) === "1" ? Math.floor(now / 1000) : null,
+              spotSpecialTreatmentAt: (bybit || gate) && String(item.stTag) === "1" ? Math.floor(now / 1000) : null,
               spotTradingEndAt: gate && Number(item.delistingTime) > now / 1000 && Number(item.delistingTime) <= now / 1000 + 90 * 86400 ? Number(item.delistingTime) : null,
               priceKrw: price !== null && fx !== null ? price * fx : null, priceUpdatedAt: price === null ? null : Math.floor(at / 1000),
               marketCapUsd: cap, marketCapKrw: cap !== null && fx !== null ? cap * fx : null, sortCapUsd: cap,
@@ -19421,7 +19376,7 @@
         if (!base) return "";
         if (exchange === "upbit") return `${quote}-${base}`;
         if (exchange === "bithumb" || exchange === "gateio") return `${base}_${quote}`;
-        if (exchange === "coinbase" || exchange === "okx" || exchange === "kucoin") return `${base}-${quote}`;
+        if (exchange === "coinbase" || exchange === "okx") return `${base}-${quote}`;
         return `${base}${quote}`;
       }
 
@@ -19515,7 +19470,6 @@
         if (target.exchange === "gateio") return "wss://api.gateio.ws/ws/v4/";
         if (target.exchange === "bitget") return "wss://ws.bitget.com/v2/ws/public";
         if (target.exchange === "okx") return "wss://ws.okx.com/ws/v5/public";
-        if (target.exchange === "kucoin") return "wss://x-push-spot.kucoin.com";
         return "";
       }
 
@@ -19629,13 +19583,6 @@
           if (payload.channel === "spot.tickers" && payload.event === "update") applyRealtimePrice(payload.result?.currency_pair, payload.result?.last, target, payload.time_ms ?? payload.time);
           return;
         }
-        if (target.exchange === "kucoin") {
-          if (payload.message === "welcome") { target.subscribe?.(); target.subscribe = null; }
-          if (payload.T === "ticker.SPOT" && /^[A-Z0-9]+-USDT$/.test(payload.d?.s || "")) {
-            applyRealtimePrice(payload.d.s, payload.d.l, target, Number(payload.d.M) / 1000000);
-          }
-          return;
-        }
         if (target.exchange === "bitget") {
           if (payload.arg?.instType === "SPOT" && payload.arg?.channel === "ticker" && Array.isArray(payload.data)) {
             payload.data.forEach(ticker => applyRealtimePrice(ticker.instId || payload.arg.instId, ticker.lastPr, target, ticker.ts));
@@ -19724,18 +19671,6 @@
             }, 20000);
           } else if (target.exchange === "gateio") {
             socket.send(JSON.stringify({ time: Math.floor(Date.now() / 1000), channel: "spot.tickers", event: "subscribe", payload: target.products }));
-          } else if (target.exchange === "kucoin") {
-            target.subscribe = () => {
-              for (let i = 0; i < target.products.length; i += 50) socket.send(JSON.stringify({ id: `${Date.now()}-${i}`,
-                action: "SUBSCRIBE", channel: "ticker", tradeType: "SPOT", symbols: target.products.slice(i, i + 50) }));
-            };
-            livePriceHeartbeatTimer = window.setInterval(() => {
-              if (socket !== livePriceSocket || socket.readyState !== WebSocket.OPEN) return;
-              try {
-                if (Date.now() - (target.lastMessageAt || target.socketStartedAt) > 30000) { socket.close(); return; }
-                socket.send(JSON.stringify({ id: String(Date.now()), type: "ping" }));
-              } catch (_error) { socket.close(); }
-            }, 9000);
           } else if (target.exchange === "bitget") {
             for (let i = 0; i < target.products.length; i += 20) {
               socket.send(JSON.stringify({ op: "subscribe", args: target.products.slice(i, i + 20).map(instId => ({ instType: "SPOT", channel: "ticker", instId })) }));
@@ -19757,7 +19692,6 @@
           }
         };
         socket.onclose = () => {
-          if (target.exchange === "kucoin") target.subscribe = null;
           if (livePriceSocket === socket) {
             livePriceSocket = null;
             window.clearInterval(livePriceHeartbeatTimer);
@@ -20484,14 +20418,6 @@
         return null;
       }
 
-      function getRowRatingSortValue(row) {
-        if (!/^[a-zA-Z0-9_-]{1,120}$/.test(String(row?.apywaRating?.slug || ""))) return null;
-        if (row.apywaRating.scoreOnly === true) return typeof row.apywaRating.score === "number" && Number.isFinite(row.apywaRating.score)
-          && row.apywaRating.score >= 0 && row.apywaRating.score <= 100 ? row.apywaRating.score : null;
-        const value = ["NR", "D-", "D", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+"]
-          .indexOf(row?.apywaRating?.grade);
-        return value < 0 ? null : value;
-      }
 
       function hasNativeMarketListingDate() {
         return !["upbit", "binance", "triple"].includes(state.board);
@@ -20569,11 +20495,9 @@
 
           const dateBoard = state.board === "triple" ? "bithumb" : state.board;
           const aValue = listingBoard ? listingValues.get(a) : state.sortKey === "listingDate" ? listingDateSortValue(a, dateBoard)
-            : state.sortKey === "rating" ? getRowRatingSortValue(a)
             : state.sortKey === "difference" ? getPriceDifference(a).percent ?? null
             : state.sortKey === "price" ? getRowPriceSortUsd(a) : toPositiveNumber(a.sortCapUsd);
           const bValue = listingBoard ? listingValues.get(b) : state.sortKey === "listingDate" ? listingDateSortValue(b, dateBoard)
-            : state.sortKey === "rating" ? getRowRatingSortValue(b)
             : state.sortKey === "difference" ? getPriceDifference(b).percent ?? null
             : state.sortKey === "price" ? getRowPriceSortUsd(b) : toPositiveNumber(b.sortCapUsd);
           const aMissing = aValue === null;
@@ -20585,11 +20509,6 @@
           if (aMissing) return 1;
           if (bMissing) return -1;
 
-          if (state.sortKey === "rating" && aValue === bValue) {
-            const aCap = toPositiveNumber(a.sortCapUsd);
-            const bCap = toPositiveNumber(b.sortCapUsd);
-            if (aCap !== bCap) return aCap === null ? 1 : bCap === null ? -1 : bCap - aCap;
-          }
 
           if (state.sortDirection === "asc") {
             return aValue - bValue || String(a.symbol || "").localeCompare(String(b.symbol || ""));
@@ -20665,8 +20584,7 @@
       function spotListingDate(row, board) {
         if (!row) return null;
         const entry = row.spotListingDate ? { date: row.spotListingDate,
-          url: board === "kucoin" ? "https://www.kucoin.com/docs-new/rest/spot-trading/market-data/get-all-symbols"
-            : board === "gateio" ? "https://www.gate.com/docs/developers/apiv4/en/spot/" : "https://www.bitget.com/docs/catalog/market-market-data/market-instruments" } : data.spotListings?.[board]?.[row.pair];
+          url: board === "gateio" ? "https://www.gate.com/docs/developers/apiv4/en/spot/" : "https://www.bitget.com/docs/catalog/market-market-data/market-instruments" } : data.spotListings?.[board]?.[row.pair];
         const date = String(entry?.date || "");
         const day = new Date(`${date}T00:00:00Z`);
         const todayKst = new Date(Date.now() + 32400000).toISOString().slice(0, 10);
@@ -20817,23 +20735,6 @@
         return existing.filter(flag => flag.source !== `${exchange}_official_notice`);
       }
 
-      function renderCoinRating(row) {
-        const rating = row?.apywaRating;
-        const grade = String(rating?.grade || "");
-        const scoreOnly = rating?.scoreOnly === true;
-        const valid = scoreOnly ? getRowRatingSortValue(row) !== null : /^(?:[ABC][+-]?|D-?|NR)$/.test(grade);
-        if (!valid || !/^[a-zA-Z0-9_-]{1,120}$/.test(String(rating?.slug || ""))) {
-          return '<span class="coin-rating grade-n" title="APYWA 평가 없음 또는 자산 일치 미확인">-</span>';
-        }
-        const date = /^\d{4}-\d{2}-\d{2}$/.test(String(rating.date || "")) ? rating.date : "";
-        const stale = rating.stale || data.apywaRatings?.error;
-        const title = `APYWA · 평가일 ${date || "미확인"}${stale ? " · 갱신 지연, 이전 확인 등급" : ""}`;
-        if (scoreOnly) {
-          const label = `${rating.score.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}점`;
-          return `<a class="coin-rating grade-n" href="https://www.apywa.io/en/cryptocurrencies/${encodeURIComponent(rating.slug)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(title + " · 공식 원본 점수 · 문자 등급 환산 안 함")}" aria-label="${escapeAttr("APYWA " + label)}">${escapeHtml(label)}</a>`;
-        }
-        return `<a class="coin-rating grade-${grade[0].toLowerCase()}" href="https://www.apywa.io/en/cryptocurrencies/${encodeURIComponent(rating.slug)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(title)}" aria-label="${escapeAttr(`${title} · ${grade} · 공식 평가 보기`)}">${escapeHtml(grade)}</a>`;
-      }
 
       function renderTable(rows) {
       if (!rows.length) {
@@ -20841,7 +20742,7 @@
         const message = isMarketSnapshotPending() ? (marketDataLoadError || "시총 정보를 불러오는 중입니다.")
           : direct.some(entry => entry?.loading) ? "거래소 현물 목록을 확인하는 중입니다."
           : direct.some(entry => entry?.error) ? "거래소 현물 목록을 받지 못했습니다." : TEXT.empty;
-        tableBody.innerHTML = `<tr><td class="empty" colspan="11" data-label="">${message}</td></tr>`;
+        tableBody.innerHTML = `<tr><td class="empty" colspan="10" data-label="">${message}</td></tr>`;
         return;
       }
 
@@ -20907,7 +20808,6 @@
                 <div class="cap-main">${escapeHtml(cap.main || TEXT.unknown)}</div>
                 <div class="cap-sub">${escapeHtml(cap.sub || TEXT.noCap)}</div>
               </td>
-              <td class="rating-cell" data-label="등급">${renderCoinRating(row)}</td>
               <td class="spot-listing-cell" data-label="상장일"><div class="spot-listing-values">
                 ${hasNativeMarketListingDate() ? `<div class="spot-listing-row" data-listing-board="${escapeAttr(liveExchange)}">${renderMarketListingSortButton("native", boardShortLabel(liveExchange))}${renderSpotListingDate(row, liveExchange, false)}</div>` : ""}
                 ${["upbit", "binance"].map(board => `<div class="spot-listing-row" data-listing-board="${board}">${renderMarketListingSortButton(board, board === "upbit" ? "업비트" : "바이낸스")}${renderSpotListingDate(marketListingRow(row, board, listingLookup), board, false)}</div>`).join("")}
@@ -21161,19 +21061,6 @@
         render();
       });
 
-      thRating.addEventListener("click", () => {
-        setViewMode("market");
-        state.sortDirection = state.sortKey === "rating" && state.sortDirection === "desc" ? "asc" : "desc";
-        state.sortKey = "rating";
-        state.page = 1;
-        renderCapHeader();
-        render();
-      });
-      thRating.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        thRating.click();
-      });
       function sortMarketListings(board) {
         if (!["upbit", "binance", ...(hasNativeMarketListingDate() ? ["native"] : [])].includes(board)) return;
         const key = board === "upbit" ? "listingDateUpbit" : board === "binance" ? "listingDateBinance" : "listingDate";

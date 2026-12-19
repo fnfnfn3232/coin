@@ -29,6 +29,8 @@ SOURCES = {
         "kucoin",
     ),
 }
+# Legacy parsers remain available, but retired boards are never collected.
+ACTIVE_SPOT_BOARDS = ("bybit", "bitget", "gateio")
 REFERENCE_INTERVAL = 3600
 REFERENCE_MAX_AGE = 6 * REFERENCE_INTERVAL
 BASE = re.compile(r"[A-Z0-9]{1,30}")

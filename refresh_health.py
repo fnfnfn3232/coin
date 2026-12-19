@@ -109,6 +109,8 @@ def build_refresh_health(payload, previous=None, *, now=None, maintenance=None):
     if "robinhood" in (payload.get("boards") or {}):
         checks["robinhood"] = bool(payload["boards"]["robinhood"]) and "robinhood" not in issues
     for exchange, status in (payload.get("spotMarketStatus") or {}).items():
+        if exchange not in {"bybit", "bitget", "gateio"}:
+            continue
         key = f"{exchange}_spot"
         if not status.get("browserSource"):
             checks[key] = bool((payload.get("boards") or {}).get(exchange)) and key not in issues
@@ -127,7 +129,6 @@ def build_refresh_health(payload, previous=None, *, now=None, maintenance=None):
         checks[key] = bool((payload.get("futures") or {}).get(exchange)) and key not in issues
     defi = payload.get("defillamaRankings") or {}
     checks["defillama"] = bool(defi.get("categories")) and not any(key == "defillama" or key.startswith("defillama_") for key in issues)
-    ratings = payload.get("apywaRatings") or {}
     if payload.get("upbitAuditReports") or "upbit_audit" in issues:
         checks["upbit_audit"] = bool(payload.get("upbitAuditReports")) and "upbit_audit" not in issues
     if payload.get("upbitAssetNames") or "upbit_asset_names" in issues:
@@ -142,16 +143,12 @@ def build_refresh_health(payload, previous=None, *, now=None, maintenance=None):
         current = [row for row in assets if row.get("quantity") is not None and not row.get("quantityError")
                    and 0 < int(row.get("sourceAt") or 0) <= now + 60 and now - int(row.get("sourceAt") or 0) <= 86400]
         checks["bithumb_audit"] = bool(assets) and len(current) >= len(assets) * 0.8
-    if ratings or "apywa" in issues:
-        checks["apywa"] = bool(ratings.get("rows")) and not ratings.get("error") and "apywa" not in issues
     components = {}
     for name, success in checks.items():
         old = previous_components.get(name) or {}
         failures = 0 if success else int(old.get("consecutiveFailures") or 0) + 1
         first_failure = 0 if success else int(old.get("firstFailureAt") or now)
         last_success = now if success else int(old.get("lastSuccessAt") or 0)
-        if name == "apywa":
-            last_success = int(ratings.get("lastSuccessAt") or last_success)
         if name == "robinhood":
             last_success = int((payload.get("robinhoodRefresh") or {}).get("lastSuccessAt") or last_success)
         components[name] = {"state": "healthy" if success else "degraded", "checkedAt": now,

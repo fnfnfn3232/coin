@@ -354,57 +354,13 @@ async function main() {
     assert.equal(await gateBtc.locator('[data-futures-listing]').count(), 6);
     if (process.env.SPOT_SCREENSHOT_PREFIX) await gateBtc.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-gateio-320.png' });
     await page.setViewportSize({ width: 1440, height: 950 });
-    await page.locator('.tab[data-board="kucoin"]').click();
-    await page.waitForFunction(() => getBoardRows('kucoin').length === 3);
-    assert.equal(kucoinRequests.filter(path => !path.endsWith('bullet-public')).length, 3, 'KuCoin uses bulk listings, quotes and official asset names');
-    const kucoinBtc = page.locator('tr[data-live-exchange="kucoin"][data-live-product="BTC-USDT"]');
-    assert.equal(await page.evaluate(() => getBoardRows('kucoin').find(row => row.symbol === 'BTC').marketCapUsd), 1e12);
-    assert.equal(await page.evaluate(() => getBoardRows('kucoin').find(row => row.symbol === 'REUSED').marketCapUsd), null, 'recycled tickers cannot inherit previous project caps');
-    assert.equal(await kucoinBtc.locator('[data-futures-listing]').count(), 6);
-    assert.match(await kucoinBtc.locator('.supply-main').textContent(), /유통량/);
-    assert.match(await kucoinBtc.locator('.asset-risk-badge.warning').textContent(), /ST/);
-    assert.ok(await kucoinBtc.locator('time').count());
-    assert.ok(await page.locator('#baseBoardSelect option[value="kucoin"]').count());
-    assert.ok(await page.locator('#compareBoardSelect option[value="kucoin"]').count());
-    await page.waitForFunction(() => window.__sockets.some(socket => socket.url.includes('x-push-spot.kucoin.com') && socket.sent.some(value => value.includes('"tradeType":"SPOT"'))));
-    await page.evaluate(() => {
-      const socket = window.__sockets.filter(socket => socket.url.includes('x-push-spot.kucoin.com')).at(-1);
-      socket.onmessage({ data: JSON.stringify({ T: 'ticker.SPOT', d: { s: 'BTC-USDT', l: '120', M: Date.now() * 1000000 } }) });
-    });
-    await page.waitForFunction(() => document.querySelector('[data-live-exchange="kucoin"][data-live-product="BTC-USDT"] [data-live-price-main]')?.textContent === '120 USDT');
-    await page.evaluate(async () => {
-      const socket = window.__sockets.filter(socket => socket.url.includes('x-push-spot.kucoin.com')).at(-1);
-      for (const time of [Date.now() - 3600000, Date.now() + 60000]) await handleLivePriceMessage(livePriceTarget,
-        JSON.stringify({ T: 'ticker.SPOT', d: { s: 'BTC-USDT', l: '1', M: time * 1000000 } }));
-      render(); syncLivePriceStream(); syncLivePriceStream();
-      socket.close(); socket.onclose();
-    });
-    await page.waitForFunction(() => window.__sockets.filter(socket => socket.url.includes('x-push-spot.kucoin.com')).length === 2);
-    assert.equal(kucoinRequests.length, 3, 'public v2 streams reconnect without REST tokens or duplicate connections on render');
-    assert.equal(await kucoinBtc.locator('[data-live-price-main]').textContent(), '120 USDT', 'stale and future clocks cannot overwrite a valid quote');
-    await kucoinBtc.locator('[data-coin-info-symbol="BTC"]').click();
-    await page.waitForFunction(() => !document.querySelector('#coinInfoModal').classList.contains('hidden'));
-    assert.ok(await page.locator('#coinInfoModal a[href="https://www.kucoin.com/trade/BTC-USDT"]').count());
-    assert.equal(await page.locator('#coinNewsTab').count(), 1);
-    assert.equal(await page.locator('#coinIssuesTab').count(), 1);
-    await page.locator('#coinInfoCloseBtn').click();
-    if (process.env.SPOT_SCREENSHOT_PREFIX) await page.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-kucoin-1440.png' });
-    for (const width of [390, 320]) {
-      await page.setViewportSize({ width, height: 844 });
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-      assert.equal(await kucoinBtc.locator('[data-futures-listing]').count(), 6);
-      assert.ok(await kucoinBtc.locator('.supply-main').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
-      await kucoinBtc.scrollIntoViewIfNeeded();
-      if (process.env.SPOT_SCREENSHOT_PREFIX) await page.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-kucoin-' + width + '.png' });
-    }
-    kucoinFailure = true;
-    await page.evaluate(() => { publicSpotBoards.get('kucoin').at = 0; requestPublicSpotBoard('kucoin'); });
-    await page.waitForFunction(() => publicSpotBoards.get('kucoin').error === true && !publicSpotBoards.get('kucoin').loading);
-    assert.equal(await page.evaluate(() => getBoardRows('kucoin').length), 3, 'a failed refresh retains the last confirmed listings');
+    assert.equal(await page.locator('[data-board="kucoin"], [data-stat-board="kucoin"], option[value="kucoin"]').count(), 0);
+    await page.evaluate(() => requestPublicSpotBoard('kucoin'));
+    assert.equal(kucoinRequests.length, 0, 'retired KuCoin cannot start a REST request');
+    assert.ok(await page.evaluate(() => window.__sockets.every(socket => !socket.url.includes('kucoin.com'))));
     await page.evaluate(() => { state.board = 'upbit'; render(); });
-    assert.ok(await page.evaluate(() => window.__sockets.filter(socket => socket.url.includes('x-push-spot.kucoin.com')).every(socket => socket.readyState === 3)), 'leaving KuCoin stops its stream');
     assert.deepEqual(errors, []);
-    console.log('PASS: KuCoin/Gate USDT spot boards, official identities, filters, caps, supply, warnings, native streams, coin info, refresh failure retention and desktop/mobile layout; Bybit/Bitget checks retained');
+    console.log('PASS: Gate/Bybit/Bitget spot boards retain filters, supply, native streams and layout; KuCoin UI and requests stay removed');
   } finally { await browser.close(); }
 }
 

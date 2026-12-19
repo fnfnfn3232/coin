@@ -17,6 +17,25 @@ class FrozenNoticeDatetime(datetime):
 
 
 class RefreshHealthTests(unittest.TestCase):
+    def test_removed_features_do_not_fetch_or_leave_stale_health_incidents(self):
+        self.assertEqual(tuple(market.SPOT_BOARD_SOURCES), ("bybit", "bitget", "gateio"))
+        self.assertFalse(hasattr(market, "collect_ratings"))
+        self.assertFalse(hasattr(market, "apply_ratings"))
+        payload = self.snapshot()
+        payload["apywaRatings"] = {"rows": [{}], "error": "login_required"}
+        payload["spotMarketStatus"] = {"kucoin": {"error": "unavailable"}}
+        payload["refreshIssues"].update(apywa="login_required", kucoin_spot="unavailable")
+        previous = {"refreshHealth": {"components": {
+            "apywa": {"state": "degraded", "needsAttention": True},
+            "kucoin_spot": {"state": "degraded", "needsAttention": True},
+        }, "events": [{"kind": "failure", "component": "apywa", "at": 9900}]}}
+        health = build_refresh_health(payload, previous, now=10000)
+        self.assertEqual(health["state"], "healthy")
+        self.assertFalse(health["needsAttention"])
+        self.assertNotIn("apywa", health["components"])
+        self.assertFalse(any(key.startswith("kucoin") for key in health["components"]))
+        self.assertFalse(any(event["component"] == "apywa" for event in health["events"]))
+
     def test_listing_date_failure_preserves_success_clock_and_records_real_recovery(self):
         payload = self.snapshot()
         payload["spotListings"] = {"upbit": {"BTC": {"KRW": {"date": "2017-10-24"}}}}

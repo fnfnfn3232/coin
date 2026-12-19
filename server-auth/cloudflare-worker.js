@@ -324,7 +324,7 @@ const L2_FEE_CHAINS = {
 };
 const MARKET_DATA_CHUNK_PREFIX = "market-data-v1:chunk:";
 const EXCHANGE_HISTORY_KEY = "exchange-history-v1";
-const EXCHANGE_HISTORY_IDS = ["binance", "upbit", "bithumb", "coinbase", "robinhood", "bybit", "bitget", "gateio", "kucoin"];
+const EXCHANGE_HISTORY_IDS = ["binance", "upbit", "bithumb", "coinbase", "robinhood", "bybit", "bitget", "gateio"];
 const EXCHANGE_HISTORY_MAX_EVENTS = 3000;
 const SCREEN_SETTINGS_KEY = "screen-settings-v1";
 const LOGIN_ATTEMPT_KEY_PREFIX = "login-attempt:";
@@ -2902,7 +2902,7 @@ function normalizeMarketDataPayload(payload) {
   if (!payload || typeof payload !== "object" || !payload.boards || typeof payload.boards !== "object") {
     return null;
   }
-  const spotBoards = Object.fromEntries(["bybit", "bitget", "gateio", "kucoin"].map(exchange => [exchange, unpackSpotBoardRows(payload.boards[exchange])]));
+  const spotBoards = Object.fromEntries(["bybit", "bitget", "gateio"].map(exchange => [exchange, unpackSpotBoardRows(payload.boards[exchange])]));
   if (Object.values(spotBoards).some(rows => rows === null)) return null;
   const normalized = {
     ...payload,
@@ -2927,6 +2927,27 @@ function normalizeMarketDataPayload(payload) {
     news: protectedNewsPayloadFromMarketData(payload),
     protected: true,
   };
+  delete normalized.apywaRatings;
+  for (const [board, rows] of Object.entries(normalized.boards)) {
+    normalized.boards[board] = rows.map(row => {
+      if (!row || typeof row !== "object" || !Object.hasOwn(row, "apywaRating")) return row;
+      const clean = { ...row }; delete clean.apywaRating; return clean;
+    });
+  }
+  for (const key of ["stats", "changes", "notes", "spotMarketReferences", "spotMarketCatalogs", "spotMarketStatus"]) {
+    if (normalized[key] && Object.hasOwn(normalized[key], "kucoin")) {
+      normalized[key] = { ...normalized[key] }; delete normalized[key].kucoin;
+    }
+  }
+  const activeComponent = name => name !== "apywa" && !name.startsWith("kucoin");
+  normalized.refreshIssues = Object.fromEntries(Object.entries(normalized.refreshIssues || {}).filter(([name]) => activeComponent(name)));
+  if (normalized.refreshHealth?.components && Object.keys(normalized.refreshHealth.components).some(name => !activeComponent(name))) {
+    const components = Object.fromEntries(Object.entries(normalized.refreshHealth.components).filter(([name]) => activeComponent(name)));
+    normalized.refreshHealth = { ...normalized.refreshHealth, components,
+      state: Object.values(components).every(item => item.state === "healthy") ? "healthy" : "degraded",
+      needsAttention: Object.values(components).some(item => item.needsAttention),
+      events: (normalized.refreshHealth.events || []).filter(event => activeComponent(event.component || "")) };
+  }
   return normalized;
 }
 
@@ -2944,7 +2965,7 @@ function marketDataWithoutRefreshHistory(payload) {
       return [exchange, { version: entry.version, quoteAsset: entry.quoteAsset, links: entry.links, observedAt: entry.observedAt, assets: entry.assets, assetIds: entry.assetIds,
         ...(entry.error ? { error: true } : {}) }];
     }));
-  safe.spotMarketStatus = Object.fromEntries(["bybit", "bitget", "gateio", "kucoin"].map(board => {
+  safe.spotMarketStatus = Object.fromEntries(["bybit", "bitget", "gateio"].map(board => {
     const status = payload.spotMarketStatus?.[board];
     return [board, { usePublicFeed: Boolean(status?.listingsError || status?.quotesError) }];
   }));
@@ -2962,7 +2983,7 @@ function marketDataForScope(payload, scope, sectionOnly = false) {
       ...Object.fromEntries(sectionKeys.filter(key => Object.hasOwn(safe, key)).map(key => [key, safe[key]])) };
   }
   const keys = ["generatedAt", "autoRefreshMinutes", "fxUsdKrw", "fxSource", "boards", "stats", "futuresStats",
-    "apywaRatings", "robinhoodRefresh", "spotMarketReferences", "spotMarketStatus", "spotListings", "spotTradingEnds", "futuresListings",
+    "robinhoodRefresh", "spotMarketReferences", "spotMarketStatus", "spotListings", "spotTradingEnds", "futuresListings",
     "spotSpecialTreatment", "scheduledDelistings", "noticeRefresh", "changes", "notes", "refreshIssues", "refreshHealth", "news", "protected"];
   const scoped = Object.fromEntries(keys.filter(key => Object.hasOwn(safe, key)).map(key => [key, safe[key]]));
   scoped.coinInfo = Object.fromEntries(Object.entries(safe.coinInfo || {}).map(([symbol, info]) => [symbol, {
@@ -4335,7 +4356,7 @@ export class BoardStore {
 
       for (const [type, items] of [["listed", added], ["delisted", removed]]) {
         // The first observed list is a baseline, not a mass listing event.
-        if (["robinhood", "bybit", "bitget", "gateio", "kucoin"].includes(exchange) && record.total === 0 && !record.events.length) continue;
+        if (["robinhood", "bybit", "bitget", "gateio"].includes(exchange) && record.total === 0 && !record.events.length) continue;
         for (const item of items) {
           const symbol = String(item?.symbol || "").trim();
           const pair = String(item?.pair || "").trim();
@@ -4492,7 +4513,7 @@ export class BoardStore {
         && /^[A-Z0-9]{1,40}$/.test(row[1]) && states.has(row[2]) && (row[3] === "" || boards.has(row[3])))
       || new Set(body.rows.map(row => `${row[0]}:${row[1]}`)).size !== body.rows.length
       || typeof sourceChecks !== "object" || Array.isArray(sourceChecks)
-      || Object.entries(sourceChecks).some(([key, value]) => !["binance_futures", "coinbase_futures", "bybit_futures", "futures_listings", "news", "telegram", "l1fees", "l2fees", "market_snapshot", "defillama", "apywa"].includes(key) || typeof value !== "boolean")) {
+      || Object.entries(sourceChecks).some(([key, value]) => !["binance_futures", "coinbase_futures", "bybit_futures", "futures_listings", "news", "telegram", "l1fees", "l2fees", "market_snapshot", "defillama"].includes(key) || typeof value !== "boolean")) {
       return jsonResponse({ error: "invalid_comparison_health" }, 400, this.env);
     }
     const checkedAt = Date.now();
@@ -4598,39 +4619,8 @@ export class BoardStore {
     return respond(await this.coinbaseFuturesPromise);
   }
 
-  async handleKucoinSpotRequest(url) {
-    const part = url.searchParams.get("part");
-    if (part !== "market") return jsonResponse({ error: "invalid_kucoin_spot_part" }, 400, this.env);
-    this.kucoinSpotCache ||= new Map();
-    const now = Date.now();
-    const cached = this.kucoinSpotCache.get(part);
-    const respond = value => jsonResponse(value.payload || { error: "kucoin_spot_unavailable" }, value.payload ? 200 : 503, this.env);
-    if (cached?.loading) return respond(await cached.loading);
-    if (cached && now - cached.checkedAt < (cached.error ? 30000 : 60000)) return respond(cached);
-    const entry = { ...cached, checkedAt: now };
-    this.kucoinSpotCache.set(part, entry);
-    entry.loading = (async () => {
-      try {
-          const sources = await Promise.all(["https://api.kucoin.com/api/v2/symbols", "https://api.kucoin.com/api/v1/market/allTickers",
-            "https://api.kucoin.com/api/v3/currencies"].map(endpoint => fetchJsonWithTimeout(endpoint, 7000)));
-          const [listings, quotes, currencies] = sources;
-          if (sources.some(source => source?.code !== "200000") || !Array.isArray(listings.data) || !listings.data.length
-            || !Array.isArray(quotes.data?.ticker) || !quotes.data.ticker.length || !Array.isArray(currencies.data) || !currencies.data.length
-            || [listings.data, quotes.data.ticker, currencies.data].some(rows => rows.length > 10000)) throw new Error("invalid_kucoin_market");
-          const select = (row, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]));
-          const payload = {
-            listings: { code: "200000", data: listings.data.map(row => select(row, ["symbol", "baseCurrency", "quoteCurrency", "enableTrading", "tradingStartTime", "st"])) },
-            quotes: { code: "200000", data: { time: quotes.data.time, ticker: quotes.data.ticker.map(row => select(row, ["symbol", "last"])) } },
-            currencies: { code: "200000", data: currencies.data.map(row => select(row, ["currency", "fullName"])) },
-          };
-        entry.payload = payload;
-        entry.error = false;
-      } catch (_error) { entry.payload = null; entry.error = true; }
-      entry.checkedAt = Date.now();
-      return entry;
-    })();
-    try { return respond(await entry.loading); }
-    finally { entry.loading = null; }
+  async handleKucoinSpotRequest() {
+    return jsonResponse({ error: "feature_removed" }, 410, this.env);
   }
 
   async handleBithumbAuditRequest(url) {
@@ -4986,14 +4976,7 @@ export class BoardStore {
         samples: live.map(row => ({ symbol: row.symbol, quantity: row.quantity, sourceAt: row.sourceAt, networks: row.networks, error: Boolean(row.quantityError || row.networksError) })) }, 200, this.env);
     }
     if (exchange === "kucoin_spot") {
-      const market = await this.readMarketData();
-      const rows = market?.boards?.kucoin || [];
-      const feed = await this.handleKucoinSpotRequest(new URL("https://board-store/api/kucoin-spot?part=market"));
-      return jsonResponse({ implementation: 7, kucoinVersion: 1, exchange, quoteCount: rows.filter(row => row.priceUsd > 0).length,
-        total: rows.length, withCap: rows.filter(row => row.marketCapUsd > 0).length,
-        withSupply: rows.filter(row => row.circulatingSupply > 0 && row.totalSupply > 0).length,
-        bridgeStatus: feed.status, streamTransport: "kucoin_public_v2",
-        error: !rows.length ? "kucoin_snapshot_missing" : feed.status !== 200 ? "kucoin_bridge_unavailable" : "" }, 200, this.env);
+      return jsonResponse({ error: "feature_removed" }, 410, this.env);
     }
     if (exchange === "resources") {
       const sourceChecks = {};
@@ -5027,11 +5010,11 @@ export class BoardStore {
           && entry.observedAt > 0 && entry.observedAt * 1000 <= Date.now() + 60000
           && Date.now() - entry.observedAt * 1000 <= 30 * 60000;
       });
-      for (const key of ["defillama", "apywa"]) {
+      for (const key of ["defillama"]) {
         const component = market?.refreshHealth?.components?.[key];
         sourceChecks[key] = Boolean(current && component?.state === "healthy" && component.lastSuccessAt > 0
           && component.lastSuccessAt * 1000 <= Date.now() + 5000
-          && Date.now() - component.lastSuccessAt * 1000 <= (key === "apywa" ? 48 * 3600000 : 30 * 60000));
+          && Date.now() - component.lastSuccessAt * 1000 <= 30 * 60000);
       }
       return jsonResponse({ implementation: 7, exchange, sourceChecks }, 200, this.env);
     }

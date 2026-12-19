@@ -1702,50 +1702,46 @@ test("Coinbase futures use the new public gateway, coalesce refreshes and retain
   } finally { globalThis.fetch = originalFetch; Date.now = originalNow; }
 });
 
-test("KuCoin CORS bridge requires login, coalesces fixed public sources and backs off after failures", async () => {
+test("retired grades and KuCoin are stripped from legacy snapshots and saved settings", async () => {
   const f = await fixture();
-  assert.equal((await f.request('/api/kucoin-spot?part=market', 'GET', undefined, null)).status, 401);
-  assert.equal((await f.request('/api/kucoin-spot?part=stream', 'GET', undefined, null)).status, 401);
-  assert.equal((await f.request('/api/kucoin-spot?part=https://evil.example/')).status, 400);
-  const originalFetch = globalThis.fetch, originalNow = Date.now;
-  const now = Date.now();
-  let calls = 0, fail = false;
-  globalThis.fetch = async (url, options) => {
-    const value = String(url);
-    assert.ok(['https://api.kucoin.com/api/v2/symbols', 'https://api.kucoin.com/api/v1/market/allTickers',
-      'https://api.kucoin.com/api/v3/currencies'].includes(value));
-    assert.equal(new Headers(options?.headers).get('Authorization'), null);
-    assert.equal(new Headers(options?.headers).get('Cookie'), null);
-    calls++;
-    if (fail) throw new Error('unavailable');
-    const data = value.endsWith('symbols') ? [{ symbol: 'BTC-USDT', baseCurrency: 'BTC', quoteCurrency: 'USDT', enableTrading: true, ignored: 'omit' }]
-      : value.endsWith('currencies') ? [{ currency: 'BTC', fullName: 'Bitcoin', chains: ['omit'] }]
-      : { time: now, ticker: [{ symbol: 'BTC-USDT', last: '100', ignored: 'omit' }] };
-    return Response.json({ code: '200000', data });
+  const payload = {
+    generatedAt: Math.floor(Date.now() / 1000),
+    boards: { binance: [{ symbol: "BTC", pair: "BTC/USDT", apywaRating: { grade: "A+" } }], kucoin: [{ symbol: "BTC" }] },
+    apywaRatings: { rows: [{ grade: "A+" }] }, stats: { kucoin: { total: 1 } },
+    spotMarketStatus: { kucoin: { quotesError: "unavailable" } },
+    refreshIssues: { apywa: "login_required", kucoin_spot: "unavailable" },
+    refreshHealth: { state: "degraded", needsAttention: true, components: {
+      upbit: { state: "healthy", needsAttention: false },
+      apywa: { state: "degraded", needsAttention: true }, kucoin_spot: { state: "degraded", needsAttention: true },
+    }, events: [{ component: "apywa", kind: "failure" }] },
   };
-  try {
-    const responses = await Promise.all([f.request('/api/kucoin-spot?part=market'), f.request('/api/kucoin-spot?part=market')]);
-    const data = await responses[0].json();
-    assert.equal(data.listings.data[0].symbol, 'BTC-USDT');
-    assert.equal(data.quotes.data.time, now);
-    assert.equal(data.currencies.data[0].fullName, 'Bitcoin');
-    assert.doesNotMatch(JSON.stringify(data), /omit/);
-    assert.equal(calls, 3);
-    await f.request('/api/kucoin-spot?part=market');
-    assert.equal(calls, 3);
-    assert.equal((await f.request('/api/kucoin-spot?part=stream')).status, 400, 'v2 streams need no REST token bridge');
-    Date.now = () => now + 61000;
-    fail = true;
-    assert.equal((await f.request('/api/kucoin-spot?part=market')).status, 503);
-    const afterFailure = calls;
-    assert.equal((await f.request('/api/kucoin-spot?part=market')).status, 503);
-    assert.equal(calls, afterFailure, 'failed refreshes share a cooldown rather than retry on every reader');
-    Date.now = () => now + 92000;
-    fail = false;
-    assert.equal((await f.request('/api/kucoin-spot?part=market')).status, 200);
-  } finally { globalThis.fetch = originalFetch; Date.now = originalNow; }
+  assert.equal((await f.store.writeMarketData(new Request("https://worker.example/api/market-data",
+    { method: "POST", body: JSON.stringify(payload) }))).status, 200);
+  const stored = await f.store.readMarketData();
+  assert.deepEqual(stored.refreshHealth.components, { upbit: { state: "healthy", needsAttention: false } });
+  assert.equal(stored.refreshHealth.state, "healthy");
+  for (const suffix of ["", "?scope=market", "?scope=audit", "?scope=search"]) {
+    const result = await (await f.request("/api/market-data" + suffix)).json();
+    assert.equal(result.boards.kucoin, undefined);
+    assert.equal(result.stats.kucoin, undefined);
+    assert.equal(result.apywaRatings, undefined);
+    assert.equal(result.boards.binance[0].apywaRating, undefined);
+    assert.deepEqual(result.refreshIssues, {});
+  }
 });
 
+test("retired KuCoin bridge keeps authentication and never fetches upstream data", async () => {
+  const f = await fixture();
+  assert.equal((await f.request('/api/kucoin-spot?part=market', 'GET', undefined, null)).status, 401);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { assert.fail('retired source requested'); };
+  try {
+    for (const part of ['market', 'stream', 'https://evil.example/']) {
+      assert.equal((await f.request('/api/kucoin-spot?part=' + part)).status, 410);
+    }
+    assert.equal((await f.store.probeComparisonSource('kucoin_spot')).status, 410);
+  } finally { globalThis.fetch = originalFetch; }
+});
 test("Bithumb internal circulation validates the original identity, source clock, zero and network status", () => {
   const now = Date.parse('2026-12-08T01:42:49+09:00');
   const data = { coinType: 'C0101', mktType: 'C0100', accumulationDepositAmt: '49491', depositChangeRate: '-0.02', timestamp: '2026-12-08 01:40:29' };
@@ -1831,7 +1827,7 @@ test("resource monitoring refreshes shared sources and cannot promote old snapsh
   } } };
   f.store.readMarketData = async () => market;
   const read = async () => (await (await f.store.probeComparisonSource('resources')).json()).sourceChecks;
-  assert.deepEqual(await read(), { l1fees: true, l2fees: true, news: true, telegram: false, market_snapshot: true, futures_listings: true, defillama: true, apywa: true });
+  assert.deepEqual(await read(), { l1fees: true, l2fees: true, news: true, telegram: false, market_snapshot: true, futures_listings: true, defillama: true });
   const catalog = market.futuresListings.binance;
   for (const invalid of [{ observedAt: now / 1000 - 12 * 3600 }, { quoteAsset: 'USDC' }, { error: 'fetch_failed' }, { assets: {} }, { links: {} }]) {
     market.futuresListings.binance = { ...catalog, ...invalid };
@@ -1865,7 +1861,7 @@ test("only bounded known resource source checks are accepted and their details s
   const write = sourceChecks => f.store.writeComparisonHealth(new Request('https://board-store/api/market-data?comparisonHealth=1', {
     method: 'POST', body: JSON.stringify({ rows: [['upbit', 'BTC', 'ok', 'coinbase']], sourceChecks }),
   }));
-  const sourceChecks = Object.fromEntries(['binance_futures', 'coinbase_futures', 'bybit_futures', 'futures_listings', 'news', 'telegram', 'l1fees', 'l2fees', 'market_snapshot', 'defillama', 'apywa'].map(key => [key, false]));
+  const sourceChecks = Object.fromEntries(['binance_futures', 'coinbase_futures', 'bybit_futures', 'futures_listings', 'news', 'telegram', 'l1fees', 'l2fees', 'market_snapshot', 'defillama'].map(key => [key, false]));
   assert.equal((await write(sourceChecks)).status, 200);
   assert.equal((await write({ arbitrary_url: true })).status, 400);
   assert.equal((await write({ news: 'healthy' })).status, 400);
@@ -2803,11 +2799,11 @@ test("Robinhood survives protected snapshot normalization, records listings, and
   }, f.adminToken);
   assert.equal(save.status, 200);
   const settings = await (await f.request('/api/screen-settings')).json();
-  assert.deepEqual(settings.settings.boardOrder, ['upbit', 'binance', 'bithumb', 'coinbase', 'robinhood', 'bybit', 'bitget', 'gateio', 'kucoin']);
+  assert.deepEqual(settings.settings.boardOrder, ['upbit', 'binance', 'bithumb', 'coinbase', 'robinhood', 'bybit', 'bitget', 'gateio']);
   assert.equal((await f.rawRequest('/api/exchange-history?exchange=robinhood', 'GET', undefined, null)).status, 401);
 });
 
-for (const exchange of ['gateio', 'kucoin']) test(`${exchange} spot rows survive protected scopes and initial listings are a baseline, not mass additions`, async () => {
+for (const exchange of ['gateio', 'bitget']) test(`${exchange} spot rows survive protected scopes and initial listings are a baseline, not mass additions`, async () => {
   const f = await fixture();
   const generatedAt = Math.floor(Date.now() / 1000);
   const publish = payload => f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify(payload) }));
@@ -2834,13 +2830,13 @@ test("compact spot uploads decode exact fields before publishing and malformed t
   const table = { version: 1, columns, rows: [['0', mask, ...values]] };
   const generatedAt = Math.floor(Date.now() / 1000);
   const publish = data => f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify(data) }));
-  assert.equal((await publish({ generatedAt, boards: { kucoin: { rowTable: table } } })).status, 200);
+  assert.equal((await publish({ generatedAt, boards: { gateio: { rowTable: table } } })).status, 200);
   const snapshot = await (await f.request('/api/market-data?scope=market')).json();
-  assert.deepEqual(snapshot.boards.kucoin[0], { symbol: 'BTC', pair: 'BTC/USDT', priceUsd: 1.234567890123,
+  assert.deepEqual(snapshot.boards.gateio[0], { symbol: 'BTC', pair: 'BTC/USDT', priceUsd: 1.234567890123,
     marketCapUsd: null, flag: false, zero: 0, optional45: 'high-bit' });
   for (const invalid of [{ ...table, version: 2 }, { ...table, columns: ['symbol', 'symbol'] },
     { ...table, rows: [['0', Number.MAX_SAFE_INTEGER, ...values]] }, { ...table, rows: [['0', -1, ...values]] }]) {
-    assert.equal((await publish({ generatedAt: generatedAt + 1, boards: { kucoin: { rowTable: invalid } } })).status, 400);
+    assert.equal((await publish({ generatedAt: generatedAt + 1, boards: { gateio: { rowTable: invalid } } })).status, 400);
   }
   assert.equal((await (await f.request('/api/market-data')).json()).generatedAt, generatedAt);
 });
@@ -2868,7 +2864,7 @@ test("refresh history is absent from every ordinary market response, including a
     assert.deepEqual(data.noticeRefresh, { upbit: { error: true } });
     assert.deepEqual(data.refreshIssues, { upbit: "refresh_delayed" });
     assert.deepEqual(data.robinhoodRefresh, { error: true });
-    assert.deepEqual(data.spotMarketStatus, { bybit: { usePublicFeed: true }, bitget: { usePublicFeed: false }, gateio: { usePublicFeed: false }, kucoin: { usePublicFeed: false } });
+    assert.deepEqual(data.spotMarketStatus, { bybit: { usePublicFeed: true }, bitget: { usePublicFeed: false }, gateio: { usePublicFeed: false } });
     assert.equal(data.spotMarketCatalogs, undefined);
     assert.equal(data.boards.bitget[0].pair, "BTC/USDT");
     assert.doesNotMatch(JSON.stringify(data), /admin-only-journal|private-notice-error|private-source|historyStartedAt|providers/);

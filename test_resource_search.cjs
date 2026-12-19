@@ -315,7 +315,7 @@ async function main() {
         }), 'long date prefixes still fit the combined mobile cell');
       }
       if (width > 820) assert.ok(await page.evaluate(() => {
-        const centers = ['thRating', 'marketListingTitle', 'thFdv'].map(id => {
+        const centers = ['thCap', 'marketListingTitle', 'thFdv'].map(id => {
           const range = document.createRange();
           range.selectNodeContents(document.getElementById(id));
           const box = range.getBoundingClientRect();
@@ -334,54 +334,14 @@ async function main() {
     await page.locator('#thCap').click();
     assert.deepEqual(await page.locator('#marketTable thead th').evaluateAll(headers => headers.map(header =>
       header.id === 'thListingDate' ? header.querySelector('#marketListingTitle').textContent : header.textContent)),
-      ['순번', '코인', '심볼', '가격', '시세차이', '시총 ↓', '등급', '상장일', '선물상장', '유통 정보', '시총 출처']);
-    assert.equal(await page.locator('#tableBody tr').first().locator('.rating-cell').innerText(), 'A+');
-    assert.equal(await page.locator('#tableBody tr').first().locator('.coin-rating').getAttribute('href'),
-      'https://www.apywa.io/en/cryptocurrencies/bitcoin');
-    assert.match(await page.locator('#tableBody tr').first().locator('.coin-rating').getAttribute('title'), /APYWA.*2026-10-19/);
-    assert.equal(await page.evaluate(() => renderCoinRating({})), '<span class="coin-rating grade-n" title="APYWA 평가 없음 또는 자산 일치 미확인">-</span>');
-    assert.doesNotMatch(await page.evaluate(() => renderCoinRating({ apywaRating: { grade: 'A+', slug: '"><script>' } })), /<script>|href=/);
-    assert.match(await page.evaluate(() => renderCoinRating({ apywaRating: { grade: 'B', slug: 'bitcoin', date: '2026-10-19', stale: true } })), /갱신 지연/);
-    assert.match(await page.evaluate(() => renderCoinRating({ apywaRating: { grade: '', scoreOnly: true, score: 95.1, slug: 'bitcoin' } })), /95\.1점/);
-    assert.equal(await page.evaluate(() => getRowRatingSortValue({ apywaRating: { scoreOnly: true, score: 95.1, slug: 'bitcoin' } })), 95.1);
-    assert.equal(await page.evaluate(() => getRowRatingSortValue({ apywaRating: { scoreOnly: true, score: 101, slug: 'bitcoin' } })), null);
-    const gradeOrder = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D', 'D-', 'NR'];
-    const ratingApiCalls = calls.length;
-    await page.evaluate(grades => {
-      window.ratingSortOriginalRows = data.boards.binance;
-      const template = data.boards.binance.find(row => row.symbol === 'BTC');
-      data.boards.binance = grades.map((grade, index) => ({ ...template,
-        symbol: `RATING${index}`, compareSymbol: `RATING${index}`, pair: `RATING${index}/USDT`,
-        sortCapUsd: index + 1, apywaRating: { slug: 'bitcoin', grade },
-      })).concat([
-        { ...template, symbol: 'RATINGTIE', compareSymbol: 'RATINGTIE', pair: 'RATINGTIE/USDT', sortCapUsd: 1000,
-          apywaRating: { slug: 'bitcoin', grade: 'A' } },
-        { ...template, symbol: 'MISSING', compareSymbol: 'MISSING', pair: 'MISSING/USDT', apywaRating: null },
-        { ...template, symbol: 'INVALID', compareSymbol: 'INVALID', pair: 'INVALID/USDT', apywaRating: { slug: 'bitcoin', grade: 'FAKE' } },
-      ]);
-      state.query = '';
-      state.page = 2;
-    }, gradeOrder);
-    const expectedHigh = ['A+', 'A', 'A', ...gradeOrder.slice(2), '-', '-'];
-    const expectedLow = [...gradeOrder.slice(2).reverse(), 'A', 'A', 'A+', '-', '-'];
-    await page.locator('#thRating').click();
-    assert.deepEqual(await page.locator('#tableBody .rating-cell').allTextContents(), expectedHigh);
-    assert.equal(await page.locator('#thRating').innerText(), '등급 ↓');
-    assert.equal(await page.locator('#thRating').getAttribute('aria-sort'), 'descending');
-    assert.equal(await page.evaluate(() => state.page), 1);
-    assert.equal(await page.evaluate(() => getRows()[1].symbol), 'RATINGTIE', 'same grades retain market-cap descending order');
-    await page.locator('#thRating').click();
-    assert.deepEqual(await page.locator('#tableBody .rating-cell').allTextContents(), expectedLow);
-    assert.equal(await page.locator('#thRating').innerText(), '등급 ↑');
-    await page.locator('#thRating').focus();
-    await page.keyboard.press('Enter');
-    assert.deepEqual(await page.locator('#tableBody .rating-cell').allTextContents(), expectedHigh);
-    assert.equal(calls.length, ratingApiCalls, 'rating sorting is entirely local');
-    await page.evaluate(() => { data.boards.binance = window.ratingSortOriginalRows; delete window.ratingSortOriginalRows; });
-    await page.locator('#thCap').click();
-    assert.equal(await page.locator('#thCap').innerText(), '시총 ↓');
-    assert.equal(await page.locator('#thRating').innerText(), '등급');
-    console.log('PASS: every APYWA grade sorts both ways, missing grades stay last, stable cap ties, keyboard control, page reset and no extra requests.');
+      ['순번', '코인', '심볼', '가격', '시세차이', '시총 ↓', '상장일', '선물상장', '유통 정보', '시총 출처']);
+    assert.equal(await page.locator('#thRating, .rating-cell, .coin-rating').count(), 0);
+    assert.equal(await page.locator('a[href*="apywa.io"]').count(), 0, 'saved rating data cannot restore the removed column');
+    assert.equal(await page.locator('[data-board="kucoin"], [data-stat-board="kucoin"], option[value="kucoin"]').count(), 0);
+    assert.ok(await page.evaluate(() => !normalizeScreenSettings({ boardOrder: ['kucoin', 'upbit'] }).boardOrder.includes('kucoin')));
+    await page.evaluate(() => { state.board = 'kucoin'; ensureSelectedMarketBoard(); render(); });
+    assert.notEqual(await page.evaluate(() => state.board), 'kucoin', 'retired saved selection migrates to an active board');
+    console.log('PASS: retired ratings and KuCoin stay absent from headers, rows, links and selectors.');
     const robinhoodCalls = calls.length;
     await page.locator('#tabRobinhood').click();
     assert.equal(await page.locator('#baseBoardSelect').inputValue(), 'robinhood');
@@ -446,7 +406,7 @@ async function main() {
     await page.locator('#compareSwapBtn').click();
     assert.equal(await page.locator('#baseBoardSelect').inputValue(), 'bithumb');
     assert.equal(await page.locator('#compareBoardSelect').inputValue(), 'robinhood');
-    await page.locator('#thRating').click();
+    await page.locator('#thPrice').click();
     await page.locator('#searchInput').fill('BTC');
     assert.equal(await page.locator('#compareBoardSelect').inputValue(), 'robinhood', 'sorting and searching cannot clear Robinhood');
     await page.locator('#searchInput').fill('');
