@@ -45,6 +45,52 @@ test("permanently unavailable providers are retried later rather than hammered e
   assert.equal(second.proposed, "source_error");
 });
 
+test("a mainnet identity verified before a throttled head read is retained without trusting a stale head", async () => {
+  const now = Date.now(), methods = [];
+  let block = true;
+  const fetcher = async (_url, options) => {
+    const method = JSON.parse(options.body).method;
+    methods.push(method);
+    if (method === "starknet_chainId") return Response.json({ result: "0x534e5f4d41494e" });
+    if (block) return new Response("", { status: 429 });
+    return Response.json({ result: { block_number: 100, timestamp: Math.floor(now / 1000) } });
+  };
+  const first = (await probeChainMonitorBatch(["starknet"], {}, fetcher, now)).starknet;
+  assert.equal(first.samples, 0);
+  assert.ok(first.providers.every(row => row.validatedAt === now));
+  methods.length = 0; block = false;
+  const second = (await probeChainMonitorBatch(["starknet"], { starknet: first }, fetcher, now + 60000)).starknet;
+  assert.equal(second.samples, 2);
+  assert.ok(!methods.includes("starknet_chainId"));
+  assert.ok(methods.includes("starknet_blockHashAndNumber"));
+});
+
+test("failed dispatched batches cannot stay at the back forever and recover on the next cycle", async () => {
+  const f = fixture(), attempted = [];
+  let failed;
+  const dispatch = async (ids, previous, at) => {
+    attempted.push(...ids);
+    if (!failed) { failed = [...ids]; throw new Error("chain_probe_http_503"); }
+    return Object.fromEntries(ids.map(id => [id, { checkedAt: at, proposed: "normal", blockAt: at, height: 100, samples: 2 }]));
+  };
+  const first = await collectChainMonitor(f.storage, async () => null, async url => Response.json(url.includes("market/all")
+    ? monitorChainRegistry().slice(0, 12).map((row, index) => ({ market: `KRW-T${index}`, english_name: row.names[0], korean_name: row.names[0] }))
+    : url.includes("network/wallet") ? monitorChainRegistry().slice(0, 12).map((row, index) => ({ currency: `T${index}`, net_type: `N${index}`,
+      network_name: row.names[0], wallet_state: "working", block_state: "normal", block_height: 100, block_updated_at: new Date(f.now()).toISOString() }))
+    : { status: "0000", data: { T0: { deposit_status: 1, withdrawal_status: 1 } } }), f.now(), dispatch);
+  assert.equal(first.cycle.deferred, failed.length);
+  assert.ok(first.errors.includes("chain_probe_dispatch"));
+  assert.ok(failed.every(id => first.probes[id].batchError === "chain_probe_http_503"));
+  attempted.length = 0; f.advance();
+  const next = await collectChainMonitor(f.storage, async () => null, async url => Response.json(url.includes("network/wallet")
+    ? first.wallets.map(row => ({ currency: row.symbol, net_type: row.net, network_name: row.name, wallet_state: row.wallet,
+      block_state: "normal", block_height: 101, block_updated_at: new Date(f.now()).toISOString() }))
+    : { status: "0000", data: { T0: { deposit_status: 1, withdrawal_status: 1 } } }), f.now(), dispatch);
+  assert.deepEqual(attempted.slice(0, failed.length), failed);
+  assert.equal(next.cycle.deferred, 0);
+  assert.ok(failed.every(id => next.probes[id].samples === 2));
+});
+
 function fixture({ slowPoW = false } = {}) {
   const map = new Map();
   const storage = { get: async key => structuredClone(map.get(key)), put: async (key, value) => {

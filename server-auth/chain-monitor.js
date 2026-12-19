@@ -136,7 +136,8 @@ CM_CHAINS.push(
   cmNative("lumiwave", ["LumiWave Protocol", "LWP"], "cosmos", ["https://lwp-mainnet-rpc.lumiwavelab.com/status"]),
   cmNative("verona", ["Verona", "VERONA"], "cosmos", ["https://xion-mainnet-rpc.itrocket.net/status", "https://xion-rpc.polkachu.com/status"]),
   cmNative("pocket", ["Pocket Network", "POKT"], "cosmos", ["https://sauron-rpc.infra.pocket.network/status"]),
-  cmNative("starknet", ["Starknet", "STRK"], "starknet", ["https://starknet-rpc.publicnode.com", "https://rpc.starknet.lava.build"]),
+  cmNative("starknet", ["Starknet", "STRK"], "starknet", ["https://starknet-rpc.publicnode.com",
+    { url: "https://starknet.api.onfinality.io/public", protocol: "starknet-height" }]),
   cmNative("stacks", ["Stacks", "STX"], "stacks", ["https://api.hiro.so/extended/v1/block?limit=1", "https://api.mainnet.hiro.so/extended/v1/block?limit=1"]),
   cmNative("aelf", ["AELF", "ELF"], "aelf", ["https://aelf-public-node.aelf.io/api/blockChain/chainStatus", "https://explorer.aelf.io/api/blockChain/chainStatus"]),
   cmNative("iost", ["IOST"], "iost", ["https://api.iost.io/getChainInfo", "https://api.iost.in/getChainInfo"]),
@@ -347,6 +348,7 @@ export function parseMonitorHead(protocol, payload) {
       return { height: Number(row.numberOfBlocks) - 1, at: null };
     }
     case "starknet": return { height: Number(row?.block_number), at: Number(row?.timestamp) * 1000 };
+    case "starknet-height": return { height: Number(row?.block_number), at: null };
     case "stacks": return { height: Number(row?.results?.[0]?.height), at: row?.results?.[0]?.block_time ? Number(row.results[0].block_time) * 1000 : null };
     case "aelf": {
       if ((row?.chainId || row?.ChainId) !== "AELF") throw new Error("wrong_aelf_network");
@@ -381,7 +383,7 @@ export function parseMonitorHead(protocol, payload) {
   }
 }
 
-async function cmHead(chain, endpoint, previous, fetcher, now, deadlineAt) {
+async function cmHead(chain, endpoint, previous, fetcher, now, deadlineAt, onValidated = () => {}) {
   const descriptor = typeof endpoint === "string" ? { url: endpoint } : endpoint;
   const url = descriptor.url, protocol = descriptor.protocol || (chain.core ? "conflux" : chain.protocol || "evm");
   const rpc = (method, params = []) => cmJson(fetcher, url, { method, params }, false, deadlineAt);
@@ -391,7 +393,7 @@ async function cmHead(chain, endpoint, previous, fetcher, now, deadlineAt) {
     if (Number(identity.result) !== chain.chainId) throw new Error("wrong_evm_chain");
     validatedAt = now;
   }
-  if (protocol === "starknet" && !cmFresh(validatedAt, now, 86400000)) {
+  if (protocol.startsWith("starknet") && !cmFresh(validatedAt, now, 86400000)) {
     const identity = await rpc("starknet_chainId");
     if (identity.result !== "0x534e5f4d41494e") throw new Error("wrong_starknet_network");
     validatedAt = now;
@@ -401,12 +403,14 @@ async function cmHead(chain, endpoint, previous, fetcher, now, deadlineAt) {
     if (identity.result !== "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d") throw new Error("wrong_solana_network");
     validatedAt = now;
   }
+  onValidated(validatedAt);
   const requests = {
     evm: ["eth_getBlockByNumber", ["latest", false]], conflux: ["cfx_getBlockByEpochNumber", ["latest_state", false]],
     substrate: ["chain_getHeader", []], bitcoin: ["getblockchaininfo", []], solana: ["getEpochInfo", [{ commitment: "finalized" }]],
     xrp: ["ledger", [{ ledger_index: "validated", transactions: false, expand: false }]], near: ["block", { finality: "final" }],
     ckb: ["get_tip_header", []], graphene: ["condenser_api.get_dynamic_global_properties", []], neo: ["getblockcount", []],
-    starknet: ["starknet_getBlockWithTxHashes", { block_id: "latest" }], casper: ["chain_get_block", {}],
+    starknet: ["starknet_getBlockWithTxHashes", { block_id: "latest" }], "starknet-height": ["starknet_blockHashAndNumber", []],
+    casper: ["chain_get_block", {}],
   };
   if (requests[protocol]) payload = await rpc(...requests[protocol]);
   else if (protocol === "sui-graphql") payload = await cmJson(fetcher, url, { query: "{ checkpoint { sequenceNumber timestamp } }" }, true, deadlineAt);
@@ -426,8 +430,9 @@ async function cmHead(chain, endpoint, previous, fetcher, now, deadlineAt) {
   return { ...head, validatedAt };
 }
 
-function cmDeferredProbe(previous, now) {
-  return { ...previous, proposed: "source_error", samples: 0, checkedAt: now, deferredSince: previous?.deferredSince || now };
+function cmDeferredProbe(previous, now, reason = "budget") {
+  return { ...previous, proposed: "source_error", samples: 0, checkedAt: now,
+    deferredSince: previous?.deferredSince || now, deferredReason: reason };
 }
 
 async function cmProbe(chain, fetcher, now, previous = {}, cycleDeadline = Infinity) {
@@ -440,8 +445,9 @@ async function cmProbe(chain, fetcher, now, previous = {}, cycleDeadline = Infin
     const old = previous.providers?.find(provider => provider.url === url) || {};
     if (old.status === "error" && old.nextRetryAt > now && old.nextRetryAt <= now + 3600000)
       return { ...old, coolingDown: true };
+    let validatedAt = old.validatedAt || 0;
     try {
-      const head = await cmHead(chain, endpoint, old, fetcher, now, deadlineAt);
+      const head = await cmHead(chain, endpoint, old, fetcher, now, deadlineAt, at => { validatedAt = at; });
       if (!Number.isSafeInteger(head.height) || head.height <= 0 || head.at !== null
         && (!Number.isFinite(head.at) || head.at <= 0 || head.at > Math.max(now, Date.now()) + 10000)) throw new Error("invalid_head");
       const regressed = old.height > head.height;
@@ -469,7 +475,7 @@ async function cmProbe(chain, fetcher, now, previous = {}, cycleDeadline = Infin
       const delay = Math.min(3600000, Math.max(Number(error.retryMs) || 0,
         permanent ? 900000 : Math.min(300000, 60000 * 2 ** (failures - 1))));
       return { ...old, url, status: "error", error: String(error?.message || "rpc_unavailable").slice(0, 80),
-        checkedAt: now, failures, nextRetryAt: now + delay, coolingDown: false };
+        checkedAt: now, failures, nextRetryAt: now + delay, coolingDown: false, validatedAt };
     }
   }));
   const good = providers.filter(row => row.status !== "error"), fresh = good.filter(row => row.status === "fresh");
@@ -606,11 +612,13 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
       for (const id of ids) {
         const result = results?.[id];
         value.probes[id] = result?.checkedAt === now ? result : clock() >= deadlineAt ? cmDeferredProbe(previous[id], now)
-          : { ...previous[id], proposed: "source_error", samples: 0, checkedAt: now, batchError: "probe_result_invalid" };
+          : { ...cmDeferredProbe(previous[id], now, "dispatch"), batchError: "probe_result_invalid" };
       }
-    } catch {
+    } catch (error) {
+      const code = /^chain_probe_(?:http_\d{3}|subrequest_limit|depth_limit|dispatch_failed)$/.test(error?.message || "")
+        ? error.message : "probe_dispatch_failed";
       for (const id of ids) value.probes[id] = clock() >= deadlineAt ? cmDeferredProbe(value.probes[id], now)
-        : { ...value.probes[id], proposed: "source_error", samples: 0, checkedAt: now, batchError: "probe_dispatch_failed" };
+        : { ...cmDeferredProbe(value.probes[id], now, "dispatch"), batchError: code };
     }
   }, 4);
   for (const chain of relevant) {
@@ -633,7 +641,9 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
   }
   value.probeVersion = 5;
   const deferred = relevant.filter(chain => value.probes[chain.id]?.deferredSince).length;
-  if (deferred) errors.push("chain_probe_cycle_budget");
+  if (relevant.some(chain => value.probes[chain.id]?.deferredSince && value.probes[chain.id]?.deferredReason !== "dispatch"))
+    errors.push("chain_probe_cycle_budget");
+  if (relevant.some(chain => value.probes[chain.id]?.deferredReason === "dispatch")) errors.push("chain_probe_dispatch");
   const rows = chainMonitorRows(value, now), groups = new Map();
   for (const row of rows) {
     const key = `block:${row.chain}`;

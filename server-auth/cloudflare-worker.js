@@ -3198,10 +3198,16 @@ export class BoardStore {
       // Keep separate, bounded invocations, but share the board's billable wall time.
       // The batch handler performs only network I/O and never re-enters refreshChainMonitor.
       const board = this.env.BOARD_STORE.get(this.env.BOARD_STORE.idFromName("free-board"));
-      const response = await board.fetch(new Request("https://board-store/internal/chain-probe-batch", { method: "POST",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, previous, at, deadlineAt }),
-        signal: AbortSignal.timeout(Math.max(1, deadlineAt - Date.now() + 1000)) }));
-      if (!response.ok) throw new Error("chain_probe_batch_failed");
+      let response;
+      try {
+        response = await board.fetch(new Request("https://board-store/internal/chain-probe-batch", { method: "POST",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, previous, at, deadlineAt }),
+          signal: AbortSignal.timeout(Math.max(1, deadlineAt - Date.now() + 1000)) }));
+      } catch (error) {
+        throw new Error(/subrequest|too many/i.test(error?.message || "") ? "chain_probe_subrequest_limit"
+          : /depth|recursive/i.test(error?.message || "") ? "chain_probe_depth_limit" : "chain_probe_dispatch_failed");
+      }
+      if (!response.ok) throw new Error("chain_probe_http_" + response.status);
       return response.json();
     }).then(async value => {
       this.chainMonitorView = this.chainMonitorViewPromise = null;
