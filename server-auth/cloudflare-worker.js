@@ -2,7 +2,7 @@ import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
 import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";
-import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll } from "./exchange-notices.js";
+import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";
 import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
@@ -4844,6 +4844,19 @@ export class BoardStore {
   }
 
   async probeComparisonSource(exchange) {
+    if (exchange === "upbit_listing_source") {
+      const cached = this.upbitListingSourceCache;
+      if (cached && Date.now() - cached.checkedAt >= 0 && Date.now() - cached.checkedAt < (cached.incomplete ? 60000 : 300000))
+        return jsonResponse(cached, 200, this.env);
+      if (!this.upbitListingSourcePromise) {
+        this.upbitListingSourcePromise = collectUpbitListingSource().then(value => {
+          this.upbitListingSourceCache = value;
+          return value;
+        }).finally(() => { this.upbitListingSourcePromise = null; });
+      }
+      try { return jsonResponse(await this.upbitListingSourcePromise, 200, this.env); }
+      catch { return jsonResponse({ error: "upbit_listing_source_unavailable" }, 503, this.env); }
+    }
     if (exchange === "upbit_listings") {
       const market = await this.readMarketData();
       const names = market?.upbitAssetNames || {};
@@ -4876,8 +4889,9 @@ export class BoardStore {
       const result = publicChainMonitor(value);
       const unavailable = [...new Map(result.rows.filter(row => row.directConfigured && row.blockState === "source_error")
         .map(row => [row.chain, { chain: row.chain, network: row.network, samples: row.samples,
-          proposed: value.probes?.[row.chain]?.proposed,
-          sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error })) }])).values()];
+          proposed: value.probes?.[row.chain]?.proposed, batchError: value.probes?.[row.chain]?.batchError || "",
+          sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error,
+            checkedAt: source.checkedAt, nextRetryAt: source.nextRetryAt || 0 })) }])).values()];
       const alertStatus = await chainAlertStatus(this.state.storage);
       const exposure = Object.values(await this.readChainAlertExposure(result.rows.filter(row => row.scope === "supported")));
       await this.refreshExchangeAlerts();
@@ -4887,7 +4901,8 @@ export class BoardStore {
         checkedAt: result.checkedAt, stale: result.stale, errors: result.errors, coverage: result.coverage,
         unavailable,
         degradedSources: result.coverage.redundancyDegraded.map(row => ({ ...row,
-          sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error })) })),
+          sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error,
+            checkedAt: source.checkedAt, nextRetryAt: source.nextRetryAt || 0 })) })),
         notifications: { configured: alertStatus.configured, connected: alertStatus.connected, enabled: alertStatus.enabled,
           pending: alertStatus.pending, lastError: alertStatus.lastError, minimumHaltMinutes: alertStatus.minimumHaltMinutes,
           confirmations: alertStatus.confirmations, recoveryNotifications: alertStatus.recoveryNotifications, blockAlertExchanges: alertStatus.blockAlertExchanges,

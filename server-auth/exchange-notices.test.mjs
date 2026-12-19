@@ -1,8 +1,44 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText, buildBinanceNoticeRelay, normalizeBinanceNoticeRelay } from "./exchange-notices.js";
+import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText, buildBinanceNoticeRelay, normalizeBinanceNoticeRelay, collectUpbitListingSource } from "./exchange-notices.js";
 
 const at = Date.parse("2026-12-15T10:00:00Z");
+
+test("listing documents use bounded official feeds, include all-category listings and preserve multi-asset bodies", async () => {
+  const calls = [], title = "알파(AAA), 베타(BBB) 신규 거래지원 안내 (KRW, BTC 마켓)";
+  const fetcher = async url => {
+    calls.push(url);
+    const parsed = new URL(url), id = parsed.pathname.split("/").at(-1);
+    if (/^\d+$/.test(id)) return Response.json({ data: { id: Number(id), title, first_listed_at: new Date(at).toISOString(),
+      body: "<table><tr><td>AAA, BBB</td><td>KRW, BTC</td><td>2026-12-15 19:00</td></tr></table>" } });
+    return Response.json({ success: true, data: { notices: [{ id: parsed.searchParams.get("category") === "all" ? 124 : 123, title,
+      first_listed_at: new Date(at).toISOString() }] } });
+  };
+  const result = await collectUpbitListingSource(fetcher);
+  assert.equal(result.incomplete, false);
+  assert.equal(result.notices.length, 2);
+  assert.ok(result.notices.every(row => row.body.includes("AAA, BBB")));
+  assert.equal(calls.length, 6, "duplicate feed entries never repeat detail requests");
+  assert.ok(calls.every(url => url.startsWith("https://pub-info.upbit.com/api/v1/announcements")));
+});
+
+test("one unavailable detail stays incomplete while another official listing remains usable", async () => {
+  const title = "알파(AAA) 신규 거래지원 안내 (BTC 마켓)";
+  const result = await collectUpbitListingSource(async url => {
+    if (url.includes("/123?")) return new Response("", { status: 503 });
+    if (url.includes("/124?")) return Response.json({ data: { id: 124, title, body: "거래지원 개시 시점: 2026-12-15 19:00", first_listed_at: new Date(at).toISOString() } });
+    return Response.json({ success: true, data: { notices: [123, 124].map(id => ({ id, title, first_listed_at: new Date(at).toISOString() })) } });
+  });
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.notices.map(row => row.id), ["124"]);
+});
+
+test("an unavailable feed tries only the two fixed official origins and never reports empty healthy data", async () => {
+  const calls = [];
+  await assert.rejects(collectUpbitListingSource(async url => { calls.push(url); return new Response("", { status: 403 }); }));
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].startsWith("https://api-manager.upbit.com/"));
+});
 const code = value => String(value).padStart(32, "0");
 const tree = (...lines) => JSON.stringify({ node: "root", child: lines.map(text => ({ node: "element", tag: "p", child: [{ node: "text", text }] })) });
 const upbit = (id, title, body = "") => ({ id, title, body, first_listed_at: new Date(at).toISOString() });

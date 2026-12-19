@@ -204,7 +204,10 @@ async function cmJson(fetcher, url, rpc = null, plain = false, deadlineAt = Infi
       cf: { cacheTtl: 0, cacheEverything: false } });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      throw new Error(`monitor_upstream_error:${response.status}`);
+      const error = new Error(`monitor_upstream_error:${response.status}`);
+      const retry = response.headers.get("Retry-After");
+      error.retryMs = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : Math.max(0, Date.parse(retry || "") - Date.now()) || 0;
+      throw error;
     }
     const reader = response.body.getReader(), chunks = [];
     let bytes = 0;
@@ -435,6 +438,8 @@ async function cmProbe(chain, fetcher, now, previous = {}, cycleDeadline = Infin
   const providers = await Promise.all(chain.urls.map(async endpoint => {
     const url = typeof endpoint === "string" ? endpoint : endpoint.url;
     const old = previous.providers?.find(provider => provider.url === url) || {};
+    if (old.status === "error" && old.nextRetryAt > now && old.nextRetryAt <= now + 3600000)
+      return { ...old, coolingDown: true };
     try {
       const head = await cmHead(chain, endpoint, old, fetcher, now, deadlineAt);
       if (!Number.isSafeInteger(head.height) || head.height <= 0 || head.at !== null
@@ -459,7 +464,12 @@ async function cmProbe(chain, fetcher, now, previous = {}, cycleDeadline = Infin
       return { url, height: head.height, at: head.at, progressAt, observedSince, checkedAt: now, validatedAt: head.validatedAt,
         headCheckedAt: now, cadences, cadenceMs, cadenceSamples, earlyThresholdMs, earlyDelayed, status, error: regressed ? "height_regression" : "" };
     } catch (error) {
-      return { ...old, url, status: "error", error: String(error?.message || "rpc_unavailable").slice(0, 80), checkedAt: now };
+      const failures = Math.min(10, (Number(old.failures) || 0) + 1);
+      const permanent = /monitor_upstream_error:(?:401|403|404|410|530)$/.test(error?.message || "");
+      const delay = Math.min(3600000, Math.max(Number(error.retryMs) || 0,
+        permanent ? 900000 : Math.min(300000, 60000 * 2 ** (failures - 1))));
+      return { ...old, url, status: "error", error: String(error?.message || "rpc_unavailable").slice(0, 80),
+        checkedAt: now, failures, nextRetryAt: now + delay, coolingDown: false };
     }
   }));
   const good = providers.filter(row => row.status !== "error"), fresh = good.filter(row => row.status === "fresh");
@@ -596,11 +606,11 @@ export async function collectChainMonitor(storage, readMarket, fetcher = fetch, 
       for (const id of ids) {
         const result = results?.[id];
         value.probes[id] = result?.checkedAt === now ? result : clock() >= deadlineAt ? cmDeferredProbe(previous[id], now)
-          : { ...previous[id], proposed: "source_error", samples: 0, checkedAt: now };
+          : { ...previous[id], proposed: "source_error", samples: 0, checkedAt: now, batchError: "probe_result_invalid" };
       }
     } catch {
       for (const id of ids) value.probes[id] = clock() >= deadlineAt ? cmDeferredProbe(value.probes[id], now)
-        : { ...value.probes[id], proposed: "source_error", samples: 0, checkedAt: now };
+        : { ...value.probes[id], proposed: "source_error", samples: 0, checkedAt: now, batchError: "probe_dispatch_failed" };
     }
   }, 4);
   for (const chain of relevant) {

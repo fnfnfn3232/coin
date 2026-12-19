@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
   .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
-  .replace('import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
+  .replace('import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
   .replace('import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";', (await readFile(new URL("./fast-notices.js", import.meta.url), "utf8")).replace('import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, noticeRetryDelay } from "./exchange-notices.js";', ''))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
@@ -137,6 +137,30 @@ async function fixture({ read = true, write = false } = {}) {
   });
   return { store, storage, member, request, rawRequest, post, adminToken, memberToken, adminPassword, env };
 }
+
+test('listing source coalesces bounded official reads, caches them, and cannot be invoked with a user session', async () => {
+  const f = await fixture(), original = globalThis.fetch;
+  const denied = await f.rawRequest('/api/market-data?probeComparison=upbit_listing_source', 'GET', undefined, f.adminToken,
+    { 'X-Market-Data-Sync': '1' });
+  assert.equal(denied.status, 401);
+  let calls = 0;
+  globalThis.fetch = async url => {
+    calls++;
+    const title = "예시(AAA) 신규 거래지원 안내 (BTC 마켓)", first_listed_at = "2026-12-17T00:00:00Z";
+    return Response.json(url.includes("/123?") ? { data: { id: 123, title, first_listed_at, body: "official body" } }
+      : { success: true, data: { notices: [{ id: 123, title, first_listed_at }] } });
+  };
+  try {
+    const responses = await Promise.all([f.store.probeComparisonSource('upbit_listing_source'), f.store.probeComparisonSource('upbit_listing_source')]);
+    assert.equal(calls, 5);
+    assert.deepEqual(await responses[0].json(), await responses[1].json());
+    const cached = await (await f.store.probeComparisonSource('upbit_listing_source')).json();
+    assert.equal(calls, 5);
+    assert.equal(cached.version, 1);
+    assert.equal(cached.notices.length, 1);
+    assert.equal(cached.incomplete, false);
+  } finally { globalThis.fetch = original; }
+});
 
 test('Upbit BTC listing diagnostics use official quote-prefixed markets and expose no private records', async () => {
   const f = await fixture();

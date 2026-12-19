@@ -2,6 +2,49 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collectChainMonitor, publicChainMonitor, readChainMonitor, normalizeMonitorWallets, parseMonitorHead, probeChainMonitorBatch, monitorChainRegistry } from "./chain-monitor.js";
 
+test("failed providers cool down independently without counting cached heads as halt confirmation", async () => {
+  let now = Date.now(), blocked = true;
+  const calls = [];
+  const fetcher = async (url, options) => {
+    calls.push(url);
+    if (url.includes("drpc") && blocked) return new Response("", { status: 429, headers: { "Retry-After": "180" } });
+    const method = JSON.parse(options.body).method;
+    return Response.json({ result: method === "eth_chainId" ? "0x1"
+      : { number: "0x64", timestamp: "0x" + Math.floor(now / 1000).toString(16) } });
+  };
+  const first = (await probeChainMonitorBatch(["ethereum"], {}, fetcher, now)).ethereum;
+  assert.equal(first.samples, 1);
+  assert.equal(first.providers[0].nextRetryAt, now + 180000);
+  now += 60000;
+  const before = calls.length;
+  const next = (await probeChainMonitorBatch(["ethereum"], { ethereum: first }, fetcher, now)).ethereum;
+  assert.equal(calls.length - before, 1, "the healthy provider is still queried");
+  assert.equal(next.samples, 1);
+  assert.equal(next.providers[0].checkedAt, first.providers[0].checkedAt);
+  assert.equal(next.providers[0].failures, 1);
+  assert.equal(next.providers[0].status, "error");
+  now += 180000;
+  blocked = false;
+  const recovered = (await probeChainMonitorBatch(["ethereum"], { ethereum: next }, fetcher, now)).ethereum;
+  assert.equal(recovered.samples, 2);
+  assert.equal(recovered.providers[0].nextRetryAt, undefined);
+  assert.equal(recovered.providers[0].failures, undefined);
+});
+
+test("permanently unavailable providers are retried later rather than hammered every minute", async () => {
+  const now = Date.now();
+  let calls = 0;
+  const fetcher = async () => { calls++; return new Response("", { status: 410 }); };
+  const first = (await probeChainMonitorBatch(["starknet"], {}, fetcher, now)).starknet;
+  assert.equal(first.samples, 0);
+  assert.ok(first.providers.every(provider => provider.nextRetryAt === now + 900000));
+  const before = calls;
+  const second = (await probeChainMonitorBatch(["starknet"], { starknet: first }, fetcher, now + 60000)).starknet;
+  assert.equal(calls, before);
+  assert.equal(second.samples, 0);
+  assert.equal(second.proposed, "source_error");
+});
+
 function fixture({ slowPoW = false } = {}) {
   const map = new Map();
   const storage = { get: async key => structuredClone(map.get(key)), put: async (key, value) => {
@@ -131,7 +174,7 @@ test("a blocked direct RPC switches to honestly labeled exchange-node monitoring
   assert.equal(row.blockState, "node_delayed");
   assert.ok(value.events.some(event => event.kind === "block" && event.state === "node_delayed"));
   assert.equal(value.events.some(event => event.state === "halt_suspected"), false, "a single exchange node cannot establish a whole-network halt");
-  f.rpcFail(false); f.stop(false); f.nodeDelay(false); f.advance(); await f.run(); f.advance(); value = await f.run();
+  f.rpcFail(false); f.stop(false); f.nodeDelay(false); f.advance(300000); await f.run(); f.advance(); value = await f.run();
   row = publicChainMonitor(value, f.now()).rows.find(row => row.chain === "ethereum");
   assert.equal(row.source, "rpc"); assert.equal(row.blockState, "normal");
 });
