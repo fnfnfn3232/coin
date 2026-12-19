@@ -42,4 +42,6 @@ jobs:
         run: node .github/scripts/check-notifications.mjs --listings
       - name: Verify official Upbit listing source without sending a message
         if: "!cancelled() && inputs.send_test != true"
-        run: node .github/scripts/load-upbit-listing-source.mjs --verify
+        run: |
+          node .github/scripts/load-upbit-listing-source.mjs --verify
+          python -c 'import json,time; from spot_listing_notices import relayed_upbit_dates; p=json.load(open("upbit-listing-source.json", encoding="utf-8")); dates=relayed_upbit_dates(p,int(time.time())); print(json.dumps({"verifiedPairs":len(dates),"latestDate":max((row["date"] for row in dates.values()),default=""),"incomplete":dates.incomplete})); assert not dates.incomplete, "upbit_listing_dates_incomplete"'
