@@ -27,7 +27,7 @@ const multiplier = { boards: { bitget: [{ symbol: 'CHEEMS', englishName: 'Cheems
 assert.equal(audit(multiplier).missing.length, 0);
 assert.equal(audit(multiplier).counts.binance.shown, 1);
 assert.equal(audit(multiplier).counts.bybit.shown, 1);
-const cats = { boards: { bybit: [{ symbol: "CAT", englishName: "Simon's Cat" }], kucoin: [{ symbol: "CAT", englishName: "Simons Cat" }] },
+const cats = { boards: { bybit: [{ symbol: "CAT", englishName: "Simon's Cat" }], bitget: [{ symbol: "CAT", englishName: "Simons Cat" }] },
   futuresListings: { binance: { ...entry, bases: ["1000CAT"], assets: { "1000CAT": ["1000Simon's Cat"] },
     links: { "1000CAT": "https://www.binance.com/en/futures/1000CATUSDT" } } } };
 assert.equal(audit(cats).missing.length, 0);

@@ -543,8 +543,12 @@ async function main() {
       delete data.upbitAuditMarket[symbol]; delete data.upbitAssetNames[symbol];
       data.boards.kucoin ||= [];
       data.boards.kucoin.push({ symbol, englishName: identity.englishName, pair: 'CAPTEST/USDT', marketCapUsd: 1000 });
-      resetComparisonIdentityCache(); results.extra = auditReferenceMarketCap(identity);
+      resetComparisonIdentityCache(); results.retired = auditReferenceMarketCap(identity);
       data.boards.kucoin.pop(); resetComparisonIdentityCache();
+      priceDifferenceAdditionalRows.gateio ||= [];
+      priceDifferenceAdditionalRows.gateio.push({ symbol, englishName: identity.englishName, pair: 'CAPTEST/USDT', marketCapUsd: 1000 });
+      resetComparisonIdentityCache(); results.extra = auditReferenceMarketCap(identity);
+      priceDifferenceAdditionalRows.gateio.pop(); resetComparisonIdentityCache();
       return results;
     });
     assert.equal(officialCaps.valid.marketCapKrw, 1350000);
@@ -553,6 +557,7 @@ async function main() {
     assert.equal(officialCaps.old.marketCapKrw, 1350000);
     assert.equal(officialCaps.old.marketCapStale, true);
     assert.equal(officialCaps.oldDate.marketCapStale, true, 'old provider dates are not relabeled fresh by a new fetch');
+    assert.equal(officialCaps.retired.marketCapUsd, null, 'removed KuCoin cannot supply fallback market caps');
     assert.equal(officialCaps.extra.marketCapUsd, 1000, 'identity-verified additional spot exchanges can fill missing caps');
     assert.ok(await page.evaluate(() => ['bithumb', 'coinbase', 'binance'].every(exchange => priceDifferenceSockets.has(exchange))));
     await page.locator('#auditSearchForm input').fill('');
