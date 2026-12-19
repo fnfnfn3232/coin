@@ -4857,7 +4857,9 @@ export class BoardStore {
       if (cached && Date.now() - cached.checkedAt >= 0 && Date.now() - cached.checkedAt < (cached.incomplete ? 60000 : 300000))
         return jsonResponse(cached, 200, this.env);
       if (!this.upbitListingSourcePromise) {
-        this.upbitListingSourcePromise = collectUpbitListingSource(fetch, cached).then(value => {
+        const activeSource = this.fastNotices.status().upbitPoll.source;
+        const preferredHost = activeSource === "api_manager" ? "api-manager.upbit.com" : "pub-info.upbit.com";
+        this.upbitListingSourcePromise = collectUpbitListingSource(fetch, cached, { preferredHost }).then(value => {
           this.upbitListingSourceCache = value;
           return value;
         }).finally(() => { this.upbitListingSourcePromise = null; });

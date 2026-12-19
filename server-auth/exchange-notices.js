@@ -167,7 +167,8 @@ export async function readUpbitFeed(fetcher, signal, useBackup = false) {
   return rows.map(({ id, uuid, title, first_listed_at, listed_at }) => ({ id, uuid, title, first_listed_at, listed_at }));
 }
 
-export async function collectUpbitListingSource(fetcher = fetch, previous = null, { wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+export async function collectUpbitListingSource(fetcher = fetch, previous = null,
+  { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), preferredHost = "" } = {}) {
   const signal = AbortSignal.timeout(30000);
   const cached = new Map((previous?.notices || []).map(row => [String(row.id), row]));
   let nextAt = 0;
@@ -179,7 +180,9 @@ export async function collectUpbitListingSource(fetcher = fetch, previous = null
     return noticeJson(url, fetcher, signal, limit);
   };
   let lastError;
-  for (const host of ["pub-info.upbit.com", "api-manager.upbit.com"]) {
+  const hosts = ["pub-info.upbit.com", "api-manager.upbit.com"];
+  if (preferredHost === hosts[1]) hosts.reverse();
+  for (const host of hosts) {
     const endpoint = `https://${host}/api/v1/announcements`;
     try {
       const rows = new Map();

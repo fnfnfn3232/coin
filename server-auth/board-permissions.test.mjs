@@ -140,11 +140,13 @@ async function fixture({ read = true, write = false } = {}) {
 
 test('listing source coalesces bounded official reads, caches them, and cannot be invoked with a user session', async () => {
   const f = await fixture(), original = globalThis.fetch;
+  f.store.fastNotices.status = () => ({ upbitPoll: { source: "api_manager" } });
   const denied = await f.rawRequest('/api/market-data?probeComparison=upbit_listing_source', 'GET', undefined, f.adminToken,
     { 'X-Market-Data-Sync': '1' });
   assert.equal(denied.status, 401);
   let calls = 0;
   globalThis.fetch = async url => {
+    assert.ok(url.startsWith("https://api-manager.upbit.com/"), "use the official origin already healthy in the fast feed");
     calls++;
     const title = "예시(AAA) 신규 거래지원 안내 (BTC 마켓)", first_listed_at = "2026-12-17T00:00:00Z";
     return Response.json(url.includes("/123?") ? { data: { id: 123, title, first_listed_at, body: "official body" } }

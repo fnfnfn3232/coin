@@ -17,6 +17,7 @@ if (board === "upbit_listings") {
     notifications: { pending: result.notifications?.pending, lastError: result.notifications?.lastError,
       exchangeSources: result.notifications?.exchangeSources, blockAlertExchanges: result.notifications?.blockAlertExchanges,
       basePollIntervalMs: result.notifications?.fastNotices?.baseIntervalMs,
+      upbitPollSource: result.notifications?.fastNotices?.upbitPoll?.source,
       upbitPollIntervalMs: result.notifications?.fastNotices?.upbitPoll?.intervalMs } }));
 } else {
   if (!result.ok || result.notificationHealthVersion !== 1) throw new Error("notification_check_failed");
