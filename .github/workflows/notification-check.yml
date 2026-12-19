@@ -40,3 +40,6 @@ jobs:
       - name: Inspect stored Upbit BTC listing dates
         if: "!cancelled() && inputs.send_test != true"
         run: node .github/scripts/check-notifications.mjs --listings
+      - name: Verify official Upbit listing source without sending a message
+        if: "!cancelled() && inputs.send_test != true"
+        run: node .github/scripts/load-upbit-listing-source.mjs --verify

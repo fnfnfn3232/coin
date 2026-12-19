@@ -4861,7 +4861,11 @@ export class BoardStore {
         }).finally(() => { this.upbitListingSourcePromise = null; });
       }
       try { return jsonResponse(await this.upbitListingSourcePromise, 200, this.env); }
-      catch { return jsonResponse({ error: "upbit_listing_source_unavailable" }, 503, this.env); }
+      catch (error) {
+        const reason = /^notice_(?:http_\d{3}|feed_invalid|feed_empty|details_unavailable|response_limit)$/.test(error?.message || "")
+          ? error.message : "source_failed";
+        return jsonResponse({ error: "upbit_listing_source_unavailable", reason }, 503, this.env);
+      }
     }
     if (exchange === "upbit_listings") {
       const market = await this.readMarketData();
