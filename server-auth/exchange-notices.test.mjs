@@ -41,7 +41,13 @@ test("listing documents use bounded official feeds, include all-category listing
   assert.ok(calls.every(url => url.startsWith("https://pub-info.upbit.com/api/v1/announcements")));
   calls.length = 0;
   await collectUpbitListingSource(fetcher, result, { wait: async () => {} });
-  assert.equal(calls.length, 4, "unchanged official documents are reused without refetching their bodies");
+  assert.equal(calls.length, 2, "the verified checkpoint stops older pages and unchanged bodies are reused");
+  calls.length = 0;
+  const incremental = await collectUpbitListingSource(fetcher, null, { wait: async () => {}, knownIds: ["123"] });
+  assert.equal(incremental.notices.length, 2, "the all-category fallback still captures a new notice");
+  assert.equal(incremental.incomplete, false);
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every(url => !/[?&]page=[23]/.test(url)));
 });
 
 test("one unavailable detail stays incomplete while another official listing remains usable", async () => {

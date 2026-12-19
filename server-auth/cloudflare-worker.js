@@ -4863,10 +4863,19 @@ export class BoardStore {
       if (!this.upbitListingSourcePromise) {
         const activeSource = this.fastNotices.status().upbitPoll.source;
         const preferredHost = activeSource === "api_manager" ? "api-manager.upbit.com" : "pub-info.upbit.com";
-        this.upbitListingSourcePromise = collectUpbitListingSource(this.fastNotices.fetcher, cached, { preferredHost }).then(value => {
+        this.upbitListingSourcePromise = (async () => {
+          const market = await this.readMarketData(), knownIds = [];
+          for (const entry of Object.values(market?.spotListings?.upbit || {})) {
+            try {
+              const url = new URL(entry.url), id = url.searchParams.get("id");
+              if (["www.upbit.com", "upbit.com"].includes(url.hostname) && url.pathname === "/service_center/notice"
+                && /^\d{1,20}$/.test(id || "")) knownIds.push(id);
+            } catch { /* Only verified official notice URLs establish the checkpoint. */ }
+          }
+          const value = await collectUpbitListingSource(this.fastNotices.fetcher, cached, { preferredHost, knownIds });
           this.upbitListingSourceCache = value;
           return value;
-        }).finally(() => { this.upbitListingSourcePromise = null; });
+        })().finally(() => { this.upbitListingSourcePromise = null; });
       }
       try { return jsonResponse(await this.upbitListingSourcePromise, 200, this.env); }
       catch (error) {

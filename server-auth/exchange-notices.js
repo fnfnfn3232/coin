@@ -194,9 +194,10 @@ export async function readUpbitFeed(fetcher, signal, useBackup = false) {
 }
 
 export async function collectUpbitListingSource(fetcher = fetch, previous = null,
-  { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), preferredHost = "" } = {}) {
+  { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), preferredHost = "", knownIds = [] } = {}) {
   const signal = AbortSignal.timeout(30000);
   const cached = new Map((previous?.notices || []).map(row => [String(row.id), row]));
+  const known = new Set([...knownIds, ...cached.keys()]);
   let nextAt = 0;
   const read = async (url, limit) => {
     const delay = Math.max(0, nextAt - Date.now());
@@ -212,19 +213,22 @@ export async function collectUpbitListingSource(fetcher = fetch, previous = null
     const endpoint = `https://${host}/api/v1/announcements`;
     try {
       const rows = new Map();
-      let incomplete = false;
+      let incomplete = false, caughtUp = false;
       for (const [page, category] of [[1, "trade"], [2, "trade"], [3, "trade"], [1, "all"]]) {
+        if (category === "trade" && page > 1 && caughtUp) continue;
         try {
           const payload = await read(`${endpoint}?os=web&page=${page}&per_page=20&category=${category}`, 256000);
           const notices = noticeList(payload, "upbit");
           if (!notices.length) throw new Error("notice_feed_empty");
           for (const item of notices) rows.set(String(item.id), item);
+          if (category === "trade" && notices.some(item => known.has(String(item.id)))) caughtUp = true;
         } catch (error) {
           if (error.retryMs) throw error;
           if (page === 1 && category === "trade") throw error;
           if (category === "trade") incomplete = true;
         }
       }
+      if (known.size && !caughtUp) incomplete = true;
       const eligible = [...rows.values()].filter(item => /신규 거래지원|마켓 디지털 자산 추가|마켓 오픈 이벤트/.test(item.title)
         && !/주년/.test(item.title) && /^\d{1,20}$/.test(String(item.id)))
         .sort((a, b) => Date.parse(b.first_listed_at || b.listed_at) - Date.parse(a.first_listed_at || a.listed_at)).slice(0, 12);
