@@ -159,6 +159,32 @@ export function noticeRetryDelay(response) {
   return Math.max(10000, ms || 0);
 }
 
+export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait } = {}) {
+  const next = new Map(), blocked = new Map();
+  const pause = wait || ((ms, signal) => new Promise((resolve, reject) => {
+    const done = () => { signal?.removeEventListener("abort", abort); resolve(); };
+    const timer = setTimeout(done, ms);
+    const abort = () => { clearTimeout(timer); signal?.removeEventListener("abort", abort); reject(signal.reason); };
+    if (signal?.aborted) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+  }));
+  return async (url, options = {}) => {
+    const host = new URL(url).hostname;
+    if (!["pub-info.upbit.com", "api-manager.upbit.com"].includes(host)) return fetcher(url, options);
+    const at = Math.max(now(), next.get(host) || 0);
+    next.set(host, at + 1200);
+    if (at > now()) await pause(at - now(), options.signal);
+    while ((blocked.get(host) || 0) > now()) await pause(blocked.get(host) - now(), options.signal);
+    options.signal?.throwIfAborted();
+    const response = await fetcher(url, options);
+    if (response.status === 429) {
+      blocked.set(host, now() + noticeRetryDelay(response));
+      next.set(host, Math.max(next.get(host) || 0, blocked.get(host)));
+    }
+    return response;
+  };
+}
+
 export async function readUpbitFeed(fetcher, signal, useBackup = false) {
   const url = useBackup ? NOTICE_SOURCES.upbit.replace("pub-info.", "api-manager.") : NOTICE_SOURCES.upbit;
   const rows = noticeList(await noticeJson(url, fetcher, signal, 256000), "upbit");

@@ -6,13 +6,15 @@ import { DatabaseSync } from "node:sqlite";
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
   .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
   .replace('import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
-  .replace('import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";', (await readFile(new URL("./fast-notices.js", import.meta.url), "utf8")).replace('import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, noticeRetryDelay } from "./exchange-notices.js";', ''))
+  .replace('import { WorkerEntrypoint } from "cloudflare:workers";', 'class WorkerEntrypoint {}')
+  .replace('import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";', (await readFile(new URL("./fast-notices.js", import.meta.url), "utf8")).replace('import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, noticeRetryDelay, createUpbitNoticeFetcher } from "./exchange-notices.js";', ''))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
 const {
   default: worker,
   BoardStore,
+  ChainProbe,
   createMemberPasswordCredentials,
   createSessionToken,
   getEmailOtpHash,
@@ -118,6 +120,7 @@ async function fixture({ read = true, write = false } = {}) {
   const adminPassword = "AdminPasswordForTests1";
   env.SITE_PASSWORD_SHA256 = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(adminPassword))).toString("hex");
   const store = new BoardStore({ storage }, env);
+  env.CHAIN_PROBE = new ChainProbe();
   store.recordApiResponse = async (response) => response;
   store.recordMediaDownload = async () => {};
   store.tryAddAdminLog = async () => {};
@@ -208,16 +211,16 @@ test('shared duration exhaustion is a recoverable service outage, never an auth 
   await assert.rejects(f.request('/api/session'), /unrelated error/);
 });
 
-test('a full monitor cycle uses one billable board object for all bounded probe batches', async () => {
+test('a full monitor cycle keeps one storage object and uses bounded non-storage RPC invocations', async () => {
   const f = await fixture(), original = globalThis.fetch, batches = [];
   const chains = ['Ethereum', 'Solana', 'Arbitrum', 'Optimism', 'Base', 'Bitcoin', 'Sui', 'Polygon', 'Kaia', 'Avalanche C-Chain'];
   const markets = chains.map((name, i) => ({ market: 'KRW-ASSET' + i, korean_name: name, english_name: name }));
   f.store.readMarketData = async () => null;
-  f.env.BOARD_STORE.idFromName = name => name;
-  f.env.BOARD_STORE.get = name => ({ fetch: async request => {
-    batches.push({ name, ids: (await request.clone().json()).ids });
-    return f.store.fetch(request);
-  } });
+  f.env.BOARD_STORE.get = () => { throw new Error("probe batches must not recurse into a Durable Object"); };
+  f.env.CHAIN_PROBE = { probe: async (ids, previous, at, deadlineAt) => {
+    batches.push({ ids });
+    return new ChainProbe().probe(ids, previous, at, deadlineAt);
+  } };
   globalThis.fetch = async url => {
     if (url.includes('market/all')) return Response.json(markets);
     if (url.includes('network/wallet')) return Response.json(chains.map((network_name, i) => ({
@@ -230,7 +233,7 @@ test('a full monitor cycle uses one billable board object for all bounded probe 
     const [a, b] = await Promise.all([f.store.refreshChainMonitor(), f.store.refreshChainMonitor()]);
     assert.equal(a, b);
     assert.ok(batches.length >= 2);
-    assert.ok(batches.every(batch => batch.name === 'free-board' && batch.ids.length <= 6));
+    assert.ok(batches.every(batch => batch.ids.length <= 6));
     assert.deepEqual(batches.flatMap(batch => batch.ids).sort(), Object.keys(a.probes).sort());
     assert.ok(Object.values(a.probes).every(probe => probe.providers.length > 0 && !probe.samples));
   } finally { globalThis.fetch = original; }
@@ -267,6 +270,9 @@ test('chain monitor readers share one snapshot read and do not trigger regular p
 
 test('chain probe batches are internal-only and reject arbitrary URLs, batches and stale clocks', async () => {
   const f = await fixture();
+  const rpc = new ChainProbe(), now = Date.now();
+  await assert.rejects(rpc.probe(["https://127.0.0.1/"], {}, now, now + 10000), /invalid_probe_batch/);
+  await assert.rejects(rpc.probe(["ethereum"], {}, now - 600000, now + 10000), /invalid_probe_clock/);
   assert.equal((await f.request('/internal/chain-probe-batch', 'POST', { ids: ['ethereum'], at: Date.now() }, '')).status, 404);
   assert.equal((await f.request('/api/chain-monitor', 'GET', undefined, '')).status, 401);
   for (const body of [{ ids: ['https://127.0.0.1/'], at: Date.now() }, { ids: Array(7).fill('ethereum'), at: Date.now() },

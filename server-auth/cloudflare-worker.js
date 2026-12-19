@@ -1,3 +1,4 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
 import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
@@ -3162,6 +3163,15 @@ async function handleSession(request, env) {
   return new Response(JSON.stringify(sessionPayload(token)), { status: 200, headers });
 }
 
+export class ChainProbe extends WorkerEntrypoint {
+  async probe(ids, previous, at, deadlineAt) {
+    const now = Date.now();
+    if (!Number.isFinite(at) || Math.abs(now - at) > 300000
+      || !Number.isFinite(deadlineAt) || deadlineAt > now + 60000) throw new Error("invalid_probe_clock");
+    return probeChainMonitorBatch(ids, previous || {}, fetch, at, deadlineAt);
+  }
+}
+
 export class BoardStore {
   constructor(state, env) {
     this.state = state;
@@ -3177,8 +3187,8 @@ export class BoardStore {
     this.chainAlertDeliveryPromise = null;
     this.exchangeAlertPromise = null;
     this.fastNotices = new FastExchangeNotices(state, env, (source, rows, now, transport) => deliverExchangeAlerts(state.storage, env,
-      previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now)
-        : collectFastExchangeNotice(previous, source, rows, now), exchangeNoticeText, fetch, now), { pollBithumb: false });
+      previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now, this.fastNotices.fetcher)
+        : collectFastExchangeNotice(previous, source, rows, now), exchangeNoticeText, this.fastNotices.fetcher, now), { pollBithumb: false });
   }
 
   async alarm() { await this.fastNotices.sync({ background: true }); }
@@ -3195,20 +3205,14 @@ export class BoardStore {
 
   async refreshChainMonitor() {
     if (!this.chainMonitorPromise) this.chainMonitorPromise = collectChainMonitor(this.state.storage, () => this.readMarketData(), fetch, Date.now(), async (ids, previous, at, deadlineAt) => {
-      // Keep separate, bounded invocations, but share the board's billable wall time.
-      // The batch handler performs only network I/O and never re-enters refreshChainMonitor.
-      const board = this.env.BOARD_STORE.get(this.env.BOARD_STORE.idFromName("free-board"));
-      let response;
+      // Separate request budgets without adding billable storage objects.
       try {
-        response = await board.fetch(new Request("https://board-store/internal/chain-probe-batch", { method: "POST",
-          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, previous, at, deadlineAt }),
-          signal: AbortSignal.timeout(Math.max(1, deadlineAt - Date.now() + 1000)) }));
+        if (!this.env.CHAIN_PROBE?.probe) throw new Error("chain_probe_binding_missing");
+        return await this.env.CHAIN_PROBE.probe(ids, previous, at, deadlineAt);
       } catch (error) {
         throw new Error(/subrequest|too many/i.test(error?.message || "") ? "chain_probe_subrequest_limit"
           : /depth|recursive/i.test(error?.message || "") ? "chain_probe_depth_limit" : "chain_probe_dispatch_failed");
       }
-      if (!response.ok) throw new Error("chain_probe_http_" + response.status);
-      return response.json();
     }).then(async value => {
       this.chainMonitorView = this.chainMonitorViewPromise = null;
       if (!this.chainAlertDeliveryPromise) this.chainAlertDeliveryPromise = deliverChainAlerts(this.state.storage, this.env, value, fetch, Date.now(), targets => this.readChainAlertExposure(targets))
@@ -4859,7 +4863,7 @@ export class BoardStore {
       if (!this.upbitListingSourcePromise) {
         const activeSource = this.fastNotices.status().upbitPoll.source;
         const preferredHost = activeSource === "api_manager" ? "api-manager.upbit.com" : "pub-info.upbit.com";
-        this.upbitListingSourcePromise = collectUpbitListingSource(fetch, cached, { preferredHost }).then(value => {
+        this.upbitListingSourcePromise = collectUpbitListingSource(this.fastNotices.fetcher, cached, { preferredHost }).then(value => {
           this.upbitListingSourceCache = value;
           return value;
         }).finally(() => { this.upbitListingSourcePromise = null; });

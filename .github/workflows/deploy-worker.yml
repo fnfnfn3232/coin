@@ -51,6 +51,11 @@ jobs:
           NEWS_CACHE_SECONDS = "600"
           MEMBER_REGISTRATION_ENABLED = "true"
 
+          [[services]]
+          binding = "CHAIN_PROBE"
+          service = "coin-board-auth"
+          entrypoint = "ChainProbe"
+
           [triggers]
           crons = ["17 18 * * *", "* * * * *", "*/10 * * * *"]
 

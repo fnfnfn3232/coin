@@ -1,8 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText, buildBinanceNoticeRelay, normalizeBinanceNoticeRelay, collectUpbitListingSource } from "./exchange-notices.js";
+import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText, buildBinanceNoticeRelay, normalizeBinanceNoticeRelay, collectUpbitListingSource, createUpbitNoticeFetcher } from "./exchange-notices.js";
 
 const at = Date.parse("2026-12-15T10:00:00Z");
+
+test("fast polls and listing reads share start spacing and upstream retry-after without pacing unrelated APIs", async () => {
+  let clock = 1000, limited = false;
+  const calls = [];
+  const fetcher = createUpbitNoticeFetcher(async url => {
+    calls.push({ url, at: clock });
+    return new Response("", { status: limited ? 429 : 200, headers: { "Retry-After": "60" } });
+  }, { now: () => clock, wait: async ms => { clock += ms; } });
+  const url = "https://pub-info.upbit.com/api/v1/announcements";
+  await fetcher(url); await fetcher(url);
+  assert.equal(calls[1].at - calls[0].at, 1200);
+  limited = true; await fetcher(url);
+  const blockedAt = clock;
+  limited = false; await fetcher(url);
+  assert.equal(clock - blockedAt, 60000);
+  const before = clock;
+  await fetcher("https://api.telegram.org/bot-fixture/getMe");
+  assert.equal(clock, before);
+});
 
 test("listing documents use bounded official feeds, include all-category listings and preserve multi-asset bodies", async () => {
   const calls = [], title = "알파(AAA), 베타(BBB) 신규 거래지원 안내 (KRW, BTC 마켓)";

@@ -1,4 +1,4 @@
-import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, noticeRetryDelay } from "./exchange-notices.js";
+import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, noticeRetryDelay, createUpbitNoticeFetcher } from "./exchange-notices.js";
 
 const FAST_KEY = "chain-alert-upbit-key-v1";
 const FAST_STATUS = "chain-alert-fast-status-v1";
@@ -43,7 +43,7 @@ export async function upbitAnnouncementJwt(accessKey, secretKey) {
 export class FastExchangeNotices {
   constructor(state, env, deliver, dependencies = {}) {
     this.state = state; this.env = env; this.deliver = deliver;
-    this.fetcher = dependencies.fetcher || ((...args) => fetch(...args));
+    this.fetcher = dependencies.fetcher || createUpbitNoticeFetcher((...args) => fetch(...args));
     this.now = dependencies.now || Date.now;
     this.pollBithumb = dependencies.pollBithumb !== false;
     this.later = dependencies.setTimeout || setTimeout; this.cancel = dependencies.clearTimeout || clearTimeout;
