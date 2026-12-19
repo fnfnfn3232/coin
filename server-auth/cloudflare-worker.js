@@ -4863,7 +4863,10 @@ export class BoardStore {
       try { return jsonResponse(await this.upbitListingSourcePromise, 200, this.env); }
       catch (error) {
         const reason = /^notice_(?:http_\d{3}|feed_invalid|feed_empty|details_unavailable|response_limit)$/.test(error?.message || "")
-          ? error.message : "source_failed";
+          ? error.message : /subrequest|too many/i.test(error?.message || "") ? "source_subrequest_limit"
+            : /I\/O.*context|outside.*request/i.test(error?.message || "") ? "source_io_context"
+              : error?.name === "TypeError" ? "source_type_error" : error?.name === "ReferenceError" ? "source_reference_error"
+                : error?.name === "AbortError" || error?.name === "TimeoutError" ? "source_timeout" : "source_runtime";
         return jsonResponse({ error: "upbit_listing_source_unavailable", reason }, 503, this.env);
       }
     }

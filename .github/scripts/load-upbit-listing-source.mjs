@@ -11,8 +11,9 @@ try {
   });
   if (!response.ok) {
     const failure = await response.json().catch(() => null);
-    const reason = /^notice_(?:http_\d{3}|feed_invalid|feed_empty|details_unavailable|response_limit)$/.test(failure?.reason || "")
-      ? failure.reason : "unavailable";
+    const reason = /^(?:notice_(?:http_\d{3}|feed_invalid|feed_empty|details_unavailable|response_limit)|source_(?:subrequest_limit|io_context|type_error|reference_error|timeout|runtime))$/.test(failure?.reason || "")
+      ? failure.reason : ["store_duration_limit", "market_data_forward_failed", "upbit_listing_source_unavailable"].includes(failure?.error)
+        ? failure.error : "unavailable";
     throw new Error("upbit_listing_source_http_" + response.status + ":" + reason);
   }
   const value = await response.json();
