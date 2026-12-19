@@ -278,6 +278,7 @@ function telegramSourceParts(url) {
 const USAGE_STATS_KEY = "usage-stats-v1";
 const NEWS_STORE_KEY = "coinness-news-store-v1";
 const MARKET_DATA_KEY = "market-data-v1";
+const UPBIT_LISTING_BODY_CACHE_KEY = "upbit-listing-bodies-v1";
 const L2_FEES_KEY = "chain-fees-v2";
 const L2_FEES_CACHE_MS = 10 * 60 * 1000;
 const L2_FEES_RETRY_MS = 60 * 1000;
@@ -4864,6 +4865,10 @@ export class BoardStore {
         const activeSource = this.fastNotices.status().upbitPoll.source;
         const preferredHost = activeSource === "api_manager" ? "api-manager.upbit.com" : "pub-info.upbit.com";
         this.upbitListingSourcePromise = (async () => {
+          const saved = cached || await this.state.storage.get(UPBIT_LISTING_BODY_CACHE_KEY).catch(() => null);
+          const reusable = saved?.version === 1 && Array.isArray(saved.notices) && saved.notices.length <= 12
+            && saved.checkedAt > 0 && saved.checkedAt <= Date.now() && Date.now() - saved.checkedAt < 30 * 86400000
+            ? saved : null;
           const market = await this.readMarketData(), knownIds = [];
           for (const entry of Object.values(market?.spotListings?.upbit || {})) {
             try {
@@ -4877,9 +4882,19 @@ export class BoardStore {
           if (poll.state === "polling" && !poll.error) {
             try { seedRows = JSON.parse(this.fastNotices.polls.get("upbitPoll")?.digest || "null"); } catch {}
           }
-          const value = await collectUpbitListingSource(this.fastNotices.fetcher, cached, {
+          // Stored bodies are reused only after the live feed confirms the same revision and title.
+          const value = await collectUpbitListingSource(this.fastNotices.fetcher, reusable, {
             preferredHost, knownIds, seedRows, seedCheckedAt: poll.checkedAt || 0 });
           this.upbitListingSourceCache = value;
+          const bounded = { ...value, notices: [] };
+          for (const notice of value.notices) {
+            const candidate = { ...bounded, notices: [...bounded.notices, notice] };
+            if (new TextEncoder().encode(JSON.stringify(candidate)).byteLength <= 96000) bounded.notices.push(notice);
+          }
+          bounded.incomplete ||= bounded.notices.length < value.notices.length;
+          if (JSON.stringify(bounded.notices) !== JSON.stringify(reusable?.notices || [])) {
+            await this.state.storage.put(UPBIT_LISTING_BODY_CACHE_KEY, bounded).catch(() => {});
+          }
           return value;
         })().finally(() => { this.upbitListingSourcePromise = null; });
       }

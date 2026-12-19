@@ -164,7 +164,37 @@ test('listing source coalesces bounded official reads, caches them, and cannot b
     assert.equal(cached.version, 1);
     assert.equal(cached.notices.length, 1);
     assert.equal(cached.incomplete, false);
+    assert.equal((await f.storage.get("upbit-listing-bodies-v1")).notices.length, 1);
+    f.store.upbitListingSourceCache = null;
+    const restored = await (await f.store.probeComparisonSource('upbit_listing_source')).json();
+    assert.equal(calls, 7, "restart revalidates live metadata without fetching an unchanged body");
+    assert.equal(restored.notices[0].body, "official body");
+    const saved = await f.storage.get("upbit-listing-bodies-v1");
+    saved.notices[0].revision = "outdated-revision";
+    await f.storage.put("upbit-listing-bodies-v1", saved);
+    f.store.upbitListingSourceCache = null;
+    await f.store.probeComparisonSource('upbit_listing_source');
+    assert.equal(calls, 10, "a changed revision must fetch the body again");
   } finally { globalThis.fetch = original; }
+});
+
+test('listing body persistence stays bounded and storage failure cannot discard a successful source', async () => {
+  const f = await fixture();
+  const title = "예시(AAA) 신규 거래지원 안내 (BTC 마켓)", first_listed_at = "2026-12-17T00:00:00Z";
+  f.store.fastNotices.fetcher = async url => Response.json(url.includes("/123?")
+    ? { data: { id: 123, title, first_listed_at, body: "x".repeat(100000) } }
+    : { success: true, data: { notices: [{ id: 123, title, first_listed_at }] } });
+  const large = await (await f.store.probeComparisonSource("upbit_listing_source")).json();
+  assert.equal(large.notices.length, 1);
+  assert.equal(await f.storage.get("upbit-listing-bodies-v1"), undefined);
+  f.store.upbitListingSourceCache = null;
+  f.store.fastNotices.fetcher = async url => Response.json(url.includes("/123?")
+    ? { data: { id: 123, title, first_listed_at, body: "official body" } }
+    : { success: true, data: { notices: [{ id: 123, title, first_listed_at }] } });
+  f.storage.put = async () => { throw new Error("cache unavailable"); };
+  const result = await (await f.store.probeComparisonSource("upbit_listing_source")).json();
+  assert.equal(result.notices[0].body, "official body");
+  assert.equal(result.incomplete, false);
 });
 
 test('Upbit BTC listing diagnostics use official quote-prefixed markets and expose no private records', async () => {
