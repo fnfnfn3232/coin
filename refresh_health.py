@@ -118,6 +118,10 @@ def build_refresh_health(payload, previous=None, *, now=None, maintenance=None):
     for exchange in ("upbit", "bithumb", "binance"):
         status = notices.get(exchange) or {}
         checks[f"{exchange}_notices"] = bool(status.get("checkedAt")) and not status.get("error") and f"{exchange}_notices" not in issues
+    for exchange in ("upbit", "bithumb", "binance", "coinbase"):
+        key = f"{exchange}_spot_notice"
+        if exchange in (payload.get("spotListings") or {}) or key in issues:
+            checks[key] = bool((payload.get("spotListings") or {}).get(exchange)) and key not in issues
     for exchange in ("binance", "coinbase"):
         key = f"{exchange}_futures"
         checks[key] = bool((payload.get("futures") or {}).get(exchange)) and key not in issues

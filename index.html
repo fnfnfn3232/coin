@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-zNad4ZNhxkIDkIiAx0vs4eIioUueFWnWStbrLRKbePQ='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-JF8kC/L6DHdpXFnVomCZ7zp0laX+za62R2OzqPG3MN4='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -8688,7 +8688,7 @@
         ) {
           headers.Authorization = `Bearer ${token}`;
         }
-        let response;
+        let response, payload = null;
         try {
           const requestOptions = {
             ...fetchOptions,
@@ -8699,14 +8699,13 @@
           response = typeof onUploadProgress === "function" && typeof XMLHttpRequest === "function"
             ? await sendServerUpload(`${SERVER_AUTH_API_BASE}${path}`, requestOptions, onUploadProgress, timeoutMs)
             : await fetch(`${SERVER_AUTH_API_BASE}${path}`, requestOptions);
+          try {
+            payload = await response.json();
+          } catch (error) {
+            if (controller?.signal.aborted || error?.name === "AbortError") throw error;
+          }
         } finally {
           if (timeoutId) window.clearTimeout(timeoutId);
-        }
-        let payload = null;
-        try {
-          payload = await response.json();
-        } catch (_error) {
-          payload = null;
         }
         if (!response.ok) {
           const message = payload?.error || `server_auth_failed:${response.status}`;
@@ -8765,26 +8764,27 @@
             headers,
             ...(controller ? { signal: controller.signal } : {}),
           });
+          if (!response.ok) {
+            let payload = null;
+            try {
+              payload = await response.clone().json();
+            } catch (error) {
+              if (controller?.signal.aborted || error?.name === "AbortError") throw error;
+              payload = null;
+            }
+            const message = payload?.error || `server_auth_failed:${response.status}`;
+            const error = new Error(message);
+            error.status = response.status;
+            error.payload = payload;
+            if (response.status === 401 && message === "auth_required" && siteAuthConfirmed) {
+              handleServerAuthExpired();
+            }
+            throw error;
+          }
+          return await response.blob();
         } finally {
           if (timeoutId) window.clearTimeout(timeoutId);
         }
-        if (!response.ok) {
-          let payload = null;
-          try {
-            payload = await response.clone().json();
-          } catch (_error) {
-            payload = null;
-          }
-          const message = payload?.error || `server_auth_failed:${response.status}`;
-          const error = new Error(message);
-          error.status = response.status;
-          error.payload = payload;
-          if (response.status === 401 && message === "auth_required" && siteAuthConfirmed) {
-            handleServerAuthExpired();
-          }
-          throw error;
-        }
-        return response.blob();
       }
 
       async function hydrateProtectedBoardMedia(root = document) {
@@ -17570,6 +17570,7 @@
           bybit_spot_cap: "바이비트 현물 시총",
           bitget_spot_cap: "비트겟 현물 시총",
           upbit_notices: "업비트 공지", bithumb_notices: "빗썸 공지", binance_notices: "바이낸스 공지",
+          upbit_spot_notice: "업비트 상장일", bithumb_spot_notice: "빗썸 상장일", binance_spot_notice: "바이낸스 상장일", coinbase_spot_notice: "코인베이스 상장일",
           binance_futures: "바이낸스 선물", coinbase_futures: "코인베이스 선물", defillama: "디파이 자료", apywa: "APYWA 등급", upbit_audit: "업비트 실사 보고서", upbit_asset_names: "업비트 공식 코인명", upbit_audit_market: "업비트 실사 시세·발행량", upbit_wallet_networks: "업비트 입출금 네트워크", pipeline: "서버 갱신" };
         const kinds = { failure: "장애 감지", recovered: "복구 완료", attention: "반복 장애", fallback: "예비 경로 전환",
           fallback_active: "예비 경로 사용", source_changed: "수집 경로 변경", pipeline_resumed: "갱신 재개", maintenance: "개발 수정" };

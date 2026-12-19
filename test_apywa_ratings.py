@@ -27,6 +27,25 @@ def v2_page(slug="bitcoin", symbol="BTC", name="Bitcoin", grade="A", score="89.9
 
 
 class ApywaTests(unittest.TestCase):
+    def test_login_marker_in_script_or_comment_is_not_an_access_restriction(self):
+        html = v2_page() + '<!-- <a data-v2-full> -->'
+        html += '<script>const template = "<a data-v2-full>";</script>'
+        rows, total = parse_page(html)
+        self.assertEqual(len(rows), total)
+
+    def test_login_gate_preserves_last_verified_ratings_and_does_not_fetch_the_other_pages(self):
+        previous = collect_ratings(now=NOW, loader=lambda _: page())
+        html = v2_page(total=804) + '<a href="/register" data-v2-full>Sign up free &amp; view all</a>'
+        loader = Mock(return_value=html)
+        result = collect_ratings(previous, now=NOW + 86400, loader=loader)
+        self.assertEqual(loader.call_count, 1)
+        self.assertIn("apywa_login_required", result["error"])
+        self.assertEqual(result["rows"], previous["rows"])
+        self.assertEqual(result["lastSuccessAt"], previous["lastSuccessAt"])
+        self.assertEqual(result["nextCheckAt"], NOW + 2 * 86400)
+        self.assertEqual(collect_ratings(result, now=NOW + 86401, loader=loader), result)
+        self.assertEqual(loader.call_count, 1)
+
     def test_score_only_public_layout_preserves_official_number_without_inventing_a_grade(self):
         html = v2_page(grade="95.1").replace('<span class="v2-score">89.9</span>', '')
         rows, total = parse_page(html)

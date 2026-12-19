@@ -17,6 +17,27 @@ class FrozenNoticeDatetime(datetime):
 
 
 class RefreshHealthTests(unittest.TestCase):
+    def test_listing_date_failure_preserves_success_clock_and_records_real_recovery(self):
+        payload = self.snapshot()
+        payload["spotListings"] = {"upbit": {"BTC": {"KRW": {"date": "2017-10-24"}}}}
+        baseline = build_refresh_health(payload, now=10000)
+        payload["refreshIssues"]["upbit_spot_notice"] = "partial refresh failed"
+        failed = build_refresh_health(payload, {"refreshHealth": baseline}, now=10300)
+        self.assertEqual(failed["components"]["upbit_spot_notice"]["state"], "degraded")
+        self.assertEqual(failed["components"]["upbit_spot_notice"]["lastSuccessAt"], 10000)
+        payload["refreshIssues"].clear()
+        recovered = build_refresh_health(payload, {"refreshHealth": failed}, now=10600)
+        self.assertEqual(recovered["components"]["upbit_spot_notice"]["lastSuccessAt"], 10600)
+        self.assertTrue(any(event["component"] == "upbit_spot_notice" and event["kind"] == "recovered"
+                            for event in recovered["events"]))
+
+    def test_listing_date_failure_is_visible_even_without_previous_dates(self):
+        payload = self.snapshot()
+        payload["refreshIssues"]["bithumb_spot_notice"] = "source unavailable"
+        health = build_refresh_health(payload, now=10000)
+        self.assertEqual(health["components"]["bithumb_spot_notice"]["state"], "degraded")
+        self.assertEqual(health["components"]["bithumb_spot_notice"]["lastSuccessAt"], 0)
+
     def test_bithumb_internal_supply_failure_and_old_clocks_are_not_reported_as_recovery(self):
         payload = self.snapshot()
         payload["bithumbAudit"] = {"assets": {"BTC": {"quantity": "0", "sourceAt": 9900}}}

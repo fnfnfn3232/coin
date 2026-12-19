@@ -16,7 +16,7 @@ CACHE_SECONDS = 86400
 RETRY_SECONDS = 3600
 PAGE_SIZE = 200
 MAX_PAGES = 10
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 # These official asset names are themselves ticker symbols, not identity evidence
 # for arbitrary tokens that happen to reuse the same ticker.
 TICKER_NAME_IDENTITIES = {
@@ -123,10 +123,13 @@ class CurrentRatingsParser(HTMLParser):
         self.row = None
         self.in_asset = False
         self.part = None
+        self.login_required = False
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         classes = set(attrs.get("class", "").split())
+        if tag == "a" and "data-v2-full" in attrs:
+            self.login_required = True
         if tag == "div" and "v2-list-bar" in classes:
             self.in_count = True
         if tag == "tr":
@@ -207,6 +210,8 @@ def parse_page(html):
     total = re.search(r"\b([\d,]+)\s+assets\b", " ".join(current.count_text), re.I)
     if not total or not current.rows:
         raise ValueError("apywa_rating_table_missing")
+    if current.login_required and len(current.rows) < int(total[1].replace(",", "")):
+        raise ValueError("apywa_login_required")
     return current.rows, int(total[1].replace(",", ""))
 
 
@@ -254,8 +259,9 @@ def collect_ratings(previous=None, *, now=None, loader=None):
                 "evaluationFloorDate": max(dates) or date_floor,
                 "total": total, "rows": rows, "error": ""}
     except Exception as error:
+        restricted = str(error) == "apywa_login_required"
         return {**old, "source": SOURCE, "parserVersion": PARSER_VERSION, "checkedAt": now,
-                "nextCheckAt": now + RETRY_SECONDS,
+                "nextCheckAt": now + (CACHE_SECONDS if restricted else RETRY_SECONDS),
                 "error": f"apywa_refresh_failed:{type(error).__name__}:{str(error)[:180]}"}
 
 
