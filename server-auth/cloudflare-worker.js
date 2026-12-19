@@ -4851,17 +4851,20 @@ export class BoardStore {
 
   async probeComparisonSource(exchange) {
     if (exchange === "upbit_listing_source") {
+      if (this.upbitListingSourceRetryAt > Date.now()) return jsonResponse({
+        error: "upbit_listing_source_unavailable", reason: "notice_http_429" }, 503, this.env);
       const cached = this.upbitListingSourceCache;
       if (cached && Date.now() - cached.checkedAt >= 0 && Date.now() - cached.checkedAt < (cached.incomplete ? 60000 : 300000))
         return jsonResponse(cached, 200, this.env);
       if (!this.upbitListingSourcePromise) {
-        this.upbitListingSourcePromise = collectUpbitListingSource().then(value => {
+        this.upbitListingSourcePromise = collectUpbitListingSource(fetch, cached).then(value => {
           this.upbitListingSourceCache = value;
           return value;
         }).finally(() => { this.upbitListingSourcePromise = null; });
       }
       try { return jsonResponse(await this.upbitListingSourcePromise, 200, this.env); }
       catch (error) {
+        if (error.retryMs) this.upbitListingSourceRetryAt = Date.now() + Math.max(30000, Math.min(3600000, error.retryMs));
         const reason = /^notice_(?:http_\d{3}|feed_invalid|feed_empty|details_unavailable|response_limit)$/.test(error?.message || "")
           ? error.message : /subrequest|too many/i.test(error?.message || "") ? "source_subrequest_limit"
             : /I\/O.*context|outside.*request/i.test(error?.message || "") ? "source_io_context"
@@ -4903,6 +4906,8 @@ export class BoardStore {
       const unavailable = [...new Map(result.rows.filter(row => row.directConfigured && row.blockState === "source_error")
         .map(row => [row.chain, { chain: row.chain, network: row.network, samples: row.samples,
           proposed: value.probes?.[row.chain]?.proposed, batchError: value.probes?.[row.chain]?.batchError || "",
+          state: value.chains?.[row.chain]?.state, candidate: value.chains?.[row.chain]?.candidate,
+          candidateCount: value.chains?.[row.chain]?.candidateCount, stateCheckedAt: value.chains?.[row.chain]?.checkedAt,
           sources: (value.probes?.[row.chain]?.providers || []).map(source => ({ host: new URL(source.url).hostname, status: source.status, error: source.error,
             checkedAt: source.checkedAt, nextRetryAt: source.nextRetryAt || 0 })) }])).values()];
       const alertStatus = await chainAlertStatus(this.state.storage);

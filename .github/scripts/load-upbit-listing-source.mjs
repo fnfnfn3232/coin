@@ -7,7 +7,7 @@ try {
   const token = createOidcTokenProvider({ audience: "coin-board-auth-market-data" });
   const response = await fetch("https://coin-board-auth.dlatl20000.workers.dev/api/market-data?probeComparison=upbit_listing_source", {
     headers: { Authorization: `Bearer ${await token()}`, "X-Market-Data-Sync": "1" },
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(45000),
   });
   if (!response.ok) {
     const failure = await response.json().catch(() => null);

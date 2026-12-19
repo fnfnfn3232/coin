@@ -167,8 +167,17 @@ export async function readUpbitFeed(fetcher, signal, useBackup = false) {
   return rows.map(({ id, uuid, title, first_listed_at, listed_at }) => ({ id, uuid, title, first_listed_at, listed_at }));
 }
 
-export async function collectUpbitListingSource(fetcher = fetch) {
-  const signal = AbortSignal.timeout(20000);
+export async function collectUpbitListingSource(fetcher = fetch, previous = null, { wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+  const signal = AbortSignal.timeout(30000);
+  const cached = new Map((previous?.notices || []).map(row => [String(row.id), row]));
+  let nextAt = 0;
+  const read = async (url, limit) => {
+    const delay = Math.max(0, nextAt - Date.now());
+    if (delay) await wait(delay);
+    signal.throwIfAborted();
+    nextAt = Date.now() + 1000;
+    return noticeJson(url, fetcher, signal, limit);
+  };
   let lastError;
   for (const host of ["pub-info.upbit.com", "api-manager.upbit.com"]) {
     const endpoint = `https://${host}/api/v1/announcements`;
@@ -177,11 +186,12 @@ export async function collectUpbitListingSource(fetcher = fetch) {
       let incomplete = false;
       for (const [page, category] of [[1, "trade"], [2, "trade"], [3, "trade"], [1, "all"]]) {
         try {
-          const payload = await noticeJson(`${endpoint}?os=web&page=${page}&per_page=20&category=${category}`, fetcher, signal, 256000);
+          const payload = await read(`${endpoint}?os=web&page=${page}&per_page=20&category=${category}`, 256000);
           const notices = noticeList(payload, "upbit");
           if (!notices.length) throw new Error("notice_feed_empty");
           for (const item of notices) rows.set(String(item.id), item);
         } catch (error) {
+          if (error.retryMs) throw error;
           if (page === 1 && category === "trade") throw error;
           if (category === "trade") incomplete = true;
         }
@@ -190,22 +200,31 @@ export async function collectUpbitListingSource(fetcher = fetch) {
         && !/주년/.test(item.title) && /^\d{1,20}$/.test(String(item.id)))
         .sort((a, b) => Date.parse(b.first_listed_at || b.listed_at) - Date.parse(a.first_listed_at || a.listed_at)).slice(0, 12);
       const notices = [];
-      for (let index = 0; index < eligible.length; index += 4) {
-        await Promise.all(eligible.slice(index, index + 4).map(async item => {
-          try {
-            const payload = await noticeJson(`${endpoint}/${item.id}?os=web`, fetcher, signal, 512000);
-            const detail = payload?.data;
-            if (!detail || String(detail.id) !== String(item.id) || typeof detail.body !== "string"
-              || !detail.body.trim() || !Number.isFinite(Date.parse(detail.first_listed_at || item.first_listed_at || item.listed_at)))
-              throw new Error("notice_detail_invalid");
-            notices.push({ id: String(item.id), title: detail.title || item.title, body: detail.body,
-              first_listed_at: detail.first_listed_at || item.first_listed_at || item.listed_at });
-          } catch { incomplete = true; }
-        }));
+      for (const item of eligible) {
+        const revision = String(item.listed_at || item.first_listed_at || ""), saved = cached.get(String(item.id));
+        if (saved?.revision === revision && saved.title === item.title) {
+          notices.push(saved);
+          continue;
+        }
+        try {
+          const payload = await read(`${endpoint}/${item.id}?os=web`, 512000);
+          const detail = payload?.data;
+          if (!detail || String(detail.id) !== String(item.id) || typeof detail.body !== "string"
+            || !detail.body.trim() || !Number.isFinite(Date.parse(detail.first_listed_at || item.first_listed_at || item.listed_at)))
+            throw new Error("notice_detail_invalid");
+          notices.push({ id: String(item.id), title: detail.title || item.title, body: detail.body,
+            first_listed_at: detail.first_listed_at || item.first_listed_at || item.listed_at, revision });
+        } catch (error) {
+          if (error.retryMs) throw error;
+          incomplete = true;
+        }
       }
       if (eligible.length && !notices.length) throw new Error("notice_details_unavailable");
       return { version: 1, checkedAt: Date.now(), source: endpoint, incomplete, notices };
-    } catch (error) { lastError = error; }
+    } catch (error) {
+      if (error.retryMs) throw error;
+      lastError = error;
+    }
   }
   throw lastError || new Error("upbit_listing_source_unavailable");
 }
