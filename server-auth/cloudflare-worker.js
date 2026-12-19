@@ -4872,7 +4872,13 @@ export class BoardStore {
                 && /^\d{1,20}$/.test(id || "")) knownIds.push(id);
             } catch { /* Only verified official notice URLs establish the checkpoint. */ }
           }
-          const value = await collectUpbitListingSource(this.fastNotices.fetcher, cached, { preferredHost, knownIds });
+          const poll = this.fastNotices.status().upbitPoll;
+          let seedRows = null;
+          if (poll.state === "polling" && !poll.error) {
+            try { seedRows = JSON.parse(this.fastNotices.polls.get("upbitPoll")?.digest || "null"); } catch {}
+          }
+          const value = await collectUpbitListingSource(this.fastNotices.fetcher, cached, {
+            preferredHost, knownIds, seedRows, seedCheckedAt: poll.checkedAt || 0 });
           this.upbitListingSourceCache = value;
           return value;
         })().finally(() => { this.upbitListingSourcePromise = null; });

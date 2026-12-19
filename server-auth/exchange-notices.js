@@ -194,7 +194,7 @@ export async function readUpbitFeed(fetcher, signal, useBackup = false) {
 }
 
 export async function collectUpbitListingSource(fetcher = fetch, previous = null,
-  { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), preferredHost = "", knownIds = [] } = {}) {
+  { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), preferredHost = "", knownIds = [], seedRows = null, seedCheckedAt = 0 } = {}) {
   const signal = AbortSignal.timeout(30000);
   const cached = new Map((previous?.notices || []).map(row => [String(row.id), row]));
   const known = new Set([...knownIds, ...cached.keys()]);
@@ -217,7 +217,10 @@ export async function collectUpbitListingSource(fetcher = fetch, previous = null
       for (const page of [1, 2, 3]) {
         if (page > 1 && caughtUp) break;
         try {
-          const payload = await read(`${endpoint}?os=web&page=${page}&per_page=20&category=trade`, 256000);
+          const seedFresh = host === hosts[0] && page === 1 && Array.isArray(seedRows) && seedRows.length > 0
+            && seedRows.length <= 20 && seedCheckedAt > 0 && seedCheckedAt <= Date.now() + 10000 && Date.now() - seedCheckedAt <= 60000;
+          const payload = seedFresh ? { success: true, data: { notices: seedRows } }
+            : await read(`${endpoint}?os=web&page=${page}&per_page=20&category=trade`, 256000);
           const notices = noticeList(payload, "upbit");
           if (!notices.length) throw new Error("notice_feed_empty");
           for (const item of notices) rows.set(String(item.id), item);

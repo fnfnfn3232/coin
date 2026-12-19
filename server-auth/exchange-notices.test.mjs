@@ -77,6 +77,22 @@ test("a rate-limited listing source stops instead of trying another host or requ
   assert.equal(calls.length, 1);
 });
 
+test("fresh official fast-feed observations are reused, while stale observations require a real feed read", async () => {
+  const title = "알파(AAA) 신규 거래지원 안내 (BTC 마켓)", date = new Date(at).toISOString();
+  for (const age of [1000, 120000]) {
+    const calls = [];
+    const fetcher = async url => {
+      calls.push(url);
+      return Response.json(url.includes("/123?") ? { data: { id: 123, title, body: "official body", first_listed_at: date } }
+        : { success: true, data: { notices: [{ id: 123, title, first_listed_at: date }] } });
+    };
+    const result = await collectUpbitListingSource(fetcher, null, { knownIds: ["123"], wait: async () => {},
+      seedRows: [{ id: 123, title, first_listed_at: date }], seedCheckedAt: Date.now() - age });
+    assert.equal(result.notices.length, 1);
+    assert.equal(calls.some(url => url.includes("category=trade")), age > 60000);
+  }
+});
+
 test("an optional all-category outage preserves fully read primary trade notices", async () => {
   const title = "알파(AAA) 신규 거래지원 안내 (BTC 마켓)", date = new Date(at).toISOString();
   const result = await collectUpbitListingSource(async url => {
