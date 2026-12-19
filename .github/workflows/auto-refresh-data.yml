@@ -50,6 +50,7 @@ on:
       - "refresh_health.py"
       - ".github/maintenance_history.json"
       - "test_refresh_health.py"
+      - ".github/scripts/load-upbit-listing-source.mjs"
       - "test_refresh_watchdog.cjs"
       - ".github/scripts/refresh-watchdog.cjs"
   schedule:
@@ -123,6 +124,9 @@ jobs:
           node .github/scripts/futures-listing-aliases.cjs
           node test_futures_listings_audit.cjs
           python -m unittest test_futures_listings.py
+
+      - name: Load official Upbit listing documents through protected server
+        run: node .github/scripts/load-upbit-listing-source.mjs
 
       - name: Rebuild data (retry)
         run: |

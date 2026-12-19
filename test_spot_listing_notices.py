@@ -13,6 +13,29 @@ from spot_listing_notices import (
 
 
 class SpotListingNoticeTests(unittest.TestCase):
+    def test_fresh_server_documents_recover_dates_without_runner_access_to_the_official_api(self):
+        now = 1797500000
+        source = {"version": 1, "checkedAt": now * 1000, "source": UPBIT, "incomplete": False,
+                  "notices": [{"id": "123", "title": "예시(AAA) 신규 거래지원 안내 (BTC 마켓)",
+                               "first_listed_at": "2026-12-17T10:00:00+09:00",
+                               "body": "오늘 예시(AAA)가 업비트 BTC 마켓에 추가됩니다."}]}
+        def blocked(_):
+            self.fail("fresh verified server documents need no runner upstream request")
+        result = upbit_dates(blocked, source, now)
+        self.assertEqual(result["AAA/BTC"]["date"], "2026-12-17")
+        self.assertFalse(result.incomplete)
+        source["incomplete"] = True
+        self.assertTrue(upbit_dates(blocked, source, now).incomplete)
+
+    def test_stale_or_untrusted_server_documents_never_override_official_sources(self):
+        from unittest.mock import Mock
+        for source in [{"version": 1}, {"version": 1, "checkedAt": 1, "source": UPBIT, "notices": [], "incomplete": False},
+                       {"version": 1, "checkedAt": 1797500000000, "source": "https://untrusted.example", "notices": [], "incomplete": False}]:
+            fetch = Mock(side_effect=TimeoutError)
+            with self.assertRaises(TimeoutError):
+                upbit_dates(fetch, source, 1797500000)
+            self.assertEqual(fetch.call_count, 2)
+
     def test_one_failed_official_article_keeps_other_dates_and_retries_the_next_minute(self):
         def fetch(url):
             if "/123?" in url:

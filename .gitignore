@@ -14,3 +14,4 @@ __pycache__/
 /market_upload.json
 /upbit-audit-*.json
 /bithumb_coinmarketcap.json
+upbit-listing-source.json

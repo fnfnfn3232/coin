@@ -216,7 +216,12 @@ class UpbitDateBatch(dict):
         self.incomplete = incomplete
 
 
-def upbit_dates(fetch):
+def upbit_dates(fetch, source=None, now=None):
+    if source is not None:
+        try:
+            return relayed_upbit_dates(source, now)
+        except (ValueError, TypeError, KeyError):
+            pass
     last_error = None
     partial = UpbitDateBatch(incomplete=True)
     for endpoint in (UPBIT, UPBIT_BACKUP):
@@ -230,6 +235,32 @@ def upbit_dates(fetch):
     if partial:
         return partial
     raise last_error or ValueError("upbit_listing_details_unavailable")
+
+
+def relayed_upbit_dates(source, now):
+    if (not isinstance(source, dict) or source.get("version") != 1 or source.get("source") not in {UPBIT, UPBIT_BACKUP}
+            or not isinstance(source.get("checkedAt"), (int, float)) or now is None
+            or not -60 <= now - source["checkedAt"] / 1000 <= 900
+            or not isinstance(source.get("notices"), list) or len(source["notices"]) > 12
+            or not isinstance(source.get("incomplete"), bool)):
+        raise ValueError("invalid_upbit_listing_source")
+    result = UpbitDateBatch(incomplete=source["incomplete"])
+    for item in source["notices"]:
+        if not isinstance(item, dict):
+            raise ValueError("invalid_upbit_listing_document")
+        id_ = str(item.get("id") or "")
+        at = iso_timestamp(item.get("first_listed_at"))
+        if (not id_.isdigit() or not at or not isinstance(item.get("body"), str)
+                or not isinstance(item.get("title"), str) or len(item["body"]) > 512000):
+            raise ValueError("invalid_upbit_listing_document")
+        parsed = parse_upbit_listing(item["body"], datetime.fromtimestamp(at, KST),
+                                     f"https://www.upbit.com/service_center/notice?id={id_}", item["title"])
+        if not parsed:
+            result.incomplete = True
+        for pair, entry in parsed.items():
+            if entry["date"] >= result.get(pair, {}).get("date", ""):
+                result[pair] = entry
+    return result
 
 
 def upbit_dates_from_endpoint(fetch, endpoint):
@@ -500,10 +531,10 @@ def bitget_special_treatment(fetch, previous):
             and row.get("cd") == row["bs"] + "USDT"}, version
 
 
-def collect_listing_notices(fetch, fetch_html, previous, now):
+def collect_listing_notices(fetch, fetch_html, previous, now, *, upbit_source=None):
     history_page = int((previous.get("bybit") or {}).get("historyPage") or 7)
     jobs = {
-        "upbit": (UPBIT_LISTING_INTERVAL, lambda: upbit_dates(fetch)),
+        "upbit": (UPBIT_LISTING_INTERVAL, lambda: upbit_dates(fetch, upbit_source, now)),
         "bithumb": (LISTING_INTERVAL, lambda: bithumb_dates(fetch, fetch_html)),
         "binance": (LISTING_INTERVAL, lambda: binance_dates(fetch)),
         "coinbase": (LISTING_INTERVAL, lambda: coinbase_dates(fetch)),

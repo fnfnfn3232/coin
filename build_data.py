@@ -4891,8 +4891,13 @@ def make_payload(previous_payload: dict | None = None) -> dict:
     for exchange, entry in futures_listings.items():
         if entry.get("error"):
             refresh_issues[f"{exchange}_futures_listings"] = entry["error"]
+    try:
+        upbit_listing_source = json.loads(Path("upbit-listing-source.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        upbit_listing_source = None
     listing_state, spot_listings, spot_trading_ends, spot_special_treatment = collect_listing_notices(
         fetch_spot, fetch_notice_channel_html, prior_spot_catalogs.get("_listing_notices") or {}, spot_now,
+        upbit_source=upbit_listing_source,
     )
     spot_catalogs["_listing_notices"] = listing_state
     for name, result in listing_state.items():
