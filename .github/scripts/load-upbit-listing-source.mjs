@@ -19,7 +19,9 @@ try {
   const value = await response.json();
   if (value.version !== 1 || !Array.isArray(value.notices) || value.notices.length > 12) throw new Error("upbit_listing_source_invalid");
   await writeFile(path, JSON.stringify(value), { mode: 0o600 });
-  console.log(JSON.stringify({ source: "protected_worker", notices: value.notices.length, incomplete: value.incomplete, checkedAt: value.checkedAt }));
+  console.log(JSON.stringify({ source: "protected_worker", notices: value.notices.length, incomplete: value.incomplete,
+    fallbackError: value.fallbackError || "", checkedAt: value.checkedAt }));
+  if (process.argv.includes("--verify") && value.incomplete) process.exitCode = 1;
 } catch (error) {
   const reason = /^(?:upbit_listing_source_[a-z0-9_:]+|oidc_mint_failed:\d{3}|oidc_token_missing)$/.test(error?.message || "")
     ? error.message : error?.name || "unknown_error";

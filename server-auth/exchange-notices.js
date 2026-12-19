@@ -213,47 +213,60 @@ export async function collectUpbitListingSource(fetcher = fetch, previous = null
     const endpoint = `https://${host}/api/v1/announcements`;
     try {
       const rows = new Map();
-      let incomplete = false, caughtUp = false;
-      for (const [page, category] of [[1, "trade"], [2, "trade"], [3, "trade"], [1, "all"]]) {
-        if (category === "trade" && page > 1 && caughtUp) continue;
+      let incomplete = false, caughtUp = false, rateError = null, fallbackError = "";
+      for (const page of [1, 2, 3]) {
+        if (page > 1 && caughtUp) break;
         try {
-          const payload = await read(`${endpoint}?os=web&page=${page}&per_page=20&category=${category}`, 256000);
+          const payload = await read(`${endpoint}?os=web&page=${page}&per_page=20&category=trade`, 256000);
           const notices = noticeList(payload, "upbit");
           if (!notices.length) throw new Error("notice_feed_empty");
           for (const item of notices) rows.set(String(item.id), item);
-          if (category === "trade" && notices.some(item => known.has(String(item.id)))) caughtUp = true;
+          if (notices.some(item => known.has(String(item.id)))) caughtUp = true;
         } catch (error) {
-          if (error.retryMs) throw error;
-          if (page === 1 && category === "trade") throw error;
-          if (category === "trade") incomplete = true;
+          if (page === 1) throw error;
+          incomplete = true;
+          if (error.retryMs) break;
         }
       }
       if (known.size && !caughtUp) incomplete = true;
-      const eligible = [...rows.values()].filter(item => /신규 거래지원|마켓 디지털 자산 추가|마켓 오픈 이벤트/.test(item.title)
+      const eligible = () => [...rows.values()].filter(item => /신규 거래지원|마켓 디지털 자산 추가|마켓 오픈 이벤트/.test(item.title)
         && !/주년/.test(item.title) && /^\d{1,20}$/.test(String(item.id)))
         .sort((a, b) => Date.parse(b.first_listed_at || b.listed_at) - Date.parse(a.first_listed_at || a.listed_at)).slice(0, 12);
-      const notices = [];
-      for (const item of eligible) {
+      const documents = new Map(), attempted = new Set();
+      const loadBodies = async () => { for (const item of eligible()) {
+        if (documents.has(String(item.id)) || attempted.has(String(item.id))) continue;
         const revision = String(item.listed_at || item.first_listed_at || ""), saved = cached.get(String(item.id));
         if (saved?.revision === revision && saved.title === item.title) {
-          notices.push(saved);
+          documents.set(String(item.id), saved);
           continue;
         }
         try {
+          attempted.add(String(item.id));
           const payload = await read(`${endpoint}/${item.id}?os=web`, 512000);
           const detail = payload?.data;
           if (!detail || String(detail.id) !== String(item.id) || typeof detail.body !== "string"
             || !detail.body.trim() || !Number.isFinite(Date.parse(detail.first_listed_at || item.first_listed_at || item.listed_at)))
             throw new Error("notice_detail_invalid");
-          notices.push({ id: String(item.id), title: detail.title || item.title, body: detail.body,
+          documents.set(String(item.id), { id: String(item.id), title: detail.title || item.title, body: detail.body,
             first_listed_at: detail.first_listed_at || item.first_listed_at || item.listed_at, revision });
         } catch (error) {
-          if (error.retryMs) throw error;
           incomplete = true;
+          if (error.retryMs) { rateError = error; break; }
+        }
+      } };
+      await loadBodies();
+      if (!rateError) {
+        try {
+          const payload = await read(`${endpoint}?os=web&page=1&per_page=20&category=all`, 256000);
+          for (const item of noticeList(payload, "upbit")) rows.set(String(item.id), item);
+          await loadBodies();
+        } catch (error) {
+          fallbackError = /^notice_http_\d{3}$/.test(error?.message || "") ? error.message : "notice_fallback_unavailable";
         }
       }
-      if (eligible.length && !notices.length) throw new Error("notice_details_unavailable");
-      return { version: 1, checkedAt: Date.now(), source: endpoint, incomplete, notices };
+      const notices = eligible().map(item => documents.get(String(item.id))).filter(Boolean);
+      if (eligible().length && !notices.length) throw rateError || new Error("notice_details_unavailable");
+      return { version: 1, checkedAt: Date.now(), source: endpoint, incomplete, notices, fallbackError };
     } catch (error) {
       if (error.retryMs) throw error;
       lastError = error;

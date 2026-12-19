@@ -76,6 +76,30 @@ test("a rate-limited listing source stops instead of trying another host or requ
   }, null, { wait: async () => {} }), error => error.retryMs >= 60000);
   assert.equal(calls.length, 1);
 });
+
+test("an optional all-category outage preserves fully read primary trade notices", async () => {
+  const title = "알파(AAA) 신규 거래지원 안내 (BTC 마켓)", date = new Date(at).toISOString();
+  const result = await collectUpbitListingSource(async url => {
+    if (url.includes("category=all")) return new Response("", { status: 429 });
+    if (url.includes("/123?")) return Response.json({ data: { id: 123, title, body: "official body", first_listed_at: date } });
+    return Response.json({ success: true, data: { notices: [{ id: 123, title, first_listed_at: date }] } });
+  }, null, { knownIds: ["123"], wait: async () => {} });
+  assert.equal(result.notices.length, 1);
+  assert.equal(result.incomplete, false);
+  assert.equal(result.fallbackError, "notice_http_429");
+});
+
+test("a throttled later article cannot discard another verified primary listing", async () => {
+  const title = "알파(AAA) 신규 거래지원 안내 (BTC 마켓)", date = new Date(at).toISOString();
+  const result = await collectUpbitListingSource(async url => {
+    if (url.includes("/124?")) return new Response("", { status: 429 });
+    if (url.includes("/123?")) return Response.json({ data: { id: 123, title, body: "official body", first_listed_at: date } });
+    assert.ok(!url.includes("category=all"));
+    return Response.json({ success: true, data: { notices: [123, 124].map(id => ({ id, title, first_listed_at: date })) } });
+  }, null, { knownIds: ["123"], wait: async () => {} });
+  assert.deepEqual(result.notices.map(item => item.id), ["123"]);
+  assert.equal(result.incomplete, true);
+});
 const code = value => String(value).padStart(32, "0");
 const tree = (...lines) => JSON.stringify({ node: "root", child: lines.map(text => ({ node: "element", tag: "p", child: [{ node: "text", text }] })) });
 const upbit = (id, title, body = "") => ({ id, title, body, first_listed_at: new Date(at).toISOString() });
