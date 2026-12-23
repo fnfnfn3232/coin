@@ -47,6 +47,13 @@ async function main() {
     ETH: { englishName: 'Ethereum', referencePriceUsd: 50, marketCapUsd: 600000000, circulatingSupply: 12000000, totalSupply: 12000000 } };
   data.spotMarketReferences.kucoin = { ...data.spotMarketReferences.gateio, REUSED: data.spotMarketReferences.bybit.REUSED };
   data.coinInfo.AI = { englishName: 'Gensyn', koreanName: '젠신', sources: {}, listings: {} };
+  const walletNames = { upbit: ['Bitcoin'], bithumb: ['Bitcoin', 'Ethereum'],
+    binance: ['BNB Smart Chain', 'Bitcoin', 'Ethereum', 'Lightning Network'],
+    coinbase: ['Base', 'Bitcoin'], bitget: ['Bitcoin', 'BNB Smart Chain'] };
+  data.marketWalletNetworks = Object.fromEntries(Object.entries(walletNames).map(([exchange, names]) => [exchange, {
+    checkedAt: Math.floor(now / 1000), assets: { BTC: { names, identity: ['pair', 'englishName', 'coinType', 'spotListingDate']
+      .map(key => String(data.boards[exchange].find(row => row.symbol === 'BTC')[key] || '')).join('|') } },
+  }]));
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH
     || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined) });
   try {
@@ -143,10 +150,12 @@ async function main() {
     const spotRow = page.locator('#tableBody tr').filter({ has: page.locator('[data-coin-info-symbol="BTC"]') }).first();
     const originalBoard = await page.evaluate(() => state.board);
     await page.locator('.tab[data-board="upbit"]').click();
+    assert.equal(await spotRow.locator('[data-wallet-network="upbit:BTC"]').textContent(), '입출금: Bitcoin');
     const dateCell = board => spotRow.locator(`[data-listing-board="${board}"]`);
     assert.equal(await dateCell('upbit').locator('time').textContent(), '2017-10-24');
     assert.equal(await dateCell('upbit').locator('a').getAttribute('href'), data.spotListings.upbit['BTC/KRW'].url);
     await page.locator('.tab[data-board="bithumb"]').click();
+    assert.equal(await spotRow.locator('[data-wallet-network="bithumb:BTC"]').textContent(), '입출금: Bitcoin · Ethereum');
     assert.equal(await dateCell('bithumb').locator('time').textContent(), '2020-01-02');
     assert.equal(await dateCell('bithumb').locator('a').getAttribute('href'), data.spotListings.bithumb['BTC/KRW'].url);
     const domesticDateGuards = await page.evaluate(() => {
@@ -174,6 +183,46 @@ async function main() {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     if (process.env.SPOT_SCREENSHOT_PREFIX) await spotRow.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + '-bithumb-dates-390.png' });
     await page.setViewportSize({ width: 1440, height: 950 });
+    await page.locator(`.tab[data-board="${originalBoard}"]`).click();
+    await page.locator('.tab[data-board="binance"]').click();
+    const networks = spotRow.locator('[data-wallet-network="binance:BTC"]');
+    assert.match(await networks.locator('summary').textContent(), /BNB Smart Chain.*Bitcoin.*Ethereum.*\+1/);
+    await networks.locator('summary').click();
+    assert.equal(await networks.getAttribute('open'), '');
+    assert.match(await networks.locator('.coin-wallet-network-list').textContent(), /Lightning Network/);
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 950 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `wallet networks at ${width}px`);
+      if (process.env.SPOT_SCREENSHOT_PREFIX) await spotRow.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + `-networks-${width}.png` });
+    }
+    const networkGuards = await page.evaluate(() => {
+      const row = data.boards.binance.find(row => row.symbol === 'BTC');
+      const catalog = data.marketWalletNetworks.binance;
+      const saved = JSON.parse(JSON.stringify(catalog));
+      const results = {};
+      try {
+        catalog.assets.BTC.identity = 'other asset';
+        results.wrongIdentity = renderMarketWalletNetworks(row, 'binance');
+        Object.assign(catalog, JSON.parse(JSON.stringify(saved)));
+        catalog.checkedAt = Date.now() / 1000 - 86401;
+        results.expired = renderMarketWalletNetworks(row, 'binance');
+        catalog.checkedAt = Date.now() / 1000 + 3600;
+        results.future = renderMarketWalletNetworks(row, 'binance');
+        catalog.checkedAt = saved.checkedAt;
+        catalog.stale = true;
+        results.stale = renderMarketWalletNetworks(row, 'binance');
+        catalog.assets.BTC.names = ['<img src=x onerror=alert(1)>'];
+        results.escaped = renderMarketWalletNetworks(row, 'binance');
+        results.noCrossExchange = renderMarketWalletNetworks(row, 'bybit');
+      } finally { data.marketWalletNetworks.binance = saved; }
+      return results;
+    });
+    for (const key of ['wrongIdentity', 'expired', 'future', 'noCrossExchange']) assert.match(networkGuards[key], /미확인/, key);
+    assert.match(networkGuards.stale, /이전 확인/);
+    assert.match(networkGuards.escaped, /&lt;img/);
+    assert.doesNotMatch(networkGuards.escaped, /<img/);
+    await page.locator('.tab[data-board="coinbase"]').click();
+    assert.equal(await spotRow.locator('[data-wallet-network="coinbase:BTC"]').textContent(), '입출금: Base · Bitcoin');
     await page.locator(`.tab[data-board="${originalBoard}"]`).click();
     assert.deepEqual(await spotRow.locator('[data-futures-listing]').evaluateAll(nodes => nodes.map(node => node.dataset.futuresListing)), futuresExchanges);
     for (const exchange of futuresExchanges) {

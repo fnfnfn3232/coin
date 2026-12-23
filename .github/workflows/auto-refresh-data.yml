@@ -19,6 +19,8 @@ on:
       - "test_bithumb_audit.py"
       - "upbit_asset_names.py"
       - "upbit_wallet_networks.py"
+      - "market_wallet_networks.py"
+      - "test_market_wallet_networks.py"
       - "test_upbit_wallet_networks.py"
       - "upbit_audit_market.py"
       - "test_upbit_audit_market.py"
@@ -124,6 +126,7 @@ jobs:
           node .github/scripts/futures-listing-aliases.cjs
           node test_futures_listings_audit.cjs
           python -m unittest test_futures_listings.py
+          python -m unittest test_market_wallet_networks.py
 
       - name: Load official Upbit listing documents through protected server
         run: node .github/scripts/load-upbit-listing-source.mjs

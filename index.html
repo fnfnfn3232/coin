@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-zr89LDzDrFeXyb22tjt//5x0axFWIZrz4Aj2iglkgbk='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-hO3eX1/K5rvSYIOUv14x3goOfOCnXqrj+pcp+9AsLCc='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -4313,6 +4313,10 @@
       line-height: 1.55;
     }
 
+    .coin-wallet-networks { display: block; grid-column: 2; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+    details.coin-wallet-networks summary { cursor: pointer; }
+    .coin-wallet-network-list { display: block; margin-top: 3px; }
+
     .price-sub,
     .supply-sub {
       margin-top: 4px;
@@ -5748,6 +5752,7 @@
           font-size: 17px;
         }
 
+        #marketTable .coin-pair,
         #marketTable .price-main,
         #marketTable .cap-main,
         #marketTable .supply-main,
@@ -20736,6 +20741,27 @@
       }
 
 
+      function renderMarketWalletNetworks(row, exchange) {
+        const catalog = data.marketWalletNetworks?.[exchange];
+        const symbol = String(row.symbol || "");
+        const record = catalog?.assets?.[symbol];
+        const identity = ["pair", "englishName", "coinType", "spotListingDate"].map(key => String(row[key] || "")).join("|");
+        const at = Number(record?.checkedAt ?? catalog?.checkedAt);
+        const age = Date.now() / 1000 - at;
+        const valid = record?.identity === identity && at > 0 && age >= -60 && age <= 86400
+          && Array.isArray(record.names) && record.names.length <= 100;
+        const names = valid ? [...new Set(record.names.filter(name => typeof name === "string" && name.trim()
+          && name.length <= 100 && !/[\u0000-\u001f]/.test(name)))] : [];
+        const key = escapeAttr(exchange + ":" + symbol);
+        if (!names.length) return `<span class="coin-wallet-networks" data-wallet-network="${key}">입출금: 미확인</span>`;
+        const stale = Boolean(record.stale || catalog.stale || age > 3600);
+        const title = `${boardShortLabel(exchange)} 지원 입출금 체인 · 조회 ${formatDateTime(at)}${stale ? " · 이전 확인" : ""} · 일시 중단 여부는 거래소에서 확인`;
+        const label = "입출금: " + names.slice(0, 3).join(" · ");
+        const previous = stale ? " · 이전 확인" : "";
+        if (names.length <= 3) return `<span class="coin-wallet-networks" data-wallet-network="${key}" title="${escapeAttr(title)}">${escapeHtml(label + previous)}</span>`;
+        return `<details class="coin-wallet-networks" data-wallet-network="${key}" title="${escapeAttr(title)}"><summary>${escapeHtml(label)} · +${names.length - 3}${escapeHtml(previous)}</summary><span class="coin-wallet-network-list">${escapeHtml(names.join(" · "))}</span></details>`;
+      }
+
       function renderTable(rows) {
       if (!rows.length) {
         const direct = [state.board, ...getActiveCompareBoards()].map(board => publicSpotBoards.get(board));
@@ -20797,6 +20823,7 @@
                   ${riskBadges}
                 </div>
                 <div class="coin-pair">${escapeHtml(row.pair)}</div>
+                ${renderMarketWalletNetworks(row, liveExchange)}
               </td>
               <td data-label="${TEXT.thSymbol}"><span class="chip">${escapeHtml(getDisplaySymbol(row))}</span></td>
               <td data-label="${TEXT.thPrice}">
@@ -22770,4 +22797,3 @@
     </script>
   </body>
   </html>
-

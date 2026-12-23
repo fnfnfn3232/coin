@@ -22,6 +22,7 @@ from futures_listings import collect_listings as collect_futures_listings
 from upbit_audit import collect_reports as collect_upbit_audit_reports
 from upbit_asset_names import normalize_asset_names, merge_asset_names, suspicious_catalog_drop
 from upbit_wallet_networks import collect_wallet_networks
+from market_wallet_networks import collect_market_wallet_networks
 from upbit_audit_market import issued_supply, collect_market_data as collect_upbit_audit_market
 from bithumb_audit import collect_bithumb_audit
 
@@ -4966,6 +4967,14 @@ def make_payload(previous_payload: dict | None = None) -> dict:
     if not isinstance(upbit_audit, dict) or not upbit_audit.get("rows"):
         raise RuntimeError("protected_upbit_audit_data_missing")
 
+    market_wallet_networks = collect_market_wallet_networks(
+        boards, (previous_payload or {}).get("marketWalletNetworks"),
+        lambda url: fetch_json(url, retries=1, timeout=12), fetch_notice_channel_html,
+        upbit=wallet_networks, bithumb=bithumb_audit)
+    print("Exchange wallet network coverage:", json.dumps({
+        exchange: {"assets": len(record["assets"]), "stale": bool(record.get("stale")), "error": record.get("error", "")}
+        for exchange, record in market_wallet_networks.items()}))
+
     generated_at = int(time.time())
     return {
         "generatedAt": generated_at,
@@ -4978,6 +4987,7 @@ def make_payload(previous_payload: dict | None = None) -> dict:
         "spotMarketReferences": spot_references,
         "spotMarketCatalogs": pack_spot_catalogs(spot_catalogs),
         "spotMarketStatus": spot_status,
+        "marketWalletNetworks": market_wallet_networks,
         "spotListings": spot_listings,
         "spotTradingEnds": spot_trading_ends,
         "spotSpecialTreatment": spot_special_treatment,

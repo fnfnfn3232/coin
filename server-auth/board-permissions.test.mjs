@@ -497,6 +497,7 @@ test("scoped snapshots retain comparison identity while excluding unrelated data
     coinInfo: { BTC: { englishName: "Bitcoin", koreanName: "비트코인", sources: { bithumb: {
       description: "INTRODUCTION".repeat(40000), explorer: "https://etherscan.io/token/0x1111111111111111111111111111111111111111" } }, listings: {} } },
     futures: { binance: [{ symbol: "BTC", pad: "FUTURES".repeat(30000) }] },
+    marketWalletNetworks: { upbit: { checkedAt: 100, assets: { BTC: { identity: 'BTC/KRW|Bitcoin||', names: ['Bitcoin'] } } } },
     futuresListings: { binance: { version: 2, quoteAsset: "USDT", links: { BTC: "https://www.binance.com/en/futures/BTCUSDT" }, observedAt: 100, assets: { BTC: ["Bitcoin"] }, bases: ["BTC"], checkedAt: 101 } },
     defillamaRankings: { categories: { tvl: [{ pad: "RANKING".repeat(30000) }] } },
     upbitAudit: { rows: [[1, "BTC", "100", "101"]] }, refreshHealth: { history: [{ private: "private incident" }], state: "healthy" } };
@@ -507,6 +508,7 @@ test("scoped snapshots retain comparison identity while excluding unrelated data
   assert.ok(scopedText.length < full.length * 0.1);
   assert.equal(scoped.dataScope, "market");
   assert.deepEqual(scoped.boards.upbit, payload.boards.upbit);
+  assert.deepEqual(scoped.marketWalletNetworks, payload.marketWalletNetworks, 'wallet networks are delivered without loading audit reports');
   assert.equal(scoped.coinInfo.BTC.sources.bithumb.explorer, payload.coinInfo.BTC.sources.bithumb.explorer);
   assert.equal(scoped.coinInfo.BTC.identityOnly, true);
   assert.doesNotMatch(scopedText, /INTRODUCTION|FUTURES|RANKING|private incident/);
