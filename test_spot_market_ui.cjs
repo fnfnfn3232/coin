@@ -190,6 +190,8 @@ async function main() {
     await networks.locator('summary').click();
     assert.equal(await networks.getAttribute('open'), '');
     assert.match(await networks.locator('.coin-wallet-network-list').textContent(), /Lightning Network/);
+    await page.evaluate(() => render());
+    assert.equal(await networks.getAttribute('open'), '', 'quote rerenders preserve expanded networks');
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 950 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `wallet networks at ${width}px`);

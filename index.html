@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-hO3eX1/K5rvSYIOUv14x3goOfOCnXqrj+pcp+9AsLCc='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-sbgG7QvxVpk/q9WGBC+pUZ6zkljg0WzpAnHGGcRCkT0='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -20741,7 +20741,7 @@
       }
 
 
-      function renderMarketWalletNetworks(row, exchange) {
+      function renderMarketWalletNetworks(row, exchange, expanded = false) {
         const catalog = data.marketWalletNetworks?.[exchange];
         const symbol = String(row.symbol || "");
         const record = catalog?.assets?.[symbol];
@@ -20759,10 +20759,12 @@
         const label = "입출금: " + names.slice(0, 3).join(" · ");
         const previous = stale ? " · 이전 확인" : "";
         if (names.length <= 3) return `<span class="coin-wallet-networks" data-wallet-network="${key}" title="${escapeAttr(title)}">${escapeHtml(label + previous)}</span>`;
-        return `<details class="coin-wallet-networks" data-wallet-network="${key}" title="${escapeAttr(title)}"><summary>${escapeHtml(label)} · +${names.length - 3}${escapeHtml(previous)}</summary><span class="coin-wallet-network-list">${escapeHtml(names.join(" · "))}</span></details>`;
+        return `<details class="coin-wallet-networks" data-wallet-network="${key}" title="${escapeAttr(title)}"${expanded ? " open" : ""}><summary>${escapeHtml(label)} · +${names.length - 3}${escapeHtml(previous)}</summary><span class="coin-wallet-network-list">${escapeHtml(names.join(" · "))}</span></details>`;
       }
 
       function renderTable(rows) {
+      const expandedNetworks = new Set([...tableBody.querySelectorAll("details.coin-wallet-networks[open]")]
+        .map(node => node.dataset.walletNetwork));
       if (!rows.length) {
         const direct = [state.board, ...getActiveCompareBoards()].map(board => publicSpotBoards.get(board));
         const message = isMarketSnapshotPending() ? (marketDataLoadError || "시총 정보를 불러오는 중입니다.")
@@ -20823,7 +20825,7 @@
                   ${riskBadges}
                 </div>
                 <div class="coin-pair">${escapeHtml(row.pair)}</div>
-                ${renderMarketWalletNetworks(row, liveExchange)}
+                ${renderMarketWalletNetworks(row, liveExchange, expandedNetworks.has(liveExchange + ":" + row.symbol))}
               </td>
               <td data-label="${TEXT.thSymbol}"><span class="chip">${escapeHtml(getDisplaySymbol(row))}</span></td>
               <td data-label="${TEXT.thPrice}">
