@@ -150,12 +150,12 @@ async function main() {
     const spotRow = page.locator('#tableBody tr').filter({ has: page.locator('[data-coin-info-symbol="BTC"]') }).first();
     const originalBoard = await page.evaluate(() => state.board);
     await page.locator('.tab[data-board="upbit"]').click();
-    assert.equal(await spotRow.locator('[data-wallet-network="upbit:BTC"]').textContent(), '입출금: Bitcoin');
+    assert.equal(await spotRow.locator('[data-wallet-network="upbit:BTC"]').textContent(), 'Bitcoin');
     const dateCell = board => spotRow.locator(`[data-listing-board="${board}"]`);
     assert.equal(await dateCell('upbit').locator('time').textContent(), '2017-10-24');
     assert.equal(await dateCell('upbit').locator('a').getAttribute('href'), data.spotListings.upbit['BTC/KRW'].url);
     await page.locator('.tab[data-board="bithumb"]').click();
-    assert.equal(await spotRow.locator('[data-wallet-network="bithumb:BTC"]').textContent(), '입출금: Bitcoin · Ethereum');
+    assert.equal(await spotRow.locator('[data-wallet-network="bithumb:BTC"]').textContent(), 'Bitcoin · Ethereum');
     assert.equal(await dateCell('bithumb').locator('time').textContent(), '2020-01-02');
     assert.equal(await dateCell('bithumb').locator('a').getAttribute('href'), data.spotListings.bithumb['BTC/KRW'].url);
     const domesticDateGuards = await page.evaluate(() => {
@@ -186,15 +186,29 @@ async function main() {
     await page.locator(`.tab[data-board="${originalBoard}"]`).click();
     await page.locator('.tab[data-board="binance"]').click();
     const networks = spotRow.locator('[data-wallet-network="binance:BTC"]');
-    assert.match(await networks.locator('summary').textContent(), /BNB Smart Chain.*Bitcoin.*Ethereum.*\+1/);
-    await networks.locator('summary').click();
-    assert.equal(await networks.getAttribute('open'), '');
-    assert.match(await networks.locator('.coin-wallet-network-list').textContent(), /Lightning Network/);
+    const networkLabel = walletNames.binance.join(' · ');
+    assert.equal(await networks.textContent(), networkLabel);
+    assert.equal(await networks.locator('summary').count(), 0);
+    assert.equal(await networks.evaluate(node => node.tagName), 'SPAN');
     await page.evaluate(() => render());
-    assert.equal(await networks.getAttribute('open'), '', 'quote rerenders preserve expanded networks');
+    assert.equal(await networks.textContent(), networkLabel, 'quote rerenders keep the same compact label');
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 950 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `wallet networks at ${width}px`);
+      const layout = await networks.evaluate(node => {
+        const style = getComputedStyle(node);
+        return { whiteSpace: style.whiteSpace, lineHeight: parseFloat(style.lineHeight), height: node.clientHeight,
+          width: node.clientWidth, contentWidth: node.scrollWidth };
+      });
+      assert.equal(layout.whiteSpace, 'nowrap');
+      assert.ok(layout.height <= Math.ceil(layout.lineHeight), 'network names must stay on one line');
+      if (layout.contentWidth > layout.width) {
+        assert.ok(await networks.evaluate(node => { node.scrollLeft = node.scrollWidth; return node.scrollLeft > 0; }), 'long network lists stay accessible by scrolling');
+        const scrollLeft = await networks.evaluate(node => node.scrollLeft);
+        await page.evaluate(() => render());
+        assert.equal(await networks.evaluate(node => node.scrollLeft), scrollLeft, 'quote rerenders preserve the reading position');
+        await networks.evaluate(node => { node.scrollLeft = 0; });
+      }
       if (process.env.SPOT_SCREENSHOT_PREFIX) await spotRow.screenshot({ path: process.env.SPOT_SCREENSHOT_PREFIX + `-networks-${width}.png` });
     }
     const networkGuards = await page.evaluate(() => {
@@ -224,7 +238,7 @@ async function main() {
     assert.match(networkGuards.escaped, /&lt;img/);
     assert.doesNotMatch(networkGuards.escaped, /<img/);
     await page.locator('.tab[data-board="coinbase"]').click();
-    assert.equal(await spotRow.locator('[data-wallet-network="coinbase:BTC"]').textContent(), '입출금: Base · Bitcoin');
+    assert.equal(await spotRow.locator('[data-wallet-network="coinbase:BTC"]').textContent(), 'Base · Bitcoin');
     await page.locator(`.tab[data-board="${originalBoard}"]`).click();
     assert.deepEqual(await spotRow.locator('[data-futures-listing]').evaluateAll(nodes => nodes.map(node => node.dataset.futuresListing)), futuresExchanges);
     for (const exchange of futuresExchanges) {
