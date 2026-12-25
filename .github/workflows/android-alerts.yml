@@ -77,7 +77,7 @@ jobs:
           disable-animations: true
           script: |
             gradle --no-daemon :app:connectedDebugAndroidTest
-            adb pull /sdcard/Android/data/live.blockscope.alerts/files/screenshots ../android-screenshots
+            adb pull /sdcard/Pictures/BlockscopeTests ../android-screenshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:

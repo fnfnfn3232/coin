@@ -2,7 +2,10 @@ package live.blockscope.alerts;
 
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.ContentValues;
 import android.graphics.Bitmap;
+import android.net.Uri;
+import android.provider.MediaStore;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -29,9 +32,11 @@ public class AppSmokeTest {
         int changed = 0, first = bitmap.getPixel(0, 0);
         for (int x = 0; x < bitmap.getWidth(); x += 9) for (int y = 0; y < bitmap.getHeight(); y += 9) if (bitmap.getPixel(x, y) != first) changed++;
         assertTrue("Native screen must render actual content", changed > 100);
-        File directory = new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getExternalFilesDir(null), "screenshots");
-        assertTrue(directory.isDirectory() || directory.mkdirs());
-        try (FileOutputStream file = new FileOutputStream(new File(directory, name + ".png"))) { bitmap.compress(Bitmap.CompressFormat.PNG, 100, file); }
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        ContentValues values = new ContentValues(); values.put(MediaStore.Images.Media.DISPLAY_NAME, name + ".png");
+        values.put(MediaStore.Images.Media.MIME_TYPE, "image/png"); values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BlockscopeTests");
+        Uri image = context.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values); assertNotNull(image);
+        try (java.io.OutputStream file = context.getContentResolver().openOutputStream(image)) { assertNotNull(file); bitmap.compress(Bitmap.CompressFormat.PNG, 100, file); }
     }
     @Test public void allViewsRenderOfflineAndNotificationsDeduplicate() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();

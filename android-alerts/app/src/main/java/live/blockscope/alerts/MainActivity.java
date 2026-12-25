@@ -3,6 +3,9 @@ package live.blockscope.alerts;
 import android.Manifest;
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -53,6 +56,7 @@ public final class MainActivity extends AppCompatActivity {
     private LinearLayout content; private TextView feedback; private ProgressBar progress; private AlertPrefs prefs;
     private int selected = ALERTS; private String filter = ""; private boolean busy; private JSONObject serverStatus;
     private long lastRefresh; private String openedAlert;
+    private final BroadcastReceiver incoming = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) { render(); } };
     private int color(int id) { return ContextCompat.getColor(this, id); }
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private String time(long value) { return value <= 0 ? "아직 없음" : new SimpleDateFormat("MM.dd HH:mm:ss", Locale.KOREA).format(new Date(value)); }
@@ -78,6 +82,8 @@ public final class MainActivity extends AppCompatActivity {
         setContentView(root); render(); openIntent(getIntent());
     }
     @Override protected void onResume() { super.onResume(); render(); if (!prefs.token().isEmpty() && System.currentTimeMillis() - lastRefresh > 30000) refresh(); }
+    @Override protected void onStart() { super.onStart(); ContextCompat.registerReceiver(this, incoming, new IntentFilter(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED"), ContextCompat.RECEIVER_NOT_EXPORTED); }
+    @Override protected void onStop() { unregisterReceiver(incoming); super.onStop(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); openIntent(intent); }
     @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); super.onSaveInstanceState(state); }
     @Override protected void onDestroy() { network.shutdown(); super.onDestroy(); }
@@ -206,7 +212,7 @@ public final class MainActivity extends AppCompatActivity {
                 try {
                     new AlertApi(this).request("unlink", new JSONObject(), true);
                     WorkManager.getInstance(this).cancelUniqueWork("native-push-registration");
-                    if (prefs.firebase() != null) FirebaseMessaging.getInstance().deleteToken();
+                    if (prefs.firebase() != null) { FirebaseMessaging.getInstance().setAutoInitEnabled(false); FirebaseMessaging.getInstance().deleteToken(); }
                     prefs.clear(); serverStatus = null;
                     runOnUiThread(() -> { busy(false); feedback("기기 연결을 해제했습니다.", false); render(); });
                 } catch (Exception error) { runOnUiThread(() -> { busy(false); feedback(errorText(error.getMessage()), true); }); }

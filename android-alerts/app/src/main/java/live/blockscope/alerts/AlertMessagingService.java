@@ -1,6 +1,7 @@
 package live.blockscope.alerts;
 
 import androidx.annotation.NonNull;
+import android.content.Intent;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 import java.util.Map;
@@ -18,7 +19,10 @@ public final class AlertMessagingService extends FirebaseMessagingService {
                 data.getOrDefault("text", ""), Long.parseLong(data.getOrDefault("at", "0")));
             long expiresAt = Long.parseLong(data.getOrDefault("expiresAt", "0"));
             try (AlertStore store = new AlertStore(this)) {
-                if (store.save(row)) AlertNotifications.show(this, row, expiresAt);
+                if (store.save(row)) {
+                    AlertNotifications.show(this, row, expiresAt);
+                    sendBroadcast(new Intent(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED").setPackage(getPackageName()));
+                }
             }
         } catch (Exception ignored) { /* Invalid push data cannot launch an activity or erase local history. */ }
     }

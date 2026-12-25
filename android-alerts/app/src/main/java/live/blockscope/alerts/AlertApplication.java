@@ -16,6 +16,9 @@ public final class AlertApplication extends Application {
         try {
             JSONObject config = new AlertPrefs(this).firebase();
             if (config == null) return false;
+            if (!FirebaseApp.getApps(this).isEmpty() && !FirebaseApp.getInstance().getOptions().getApplicationId().equals(config.getString("appId"))) {
+                FirebaseMessaging.getInstance().setAutoInitEnabled(false); FirebaseApp.getInstance().delete();
+            }
             if (FirebaseApp.getApps(this).isEmpty()) FirebaseApp.initializeApp(this, new FirebaseOptions.Builder()
                 .setApplicationId(config.getString("appId")).setApiKey(config.getString("apiKey"))
                 .setProjectId(config.getString("projectId")).setGcmSenderId(config.getString("senderId")).build());
