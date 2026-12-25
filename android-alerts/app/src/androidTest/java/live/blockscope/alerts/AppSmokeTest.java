@@ -117,6 +117,9 @@ public class AppSmokeTest {
             onView(withTagValue(is((Object) "alert-full-text"))).inRoot(isDialog()).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertEquals(raw, text.getText().toString()); assertNull(text.getEllipsize()); assertTrue(text.getMaxLines() > 1000); });
             screenshot("large-alert-detail");
             onView(withContentDescription("큰 팝업 닫기")).inRoot(isDialog()).perform(click());
+            activity.onActivity(screen -> screen.onNewIntent(new android.content.Intent(screen, MainActivity.class).putExtra("alertId", id)));
+            onView(withTagValue(is((Object) "listing-name-DIA"))).inRoot(isDialog()).check(matches(isDisplayed()));
+            onView(withContentDescription("큰 팝업 닫기")).inRoot(isDialog()).perform(click());
         }
     }
     private void shell(String command) throws Exception {

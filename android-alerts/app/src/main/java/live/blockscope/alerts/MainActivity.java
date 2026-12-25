@@ -262,6 +262,7 @@ public final class MainActivity extends AppCompatActivity {
         dialog.setContentView(body); dialog.show();
         if (dialog.getWindow() != null) { dialog.getWindow().setBackgroundDrawableResource(R.color.surface); dialog.getWindow().setLayout(-1, -1); }
         alertDialog = dialog;
+        dialog.setOnDismissListener(ignored -> { if (alertDialog == dialog) { alertDialog = null; openedAlert = null; } });
     }
     private void installUpdate() {
         if (busy) return;
