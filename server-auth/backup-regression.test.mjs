@@ -65,10 +65,10 @@ function fixture(records = new Map()) {
   };
   const store = new BoardStore({ storage }, { SESSION_SECRET: secret, BACKUP_BUCKET: bucket });
   const sections = { members: [{ id: "private-member" }], posts: [{ title: "private-post" }], categories: [], screenSettings: {},
-    adminLogs: [], usageStats: {}, news: { items: [] }, marketData: { boards: {} }, exchangeHistory: {} };
+    adminLogs: [], usageStats: {}, news: { items: [] }, marketData: { boards: {} }, exchangeHistory: {}, noticeSpotInventory: { binance: { version: 1, rows: [{ symbol: 'DIA', pair: 'DIA/USDT' }] } } };
   for (const [method, name] of Object.entries({ readMembers: "members", readPosts: "posts", readCategories: "categories",
     readScreenSettingsRecord: "screenSettings", readAdminLogs: "adminLogs", readUsageStats: "usageStats", readNewsStore: "news",
-    readMarketData: "marketData", readExchangeHistory: "exchangeHistory" })) store[method] = async () => structuredClone(sections[name]);
+    readMarketData: "marketData", readExchangeHistory: "exchangeHistory", readNoticeSpotInventory: "noticeSpotInventory" })) store[method] = async () => structuredClone(sections[name]);
   return { store, records, lists, gets, stored, uploads, bucket, sections };
 }
 

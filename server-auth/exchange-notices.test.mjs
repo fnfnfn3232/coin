@@ -257,7 +257,9 @@ test('Upbit listing messages use the six homepage spot boards with USDT and USD 
   assert.match(parts[0], /해외 현물 기준: 홈페이지 자료/);
   const branded = exchangeNoticeText(event, { ...market, coinInfo: { DIA: { englishName: 'DIA', koreanName: '디아' } } }, { now: at });
   assert.match(branded, /DIA\/KRW \| 바이낸스\(USDT\) · 코인베이스\(USD\)/);
-  for (const patch of [null, { ...market, generatedAt: at / 1000 - 21601 }, { ...market, generatedAt: at / 1000 + 61 },
+  const old = exchangeNoticeText(event, { ...market, generatedAt: at / 1000 - 21601 }, { now: at });
+  assert.match(old, /DIA\/KRW \| 바이낸스\(USDT·이전 확인\)/);
+  for (const patch of [null, { ...market, generatedAt: at / 1000 + 61 },
     { ...market, boards: { ...market.boards, upbit: {} } }]) {
     const text = exchangeNoticeText(event, patch, { now: at });
     assert.match(text, /DIA\/KRW \| 해외 현물 미확인/);
@@ -378,6 +380,60 @@ test('cap values refresh every three source hours independently of the current l
   assert.match(exchangeNoticeText(event, recycled, { now: at + 3600000 }), /시총 미확인/);
   const expiryOnly = { ...first, generatedAt: at / 1000 + 21601 };
   assert.match(exchangeNoticeText(event, expiryOnly, { now: at + 21601000 }), /시총 미확인/);
+});
+
+test('last confirmed spot listings outlive outages and missing rows until an explicit trading end, including after serialization', () => {
+  const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
+  const source = (seconds, rows, extra = {}) => ({ generatedAt: at / 1000 + seconds, boards: { binance: rows }, ...extra });
+  const row = { symbol: 'DIA', pair: 'DIA/USDT', englishName: 'DIA', koreanName: '디아', marketCapKrw: 36800000000, capSource: 'binance_exact' };
+  const first = indexNoticeSpotListings(source(0, [row]));
+  const saved = JSON.parse(JSON.stringify(first.noticeSpotInventory));
+  const week = 7 * 86400;
+  const failed = indexNoticeSpotListings(source(week, [], { refreshIssues: { binance: 'unavailable' } }), { previousListings: saved, previousCaps: first.noticeMarketCaps });
+  const text = exchangeNoticeText(event, failed, { now: at + week * 1000 });
+  assert.match(text, /DIA\/KRW \| 바이낸스\(USDT·이전 확인\)/);
+  assert.match(text, /시총 미확인/);
+  assert.equal(failed.noticeSpotInventory.binance.checkedAt, at / 1000);
+  const incomplete = indexNoticeSpotListings(source(week + 1, [{ symbol: 'BBB', pair: 'BBB/USDT' }]), { previousListings: failed.noticeSpotInventory });
+  assert.match(exchangeNoticeText(event, incomplete, { now: at + (week + 1) * 1000 }), /바이낸스\(USDT·이전 확인\)/);
+  const stopped = indexNoticeSpotListings(source(week + 2, [], { spotTradingEnds: { binance: { 'DIA/USDT': { at: at / 1000 + week } } } }), { previousListings: incomplete.noticeSpotInventory });
+  assert.doesNotMatch(exchangeNoticeText(event, stopped, { now: at + (week + 2) * 1000 }), /바이낸스\(/);
+  const retry = indexNoticeSpotListings(source(week + 3, [row], { refreshIssues: { binance: 'unavailable' } }),
+    { previousListings: JSON.parse(JSON.stringify(stopped.noticeSpotInventory)) });
+  assert.doesNotMatch(exchangeNoticeText(event, retry, { now: at + (week + 3) * 1000 }), /바이낸스\(/, 'a failed stale snapshot cannot resurrect a confirmed delisting');
+  const relisted = indexNoticeSpotListings(source(week + 4, [row]), { previousListings: retry.noticeSpotInventory });
+  assert.match(exchangeNoticeText(event, relisted, { now: at + (week + 4) * 1000 }), /바이낸스\(USDT\)/);
+});
+
+test('retained listing aliases and temporary trading pauses remain available without the original canonical snapshot', () => {
+  const event = { kind: 'upbit_krw_listing', symbols: ['BEAM'], title: '빔(BEAM) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
+  const first = indexNoticeSpotListings({ generatedAt: at / 1000, boards: {
+    upbit: [{ symbol: 'BEAM', englishName: 'Beam' }], binance: [{ symbol: 'BEAMX', pair: 'BEAMX/USDT', englishName: 'Beam' }],
+  } });
+  const failed = indexNoticeSpotListings({ generatedAt: at / 1000 + 86400, boards: { binance: [{ symbol: 'BEAMX', pair: 'BEAMX/USDT', englishName: 'Beam', tradingEnabled: false }] } },
+    { previousListings: JSON.parse(JSON.stringify(first.noticeSpotInventory)) });
+  assert.match(exchangeNoticeText(event, failed, { now: at + 86400000 }), /BEAM\/KRW \| 바이낸스\(USDT·이전 확인\)/);
+});
+
+test('failed cap preparation retries on the next five-minute snapshot without changing the retained source clock', () => {
+  const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
+  const make = (seconds, value) => ({ generatedAt: at / 1000 + seconds, boards: { binance: [{ symbol: 'DIA', pair: 'DIA/USDT', englishName: 'DIA', koreanName: '디아',
+    capSource: 'binance_exact', marketCapKrw: value, capUpdatedAt: at / 1000 + seconds }] } });
+  const first = indexNoticeSpotListings(make(0, 36800000000));
+  const failed = indexNoticeSpotListings(make(10800, null), { previousCaps: first.noticeMarketCaps });
+  assert.equal(failed.noticeMarketCaps.nextAttemptAt, at / 1000 + 11100);
+  assert.equal(failed.noticeMarketCaps.native.get('DIA')[0].observedAt, at / 1000);
+  const recovered = indexNoticeSpotListings(make(11100, 73600000000), { previousCaps: failed.noticeMarketCaps });
+  assert.equal(recovered.noticeMarketCaps.retryNeeded, false);
+  assert.match(exchangeNoticeText(event, recovered, { now: at + 11100000 }), /시총 약 736억원/);
+  const empty = indexNoticeSpotListings(make(0, null));
+  assert.equal(empty.noticeMarketCaps.retryNeeded, true);
+  assert.equal(empty.noticeMarketCaps.nextAttemptAt, at / 1000 + 300);
+  const firstRecovered = indexNoticeSpotListings(make(300, 36800000000), { previousCaps: empty.noticeMarketCaps });
+  assert.match(exchangeNoticeText(event, firstRecovered, { now: at + 300000 }), /시총 약 368억원/);
 });
 
 test('market caps keep the shared native ticker aliases and contract collision checks', () => {

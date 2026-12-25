@@ -191,7 +191,7 @@ test('startup warms the listing index in the background, and only successful cur
   await publish(now, 'coinbase');
   const updated = f.store.formatExchangeNotice(event, now * 1000)[0];
   assert.match(updated, /코인베이스\(USD\)/);
-  assert.doesNotMatch(updated, /바이낸스\(/);
+  assert.match(updated, /바이낸스\(USDT·이전 확인\)/);
 });
 
 test('normal market publications update listing indexes while holding precomputed KRW caps for three hours', async () => {
@@ -209,6 +209,48 @@ test('normal market publications update listing indexes while holding precompute
   await publish(10800, 73600000000);
   assert.notEqual(f.store.noticeSpotCatalog.noticeMarketCaps, capCache);
   assert.match(f.store.formatExchangeNotice(event, (now + 10800) * 1000)[0], /시총 약 736억원/);
+});
+
+test('last-confirmed listing facts survive failed snapshots, process restarts and confirmed delistings without renewing source clocks', async () => {
+  const f = await fixture(), now = Math.floor(Date.now() / 1000), week = now + 7 * 86400;
+  const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: now * 1000, publishedAt: now * 1000 };
+  const row = { symbol: 'DIA', pair: 'DIA/USDT', englishName: 'DIA', koreanName: '디아', marketCapKrw: 36800000000, capSource: 'binance_exact' };
+  const publish = payload => f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify(payload) }));
+  await publish({ generatedAt: now, boards: { binance: [row] } });
+  await publish({ generatedAt: week, boards: { binance: [] }, refreshIssues: { binance: 'unavailable' } });
+  const pending = [], restarted = new BoardStore({ storage: f.storage, waitUntil: task => pending.push(task) }, f.env);
+  await Promise.all(pending);
+  const text = restarted.formatExchangeNotice(event, week * 1000)[0];
+  assert.match(text, /바이낸스\(USDT·이전 확인\)/);
+  assert.match(text, /시총 미확인/);
+  const health = restarted.noticeCatalogHealth(week * 1000), source = health.listings.find(row => row.exchange === 'binance');
+  assert.equal(source.checkedAt, now);
+  assert.equal(source.retained, 1);
+  assert.equal(source.delayed, true);
+  assert.doesNotMatch(JSON.stringify(health), /DIA|36800000000|price|contracts/);
+  await publish({ generatedAt: week + 1, boards: { binance: [] }, spotTradingEnds: { binance: { 'DIA/USDT': { at: week } } } });
+  await publish({ generatedAt: week + 2, boards: { binance: [row] }, refreshIssues: { binance: 'unavailable' } });
+  const nextPending = [], afterDelisting = new BoardStore({ storage: f.storage, waitUntil: task => nextPending.push(task) }, f.env);
+  await Promise.all(nextPending);
+  assert.doesNotMatch(afterDelisting.formatExchangeNotice(event, (week + 2) * 1000)[0], /바이낸스\(/);
+});
+
+test('optional listing inventory persistence failures preserve alerts and recover on a later background preparation', async () => {
+  const f = await fixture(), now = Math.floor(Date.now() / 1000), exec = f.storage.sql.exec;
+  const market = { generatedAt: now, boards: { binance: [{ symbol: 'DIA', pair: 'DIA/USDT', englishName: 'DIA' }] } };
+  f.storage.sql.exec = (query, ...args) => {
+    if (query.startsWith('INSERT INTO notice_spot_catalog_v1')) throw new Error('injected optional cache failure');
+    return exec(query, ...args);
+  };
+  try {
+    const response = await f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify(market) }));
+    assert.equal(response.status, 200);
+    assert.equal(f.store.noticeCatalogHealth().persistenceError, true);
+  } finally { f.storage.sql.exec = exec; }
+  f.store.updateNoticeSpotIndex(await f.store.readMarketData());
+  assert.equal(f.store.noticeCatalogHealth().persistenceError, false);
+  assert.equal(f.store.readNoticeSpotInventory().binance.rows[0].symbol, 'DIA');
 });
 
 test('listing source coalesces bounded official reads, caches them, and cannot be invoked with a user session', async () => {
@@ -1640,6 +1682,8 @@ test("comparison health is bounded, records real transitions and requires a fres
     const history = await (await f.request('/api/admin/refresh-history', 'POST', { adminPassword: f.adminPassword }, token)).json();
     assert.equal(history.comparisonHealth.counts.ok, 1);
     assert.equal(history.comparisonHealth.events.length, 2);
+    assert.equal(history.listingAlertHealth.version, 1);
+    assert.ok(Array.isArray(history.listingAlertHealth.listings));
   }
 });
 
@@ -1899,7 +1943,7 @@ test("resource monitoring refreshes shared sources and cannot promote old snapsh
   } } };
   f.store.readMarketData = async () => market;
   const read = async () => (await (await f.store.probeComparisonSource('resources')).json()).sourceChecks;
-  assert.deepEqual(await read(), { l1fees: true, l2fees: true, news: true, telegram: false, market_snapshot: true, futures_listings: true, defillama: true });
+  assert.deepEqual(await read(), { l1fees: true, l2fees: true, news: true, telegram: false, market_snapshot: true, futures_listings: true, defillama: true, notice_catalog: false, notice_market_caps: false });
   const catalog = market.futuresListings.binance;
   for (const invalid of [{ observedAt: now / 1000 - 12 * 3600 }, { quoteAsset: 'USDC' }, { error: 'fetch_failed' }, { assets: {} }, { links: {} }]) {
     market.futuresListings.binance = { ...catalog, ...invalid };

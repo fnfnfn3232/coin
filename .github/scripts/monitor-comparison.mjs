@@ -37,6 +37,9 @@ try {
   for (const key of ['news', 'telegram', 'l1fees', 'l2fees', 'market_snapshot', 'futures_listings', 'defillama']) {
     report.sourceChecks[key] = resources.sourceChecks?.[key] === true;
   }
+  if (resources.listingAlertHealth?.version === 1) for (const key of ['notice_catalog', 'notice_market_caps']) {
+    report.sourceChecks[key] = resources.sourceChecks?.[key] === true;
+  }
 } catch (_error) {
   for (const key of ['news', 'telegram', 'l1fees', 'l2fees', 'market_snapshot', 'futures_listings', 'defillama']) report.sourceChecks[key] = false;
 }

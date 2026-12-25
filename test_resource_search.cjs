@@ -465,7 +465,10 @@ async function main() {
         { at: historyNow - 20, kind: 'fallback', component: 'upbit_notices' },
         { at: historyNow - 30, kind: 'maintenance', component: 'pipeline', commit: 'a'.repeat(40), title: '<img src=x onerror=window.historyXss=1>', detail: '검증된 개발 수정' },
         ...Array.from({ length: 24 }, (_, index) => ({ at: historyNow - 60 - index * 60, kind: 'recovered', component: 'binance' })),
-      ] }, comparisonHealth: { checkedAt: historyNow * 1000, counts: { delayed: 1 }, activeAlerts: 1, newAlerts: 1,
+      ] }, listingAlertHealth: { version: 1, listings: [{ exchange: 'binance', checkedAt: historyNow - 7200, attemptedAt: historyNow, count: 400, retained: 400, delayed: true },
+        { exchange: 'coinbase', checkedAt: historyNow, count: 300, retained: 0, delayed: false }],
+        caps: { preparedAt: historyNow - 10800, nextAttemptAt: historyNow + 300, count: 1200, previous: 12, expired: 5, delayed: true } },
+      comparisonHealth: { checkedAt: historyNow * 1000, counts: { delayed: 1 }, activeAlerts: 1, newAlerts: 1,
         rows: [['upbit', 'BTC', 'delayed', 'coinbase']],
         sourceChecks: { binance_futures: true, coinbase_futures: false, bybit_futures: true, news: true, l1fees: false, l2fees: true, market_snapshot: true, defillama: true, apywa: true },
         events: [{ at: historyNow * 1000, kind: 'attention', newAlerts: 1, counts: { delayed: 1 }, sourceChecks: { l1fees: false } }] } };
@@ -543,6 +546,11 @@ async function main() {
     assert.match(await page.locator('#refreshHistorySubtitle').textContent(), /한국시간/);
     const snapshotStatus = page.locator('.refresh-history-status').filter({ has: page.getByRole('heading', { name: '조회 시점 상태', exact: true }) });
     assert.match(await snapshotStatus.textContent(), /코인베이스 선물.*자동 재시도 중/);
+    const noticeStatus = page.locator('[data-notice-catalog-status]');
+    assert.match(await noticeStatus.textContent(), /바이낸스 · 갱신 지연 · 기존 목록 유지/);
+    assert.match(await noticeStatus.textContent(), /코인베이스 · 정상/);
+    assert.match(await noticeStatus.textContent(), /유효 시총 1200개 · 이전 확인 12개 · 만료 5개/);
+    assert.match(await noticeStatus.textContent(), /다음 확인/);
     const comparisonStatus = page.locator('.refresh-history-status').filter({ hasText: '시세·자료 전체 자동 점검' });
     assert.match(await comparisonStatus.textContent(), /지속 장애 1개.*신규 알림 대상 1개/);
     assert.match(await comparisonStatus.textContent(), /지속 장애 알림 대상 확인/);

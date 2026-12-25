@@ -3216,10 +3216,69 @@ export class BoardStore {
 
   async alarm() { await this.fastNotices.sync({ background: true }); }
 
+  readNoticeSpotInventory() {
+    if (this.noticeSpotInventory) return this.noticeSpotInventory;
+    this.state.storage.sql.exec('CREATE TABLE IF NOT EXISTS notice_spot_catalog_v1(exchange TEXT PRIMARY KEY, generation INTEGER NOT NULL, data_json TEXT NOT NULL)');
+    const result = {}, serialized = new Map();
+    for (const row of this.state.storage.sql.exec('SELECT exchange, data_json FROM notice_spot_catalog_v1').toArray()) {
+      if (!['binance', 'coinbase', 'robinhood', 'bybit', 'bitget', 'gateio'].includes(row.exchange) || typeof row.data_json !== 'string' || row.data_json.length > 1500000) continue;
+      try {
+        const record = JSON.parse(row.data_json);
+        if (record.version !== 1 || !Array.isArray(record.rows) || record.rows.length > 10000 || !Number.isFinite(record.generation)) continue;
+        result[row.exchange] = record; serialized.set(row.exchange, row.data_json);
+      } catch { /* An invalid derived record is rebuilt from the protected snapshot. */ }
+    }
+    this.noticeInventorySerialized = serialized;
+    this.noticeSpotInventory = result;
+    return result;
+  }
+
+  persistNoticeSpotInventory() {
+    if (!this.noticeSpotInventory) return;
+    try {
+      for (const [exchange, record] of Object.entries(this.noticeSpotInventory)) {
+        const serialized = JSON.stringify(record);
+        if (this.noticeInventorySerialized?.get(exchange) === serialized) continue;
+        if (new TextEncoder().encode(serialized).byteLength > 1500000) throw new Error('notice_inventory_limit');
+        this.state.storage.sql.exec('INSERT INTO notice_spot_catalog_v1(exchange, generation, data_json) VALUES (?, ?, ?) ON CONFLICT(exchange) DO UPDATE SET generation = excluded.generation, data_json = excluded.data_json WHERE excluded.generation >= notice_spot_catalog_v1.generation',
+          exchange, record.generation, serialized);
+        this.noticeInventorySerialized.set(exchange, serialized);
+      }
+      this.noticeInventoryPersistError = false;
+    } catch { this.noticeInventoryPersistError = true; }
+  }
+
   updateNoticeSpotIndex(market) {
     if (Number(this.noticeSpotCatalog?.generatedAt) > Number(market?.generatedAt)) return;
-    try { this.noticeSpotCatalog = indexNoticeSpotListings(market, { previousCaps: this.noticeSpotCatalog?.noticeMarketCaps }); }
-    catch { /* Retain the previous source clock if optional index preparation fails. */ }
+    try {
+      const next = indexNoticeSpotListings(market, { previousCaps: this.noticeSpotCatalog?.noticeMarketCaps, previousListings: this.readNoticeSpotInventory() });
+      if (!next) return;
+      this.noticeSpotCatalog = next;
+      this.noticeSpotInventory = next.noticeSpotInventory;
+      this.persistNoticeSpotInventory();
+      this.noticeIndexError = false;
+    } catch { this.noticeIndexError = true; }
+  }
+
+  noticeCatalogHealth(now = Date.now()) {
+    const value = this.noticeSpotCatalog, clock = now / 1000;
+    const listings = ['binance', 'coinbase', 'robinhood', 'bybit', 'bitget', 'gateio'].map(exchange => {
+      const record = value?.noticeSpotInventory?.[exchange];
+      const rows = record?.rows || [];
+      return { exchange, checkedAt: Number(record?.checkedAt) || 0, attemptedAt: Number(record?.attemptedAt) || 0, count: rows.length,
+        retained: rows.filter(row => row.listingRetained).length,
+        delayed: !record?.checkedAt || record.delayed || clock - record.checkedAt > 1800 || record.checkedAt > clock + 60 };
+    });
+    const caps = value?.noticeMarketCaps;
+    const records = [...(caps?.native?.values() || [])].flat();
+    const valid = records.filter(row => row.observedAt > 0 && row.observedAt <= clock + 60 && clock - row.observedAt <= 21600);
+    const nextAt = Number(caps?.nextAttemptAt) || 0;
+    return { version: 1, checkedAt: clock, snapshotAt: Number(value?.generatedAt) || 0,
+      indexError: Boolean(this.noticeIndexError), persistenceError: Boolean(this.noticeInventoryPersistError), listings,
+      caps: { preparedAt: Number(caps?.preparedAt) || 0, nextAttemptAt: nextAt, intervalSeconds: 10800, maxAgeSeconds: 21600,
+        count: new Set(valid.map(row => row.symbol)).size, previous: new Set(valid.filter(row => row.previous || clock - row.observedAt > 10800).map(row => row.symbol)).size,
+        expired: new Set(records.filter(row => clock - row.observedAt > 21600).map(row => row.symbol)).size,
+        delayed: !valid.length || !nextAt || clock > nextAt + 900 || Boolean(caps?.retryNeeded) } };
   }
 
   formatExchangeNotice(event, now = Date.now()) {
@@ -4515,7 +4574,7 @@ export class BoardStore {
     if (denied) return denied;
     const payload = await this.readMarketData();
     if (!payload) return jsonResponse({ error: "market_data_not_ready" }, 404, this.env);
-    return jsonResponse({ generatedAt: payload.generatedAt, refreshHealth: payload.refreshHealth || {},
+    return jsonResponse({ generatedAt: payload.generatedAt, refreshHealth: payload.refreshHealth || {}, listingAlertHealth: this.noticeCatalogHealth(),
       comparisonHealth: await this.state.storage.get("comparison-health-v1") || null }, 200, this.env);
   }
 
@@ -4529,7 +4588,7 @@ export class BoardStore {
         && /^[A-Z0-9]{1,40}$/.test(row[1]) && states.has(row[2]) && (row[3] === "" || boards.has(row[3])))
       || new Set(body.rows.map(row => `${row[0]}:${row[1]}`)).size !== body.rows.length
       || typeof sourceChecks !== "object" || Array.isArray(sourceChecks)
-      || Object.entries(sourceChecks).some(([key, value]) => !["binance_futures", "coinbase_futures", "bybit_futures", "futures_listings", "news", "telegram", "l1fees", "l2fees", "market_snapshot", "defillama"].includes(key) || typeof value !== "boolean")) {
+      || Object.entries(sourceChecks).some(([key, value]) => !["binance_futures", "coinbase_futures", "bybit_futures", "futures_listings", "news", "telegram", "l1fees", "l2fees", "market_snapshot", "defillama", "notice_catalog", "notice_market_caps"].includes(key) || typeof value !== "boolean")) {
       return jsonResponse({ error: "invalid_comparison_health" }, 400, this.env);
     }
     const checkedAt = Date.now();
@@ -5017,6 +5076,10 @@ export class BoardStore {
           && Date.now() - status.lastSuccessAt <= 30 * 60000;
       });
       const market = await this.readMarketData();
+      if (market) this.updateNoticeSpotIndex(market);
+      const notices = this.noticeCatalogHealth();
+      sourceChecks.notice_catalog = !notices.indexError && !notices.persistenceError && notices.listings.every(row => !row.delayed);
+      sourceChecks.notice_market_caps = !notices.indexError && !notices.caps.delayed;
       const current = market?.generatedAt > 0 && market.generatedAt * 1000 <= Date.now() + 5000 && Date.now() - market.generatedAt * 1000 <= 30 * 60000;
       sourceChecks.market_snapshot = Boolean(current);
       sourceChecks.futures_listings = ["binance", "bybit", "okx", "coinbase", "bitget", "gateio"].every(exchange => {
@@ -5032,7 +5095,7 @@ export class BoardStore {
           && component.lastSuccessAt * 1000 <= Date.now() + 5000
           && Date.now() - component.lastSuccessAt * 1000 <= 30 * 60000);
       }
-      return jsonResponse({ implementation: 7, exchange, sourceChecks }, 200, this.env);
+      return jsonResponse({ implementation: 7, exchange, sourceChecks, listingAlertHealth: notices }, 200, this.env);
     }
     if (exchange === "coinbase_futures") {
       const response = await this.handleCoinbaseFuturesRequest();
@@ -5417,6 +5480,7 @@ export class BoardStore {
       ["adminLogs", () => this.readAdminLogs()], ["usageStats", () => this.readUsageStats()],
       ["news", () => this.readNewsStore()], ["marketData", () => this.readMarketData()],
       ["exchangeHistory", () => this.readExchangeHistory()],
+      ["noticeSpotInventory", () => this.readNoticeSpotInventory()],
     ];
     let first = true;
     for (const [name, read] of sections) {

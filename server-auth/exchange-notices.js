@@ -551,14 +551,14 @@ const NOTICE_SPOT_EXCHANGES = [['binance', '바이낸스', 'USDT'], ['coinbase',
 const NOTICE_CAP_INTERVAL_SECONDS = 3 * 3600;
 const NOTICE_CAP_MAX_AGE_SECONDS = 6 * 3600;
 
-export function indexNoticeSpotListings(market, { previousCaps = null } = {}) {
+export function indexNoticeSpotListings(market, { previousCaps = null, previousListings = null } = {}) {
   if (!market?.boards) return null;
   const identity = globalThis.BlockscopeComparisonIdentity;
   const index = { native: new Map(), asset: new Map(), canonical: new Map(), available: new Set() };
   const append = (map, key, row) => { if (!map.has(key)) map.set(key, []); map.get(key).push(row); };
   const compact = (row, info, board) => {
     const value = Object.fromEntries(['symbol', 'compareSymbol', 'pair', 'exchange', 'englishName', 'koreanName', 'nameKeys',
-      'coingeckoId', 'marketIdentityVerified', 'assetIdentityConflict', 'paprikaId', 'spotTradingStartAt', 'spotTradingEndAt', 'spotListingDate']
+      'coingeckoId', 'marketIdentityVerified', 'assetIdentityConflict', 'paprikaId', 'spotTradingStartAt', 'spotTradingEndAt', 'spotListingDate', 'listingObservedAt', 'listingRetained']
       .filter(key => row[key] !== undefined).map(key => [key, row[key]]));
     // Preserve identity evidence without retaining descriptions, prices or the full snapshot.
     value.comparisonIdentity = { contracts: identity?.contracts(row, info, board) || row.comparisonIdentity?.contracts || [] };
@@ -571,24 +571,66 @@ export function indexNoticeSpotListings(market, { previousCaps = null } = {}) {
     if (row || info?.englishName) index.canonical.set(symbol, compact({ ...info, ...row, symbol,
       koreanName: row?.koreanName || info?.koreanName }, info, 'upbit'));
   }
+  const generation = Number(market.generatedAt) || 0, inventory = {};
   for (const [exchange, , quote] of NOTICE_SPOT_EXCHANGES) {
-    const rows = market.boards[exchange];
-    if (!Array.isArray(rows) || !rows.length) continue;
-    index.available.add(exchange);
+    const rows = Array.isArray(market.boards[exchange]) ? market.boards[exchange] : [];
+    const old = previousListings?.[exchange];
+    const removed = { ...(old?.removed || {}) };
+    const status = market.spotMarketStatus?.[exchange];
+    const failed = !rows.length || Boolean(status?.listingsError || status?.usePublicFeed || market.refreshIssues?.[exchange]
+      || market.refreshIssues?.[`${exchange}_spot`] || exchange === 'robinhood' && market.robinhoodRefresh?.error?.startsWith('robinhood_listings_failed'));
+    const retained = new Map((Array.isArray(old?.rows) ? old.rows : []).filter(row => row?.pair === `${row.symbol}/${quote}`)
+      .map(row => [row.pair, { ...row, listingRetained: true }]));
+    const baseline = new Map(retained), observed = new Set(), conflicts = new Set();
+    const endings = market.spotTradingEnds?.[exchange] || {};
+    const scheduled = market.scheduledDelistings?.[exchange] || {};
+    const endAt = row => {
+      const exact = Number(endings[row.pair]?.at || row.spotTradingEndAt);
+      if (exact > 0 && Number.isFinite(exact)) return exact;
+      const deadline = scheduled[row.symbol]?.deadline;
+      return /^\d{4}-\d{2}-\d{2}$/.test(deadline || '') ? Date.parse(`${deadline}T23:59:59Z`) / 1000 : 0;
+    };
     for (const row of rows) {
       if (!noticeSymbol(row?.symbol) || row.exchange && row.exchange !== exchange || row.pair !== `${row.symbol}/${quote}`
         || row.contractId || row.contractType || row.assetIdentityConflict || row.tradingEnabled === false) continue;
+      if (observed.has(row.pair)) {
+        conflicts.add(row.pair);
+        if (baseline.has(row.pair)) retained.set(row.pair, baseline.get(row.pair)); else retained.delete(row.pair);
+        continue;
+      }
+      observed.add(row.pair);
+      const end = endAt(row);
+      if (end > 0 && end <= generation) { removed[row.pair] = Math.max(removed[row.pair] || 0, end); retained.delete(row.pair); continue; }
+      if (removed[row.pair]) {
+        if (failed || generation <= removed[row.pair]) continue;
+        delete removed[row.pair];
+      }
       const candidate = compact(row, market.coinInfo?.[row.symbol], exchange);
-      candidate.spotTradingEndAt = row.spotTradingEndAt || market.spotTradingEnds?.[exchange]?.[row.pair]?.at;
-      append(index.native, `${exchange}:${row.symbol}`, candidate);
-      const asset = identity?.symbol(row, exchange) || row.symbol;
+      candidate.spotTradingEndAt = end || (failed ? retained.get(row.pair)?.spotTradingEndAt : undefined);
+      candidate.listingObservedAt = failed ? retained.get(row.pair)?.listingObservedAt || 0 : generation;
+      candidate.listingRetained = failed;
+      retained.set(row.pair, candidate);
+    }
+    for (const [pair, row] of retained) {
+      const end = endAt(row);
+      if (end > 0) row.spotTradingEndAt = end;
+      if (end > 0 && end <= generation) { retained.delete(pair); removed[pair] = Math.max(removed[pair] || 0, end); }
+    }
+    inventory[exchange] = { version: 1, generation, checkedAt: failed || conflicts.size ? Number(old?.checkedAt) || 0 : generation,
+      attemptedAt: generation, delayed: failed || conflicts.size > 0, rows: [...retained.values()], removed };
+    if (retained.size) index.available.add(exchange);
+    for (const candidate of retained.values()) {
+      const symbol = candidate.symbol;
+      append(index.native, `${exchange}:${symbol}`, candidate);
+      const asset = identity?.symbol(candidate, exchange) || symbol;
+      if (asset !== symbol && !index.canonical.has(asset)) index.canonical.set(asset, { ...candidate, symbol: asset, exchange: 'upbit', pair: `${asset}/KRW` });
       append(index.asset, `${exchange}:${asset}`, candidate);
     }
   }
   const preparedAt = Number(market.generatedAt) || 0;
   let caps = previousCaps;
   if (!caps || !(caps.native instanceof Map) || !(caps.asset instanceof Map) || !Number.isFinite(caps.preparedAt) || caps.preparedAt <= 0 || caps.preparedAt > preparedAt + 60
-    || preparedAt - caps.preparedAt >= NOTICE_CAP_INTERVAL_SECONDS) {
+    || preparedAt >= (caps.nextAttemptAt || caps.preparedAt + NOTICE_CAP_INTERVAL_SECONDS)) {
     caps = { preparedAt, native: new Map(), asset: new Map() };
     const seen = new Set(), positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
     const eokFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
@@ -623,9 +665,13 @@ export function indexNoticeSpotListings(market, { previousCaps = null } = {}) {
       if (!seen.has(`${record.exchange}:${record.symbol}`) && record.observedAt > 0 && record.observedAt <= preparedAt + 60
         && preparedAt - record.observedAt <= NOTICE_CAP_MAX_AGE_SECONDS) add({ ...record, previous: true });
     }
+    const records = [...caps.native.values()].flat();
+    caps.retryNeeded = !records.length || records.some(row => row.previous);
+    const earliestExpiry = records.length ? Math.min(...records.map(row => row.observedAt + NOTICE_CAP_MAX_AGE_SECONDS)) : Infinity;
+    caps.nextAttemptAt = Math.min(preparedAt + (caps.retryNeeded ? 300 : NOTICE_CAP_INTERVAL_SECONDS), Math.max(preparedAt + 300, earliestExpiry));
   }
   return { generatedAt: market.generatedAt, spotMarketStatus: market.spotMarketStatus,
-    robinhoodRefresh: { error: market.robinhoodRefresh?.error }, noticeSpotIndex: index, noticeMarketCaps: caps };
+    robinhoodRefresh: { error: market.robinhoodRefresh?.error }, noticeSpotIndex: index, noticeSpotInventory: inventory, noticeMarketCaps: caps };
 }
 
 function noticeKoreanName(event, symbol, fallback) {
@@ -641,7 +687,7 @@ function noticeAssetIdentity(event, symbol, index) {
 function noticeSpotListings(event, source, now) {
   const market = source?.noticeSpotIndex ? source : indexNoticeSpotListings(source);
   const age = now - Number(market?.generatedAt) * 1000;
-  if (!Number.isFinite(age) || age < -60000 || age > 6 * 3600000) return {};
+  if (!market?.noticeSpotIndex) return {};
   const identity = globalThis.BlockscopeComparisonIdentity, result = {};
   const index = market.noticeSpotIndex;
   for (const symbol of event.symbols) {
@@ -650,7 +696,7 @@ function noticeSpotListings(event, source, now) {
     const labels = []; let incomplete = false;
     for (const [exchange, label, quote] of NOTICE_SPOT_EXCHANGES) {
       const status = market.spotMarketStatus?.[exchange];
-      const previous = age > 30 * 60000 || status?.usePublicFeed || status?.listingsError
+      const previous = !Number.isFinite(age) || age < -60000 || age > 30 * 60000 || status?.usePublicFeed || status?.listingsError
         || (exchange === 'robinhood' && market.robinhoodRefresh?.error?.startsWith('robinhood_listings_failed'));
       if (!index.available.has(exchange)) { incomplete = true; continue; }
       if (previous) incomplete = true;
@@ -659,6 +705,7 @@ function noticeSpotListings(event, source, now) {
       const matches = rows.filter(row => {
         if (!row || row.exchange && row.exchange !== exchange || row.pair !== `${row.symbol}/${quote}`
           || row.contractId || row.contractType || row.assetIdentityConflict || row.tradingEnabled === false) return false;
+        if (Number(row.listingObservedAt) > now / 1000 + 60) return false;
         if (row.symbol !== symbol && !(canonical?.englishName && identity && identity.symbol(row, exchange) === assetKey)) return false;
         const end = Number(row.spotTradingEndAt || market.spotTradingEnds?.[exchange]?.[row.pair]?.at);
         if (end > 0 && end * 1000 <= now) return false;
@@ -669,7 +716,7 @@ function noticeSpotListings(event, source, now) {
           { baseBoard: 'upbit', referenceBoard: exchange });
         return row.symbol === symbol;
       });
-      if (matches.length === 1) labels.push(`${label}(${quote}${previous ? '·이전 확인' : ''})`);
+      if (matches.length === 1) labels.push(`${label}(${quote}${previous || matches[0].listingRetained ? '·이전 확인' : ''})`);
       else if (matches.length > 1) incomplete = true;
     }
     result[symbol] = labels.length ? labels.join(' · ') + (incomplete ? ' · 일부 미확인' : '') : '해외 현물 미확인';
