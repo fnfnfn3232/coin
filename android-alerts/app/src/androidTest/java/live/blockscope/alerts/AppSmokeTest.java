@@ -14,6 +14,10 @@ import java.io.FileOutputStream;
 import java.util.UUID;
 import org.json.JSONObject;
 import org.junit.Test;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.rules.TestWatcher;
+import org.junit.runner.Description;
 import org.junit.runner.RunWith;
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
@@ -30,6 +34,18 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class AppSmokeTest {
+    @Before public void unlockTestDevice() throws Exception {
+        shell("input keyevent KEYCODE_WAKEUP");
+        shell("wm dismiss-keyguard");
+        shell("input keyevent KEYCODE_HOME");
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+    }
+    @Rule public TestWatcher failureEvidence = new TestWatcher() {
+        @Override protected void failed(Throwable error, Description test) {
+            try { screenshot("failure-" + test.getMethodName()); }
+            catch (Exception ignored) { }
+        }
+    };
     private void screenshot(String name) throws Exception {
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
         Bitmap bitmap = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
