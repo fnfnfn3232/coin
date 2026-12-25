@@ -4919,7 +4919,7 @@ export class BoardStore {
     return jsonResponse(payload, comparisonFxUsable(payload) ? 200 : 503, this.env);
   }
 
-  async probeComparisonSource(exchange) {
+  async probeComparisonSource(exchange, testSymbol = "") {
     if (exchange === "upbit_listing_source") {
       if (this.upbitListingSourceRetryAt > Date.now()) return jsonResponse({
         error: "upbit_listing_source_unavailable", reason: "notice_http_429" }, 503, this.env);
@@ -4993,9 +4993,20 @@ export class BoardStore {
       return jsonResponse({ introduction, totalNews: news.total, pageItems }, 200, this.env);
     }
     if (exchange === "notification_health" || exchange === "notification_test") {
+      if (testSymbol && (exchange !== "notification_test" || !/^[A-Z0-9]{1,30}$/.test(testSymbol))) return jsonResponse({ error: "invalid_notification_test_symbol" }, 400, this.env);
       try {
-        return jsonResponse({ implementation: 7, exchange, notificationHealthVersion: 1,
-          ...await manageChainAlerts(this.state.storage, this.env, exchange === "notification_test" ? "diagnostic-test" : "health") }, 200, this.env);
+        let diagnosticText = "";
+        if (testSymbol) {
+          const market = await this.readMarketData();
+          if (market) this.updateNoticeSpotIndex(market);
+          const now = Date.now();
+          const parts = this.formatExchangeNotice({ kind: "upbit_krw_listing", symbols: [testSymbol],
+            title: `${testSymbol} 원화 상장 알림 형식 확인용 가상 예시`, url: "https://www.upbit.com/service_center/notice", detectedAt: now }, now);
+          diagnosticText = "[테스트 · 실제 상장 공지 아님]\n" + parts[0];
+        }
+        return jsonResponse({ implementation: 7, exchange, notificationHealthVersion: 1, listingTestVersion: 1,
+          ...(testSymbol ? { testSymbol } : {}),
+          ...await manageChainAlerts(this.state.storage, this.env, exchange === "notification_test" ? "diagnostic-test" : "health", {}, fetch, Date.now(), { diagnosticText }) }, 200, this.env);
       } catch (error) {
         return jsonResponse({ implementation: 7, exchange, notificationHealthVersion: 1, ok: false,
           error: /^(telegram_[a-z_]+|alert_secret_unavailable)$/.test(error.message) ? error.message : "telegram_unavailable" }, 503, this.env);
@@ -6557,7 +6568,7 @@ export class BoardStore {
       && url.pathname === "/api/market-data"
       && request.headers.get("X-Market-Data-Sync") === "1"
     ) {
-      if (url.searchParams.has("probeComparison")) return this.probeComparisonSource(url.searchParams.get("probeComparison"));
+      if (url.searchParams.has("probeComparison")) return this.probeComparisonSource(url.searchParams.get("probeComparison"), url.searchParams.get("testSymbol") || "");
       return this.recordApiResponse(await this.handleMarketDataRequest(request, url, true));
     }
 

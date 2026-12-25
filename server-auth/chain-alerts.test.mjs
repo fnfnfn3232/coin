@@ -46,7 +46,7 @@ function fixture() {
       : method === "getUpdates" ? updates : { message_id: calls.length, chat: { id: Number(body.chat_id) } };
     return Response.json({ ok: true, result });
   };
-  const run = (action, body = {}) => manageChainAlerts(storage, env, action, body, fetcher, now);
+  const run = (action, body = {}, options = {}) => manageChainAlerts(storage, env, action, body, fetcher, now, options);
   const connect = async () => {
     await run("setup", { botToken: token });
     const config = await storage.get("chain-alert-config-v1");
@@ -109,6 +109,22 @@ test("notification diagnostics verify the bot without exposing secrets and expli
   assert.equal(f.calls.filter(c => c.method === "sendMessage").length, 1);
   await f.run("enabled", { enabled: false });
   await assert.rejects(() => f.run("diagnostic-test"), /telegram_start_required/);
+});
+
+test("listing diagnostics keep the existing recipient and cooldown while ordinary test requests cannot supply message text", async () => {
+  const f = fixture(); await f.connect(); f.calls.length = 0;
+  const diagnosticText = "[테스트 · 실제 상장 공지 아님]\nGUN/KRW | 바이낸스(USDT) | 시총 약 100억원";
+  await assert.rejects(() => f.run("diagnostic-test", {}, { diagnosticText: "unmarked" }), /telegram_invalid_request/);
+  assert.equal(f.calls.length, 0);
+  const before = await f.storage.get("chain-alert-exchange-state-v1");
+  assert.equal((await f.run("diagnostic-test", {}, { diagnosticText })).testSent, true);
+  assert.equal((await f.run("diagnostic-test", {}, { diagnosticText })).testSent, false);
+  const sent = f.calls.filter(call => call.method === "sendMessage");
+  assert.equal(sent.length, 1); assert.equal(sent[0].body.text, diagnosticText); assert.equal(sent[0].body.chat_id, "12345");
+  assert.deepEqual(await f.storage.get("chain-alert-exchange-state-v1"), before);
+  await f.run("test", { diagnosticText, chatId: "another-recipient" });
+  const ordinary = f.calls.filter(call => call.method === "sendMessage").at(-1);
+  assert.equal(ordinary.body.text, "블록 감시·거래소 공지 테스트 알림입니다."); assert.equal(ordinary.body.chat_id, "12345");
 });
 
 test("one chain alert covers all current KRW coins; seed, repeated samples and restarts cannot duplicate a delivery", async () => {

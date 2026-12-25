@@ -7,6 +7,10 @@ on:
         description: Send one fixed diagnostic message to the already paired bot
         type: boolean
         default: false
+      test_symbol:
+        description: Optional ticker for a clearly marked listing-format test
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -33,6 +37,8 @@ jobs:
         run: node .github/scripts/check-notifications.mjs
       - name: Send explicit diagnostic message
         if: inputs.send_test == true
+        env:
+          NOTIFICATION_TEST_SYMBOL: ${{ inputs.test_symbol }}
         run: node .github/scripts/check-notifications.mjs --send-test
       - name: Inspect live chain coverage without sending a message
         if: "!cancelled()"

@@ -15,6 +15,7 @@ const {
   default: worker,
   BoardStore,
   ChainProbe,
+  manageChainAlerts,
   createMemberPasswordCredentials,
   createSessionToken,
   getEmailOtpHash,
@@ -164,6 +165,43 @@ test('listing Telegram enrichment uses only the prepared in-memory index and nev
       assert.match(f.store.formatExchangeNotice(event, now)[0], /DIA\/KRW \| 해외 현물 미확인/);
       assert.equal(reads, 0);
     } finally { f.storage.get = get; }
+  } finally { globalThis.fetch = original; }
+});
+
+test('a symbol diagnostic uses the production prepared formatter, is visibly synthetic, sends once and cannot advance announcement cursors', async () => {
+  const f = await fixture(), original = globalThis.fetch, now = Date.now(), calls = [];
+  const token = '12345678:' + 'x'.repeat(35);
+  globalThis.fetch = async (url, options) => {
+    assert.ok(String(url).startsWith(`https://api.telegram.org/bot${token}/`), 'no upstream market API is consulted for the test');
+    const method = String(url).split('/').at(-1), body = JSON.parse(options.body); calls.push({ method, body });
+    const config = await f.storage.get('chain-alert-config-v1');
+    const result = method === 'getMe' ? { is_bot: true, username: 'ListingTestBot' } : method === 'getWebhookInfo' ? { url: '' }
+      : method === 'getUpdates' ? [{ message: { date: Math.floor(Date.now() / 1000), text: `/start chain_${config.pairNonce}`, chat: { type: 'private', id: 12345 }, from: { id: 12345 } } }]
+        : { message_id: calls.length, chat: { id: Number(body.chat_id) } };
+    return Response.json({ ok: true, result });
+  };
+  try {
+    await manageChainAlerts(f.storage, f.env, 'setup', { botToken: token });
+    await manageChainAlerts(f.storage, f.env, 'connect');
+    await f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify({ generatedAt: now / 1000, boards: {
+      binance: [{ symbol: 'GUN', pair: 'GUN/USDT', englishName: 'GUNZ', marketCapKrw: 10000000000, capSource: 'binance_exact' }],
+    } }) }));
+    calls.length = 0;
+    const keys = ['chain-alert-cursor-v1', 'chain-alert-exchange-state-v1', 'chain-alert-halt-state-v1'];
+    const before = await Promise.all(keys.map(key => f.storage.get(key)));
+    assert.equal((await f.store.probeComparisonSource('notification_test', 'GUN/USDT')).status, 400);
+    assert.equal((await f.store.probeComparisonSource('notification_health', 'GUN')).status, 400);
+    assert.equal(calls.length, 0);
+    const result = await (await f.store.probeComparisonSource('notification_test', 'GUN')).json();
+    assert.equal(result.listingTestVersion, 1); assert.equal(result.testSymbol, 'GUN'); assert.equal(result.testSent, true);
+    const sent = calls.filter(call => call.method === 'sendMessage'); assert.equal(sent.length, 1);
+    assert.match(sent[0].body.text, /^\[테스트 · 실제 상장 공지 아님\]/);
+    assert.match(sent[0].body.text, /GUN\/KRW \| 바이낸스\(USDT\).*시총 약 100억원/);
+    assert.equal(sent[0].body.parse_mode, undefined);
+    assert.deepEqual(await Promise.all(keys.map(key => f.storage.get(key))), before);
+    assert.equal((await (await f.store.probeComparisonSource('notification_test', 'GUN')).json()).testSent, false);
+    assert.equal(calls.filter(call => call.method === 'sendMessage').length, 1);
+    assert.equal((await f.rawRequest('/api/market-data?probeComparison=notification_test&testSymbol=GUN', 'GET', undefined, f.adminToken, { 'X-Market-Data-Sync': '1' })).status, 401);
   } finally { globalThis.fetch = original; }
 });
 

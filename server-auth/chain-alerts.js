@@ -128,7 +128,8 @@ export async function chainAlertStatus(storage, now = Date.now()) {
     pairUntil: config?.pairUntil || 0, pending, lastSentAt: config?.lastSentAt || 0, lastError: config?.lastError || "" };
 }
 
-export async function manageChainAlerts(storage, env, action, body = {}, fetcher = fetch, now = Date.now()) {
+export async function manageChainAlerts(storage, env, action, body = {}, fetcher = fetch, now = Date.now(), { diagnosticText = "" } = {}) {
+  if (diagnosticText && (typeof diagnosticText !== "string" || !diagnosticText.startsWith("[테스트 · 실제 상장 공지 아님]\n") || diagnosticText.length > 3500)) throw failure("telegram_invalid_request");
   if (action === "status") return chainAlertStatus(storage, now);
   if (action === "setup") {
     const token = String(body.botToken || "").trim();
@@ -158,7 +159,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
         await tx.put("chain-alert-diagnostic-test-v1", { configId: config.id, at: now });
         return true;
       });
-      if (reserved) { await manageChainAlerts(storage, env, "test", {}, fetcher, now); sent = true; }
+      if (reserved) { await manageChainAlerts(storage, env, "test", {}, fetcher, now, { diagnosticText }); sent = true; }
     }
     return { ok: true, configured: true, connected: Boolean(config.chatId), enabled: config.enabled === true, testSent: sent,
       pending: (await chainAlertStatus(storage, now)).pending, checkedAt: now };
@@ -187,7 +188,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
   }
   if (action === "test") {
     if (!config.chatId) throw failure("telegram_start_required");
-    await telegram(await openToken(config, env), "sendMessage", { chat_id: config.chatId, text: "블록 감시·거래소 공지 테스트 알림입니다.", link_preview_options: { is_disabled: true } }, fetcher);
+    await telegram(await openToken(config, env), "sendMessage", { chat_id: config.chatId, text: diagnosticText || "블록 감시·거래소 공지 테스트 알림입니다.", link_preview_options: { is_disabled: true } }, fetcher);
   } else if (action !== "enabled") throw failure("telegram_invalid_request");
   if (action === "enabled" && (typeof body.enabled !== "boolean" || body.enabled && !config.chatId)) throw failure("telegram_start_required");
   await storage.transaction(async tx => {
