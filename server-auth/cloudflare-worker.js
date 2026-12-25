@@ -3,7 +3,7 @@ import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
 import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";
-import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";
+import { collectExchangeNotices, exchangeNoticeText, indexNoticeSpotListings, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";
 import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
@@ -3211,15 +3211,19 @@ export class BoardStore {
     this.fastNotices = new FastExchangeNotices(state, env, (source, rows, now, transport) => deliverExchangeAlerts(state.storage, env,
       previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now, this.fastNotices.fetcher)
         : collectFastExchangeNotice(previous, source, rows, now), event => this.formatExchangeNotice(event, now), this.fastNotices.fetcher, now), { pollBithumb: false });
+    if (state.waitUntil) state.waitUntil(this.readMarketData().catch(() => {}));
   }
 
   async alarm() { await this.fastNotices.sync({ background: true }); }
 
-  async formatExchangeNotice(event, now = Date.now()) {
-    let market = null;
-    try { market = await this.readMarketData(); }
-    catch { /* Metadata failure must not suppress the time-critical listing alert. */ }
-    return exchangeNoticeText(event, market, { now, multipart: true });
+  updateNoticeSpotIndex(market) {
+    if (Number(this.noticeSpotCatalog?.generatedAt) > Number(market?.generatedAt)) return;
+    try { this.noticeSpotCatalog = indexNoticeSpotListings(market); }
+    catch { /* Retain the previous source clock if optional index preparation fails. */ }
+  }
+
+  formatExchangeNotice(event, now = Date.now()) {
+    return exchangeNoticeText(event, this.noticeSpotCatalog, { now, multipart: true });
   }
 
   async refreshExchangeAlerts() {
@@ -4309,6 +4313,7 @@ export class BoardStore {
   }
 
   async readMarketDataSnapshot() {
+    const noticeCatalogBeforeRead = this.noticeSpotCatalog;
     const metadata = await this.state.storage.get(MARKET_DATA_KEY);
     if (metadata && this.marketSnapshotCache?.version === `${metadata.revision || ""}:${metadata.generatedAt}:${metadata.updatedAt}:${metadata.bytes}:${metadata.chunkCount}`) {
       return this.marketSnapshotCache.payload;
@@ -4331,7 +4336,10 @@ export class BoardStore {
     if (!serialized) return null;
     try {
       const payload = normalizeMarketDataPayload(JSON.parse(serialized));
-      if (payload) this.marketSnapshotCache = { version, payload };
+      if (payload) {
+        this.marketSnapshotCache = { version, payload };
+        if (this.noticeSpotCatalog === noticeCatalogBeforeRead || Number(payload.generatedAt) > Number(this.noticeSpotCatalog?.generatedAt || 0)) this.updateNoticeSpotIndex(payload);
+      }
       return payload;
     } catch (_error) {
       return null;
@@ -4456,6 +4464,7 @@ export class BoardStore {
       return true;
     });
     if (!published) return jsonResponse({ error: "stale_market_data" }, 409, this.env);
+    this.updateNoticeSpotIndex(normalized);
     await this.recordExchangeHistory(normalized);
     return jsonResponse({
       ok: true,

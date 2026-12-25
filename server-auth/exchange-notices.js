@@ -546,25 +546,67 @@ function noticeListForSource(payload, source) {
   if (payload?.code !== "000000" || !Array.isArray(payload.data) || !payload.data.length) throw new Error("notice_tags_invalid");
 }
 
-function noticeSpotListings(event, market, now) {
-  const exchanges = [['binance', '바이낸스', 'USDT'], ['coinbase', '코인베이스', 'USD'], ['robinhood', '로빈후드', 'USD'],
-    ['bybit', '바이비트', 'USDT'], ['bitget', '비트겟', 'USDT'], ['gateio', '게이트아이오', 'USDT']];
+const NOTICE_SPOT_EXCHANGES = [['binance', '바이낸스', 'USDT'], ['coinbase', '코인베이스', 'USD'], ['robinhood', '로빈후드', 'USD'],
+  ['bybit', '바이비트', 'USDT'], ['bitget', '비트겟', 'USDT'], ['gateio', '게이트아이오', 'USDT']];
+
+export function indexNoticeSpotListings(market) {
+  if (!market?.boards) return null;
+  const identity = globalThis.BlockscopeComparisonIdentity;
+  const index = { native: new Map(), asset: new Map(), canonical: new Map(), available: new Set() };
+  const append = (map, key, row) => { if (!map.has(key)) map.set(key, []); map.get(key).push(row); };
+  const compact = (row, info, board) => {
+    const value = Object.fromEntries(['symbol', 'compareSymbol', 'pair', 'exchange', 'englishName', 'koreanName', 'nameKeys',
+      'coingeckoId', 'marketIdentityVerified', 'assetIdentityConflict', 'paprikaId', 'spotTradingStartAt', 'spotTradingEndAt', 'spotListingDate']
+      .filter(key => row[key] !== undefined).map(key => [key, row[key]]));
+    // Preserve identity evidence without retaining descriptions, prices or the full snapshot.
+    value.comparisonIdentity = { contracts: identity?.contracts(row, info, board) || row.comparisonIdentity?.contracts || [] };
+    return value;
+  };
+  const domestic = new Map();
+  for (const row of market.boards.upbit || []) if (row?.symbol && !domestic.has(row.symbol)) domestic.set(row.symbol, row);
+  for (const symbol of new Set([...domestic.keys(), ...Object.keys(market.coinInfo || {})])) {
+    const info = market.coinInfo?.[symbol], row = domestic.get(symbol);
+    if (row || info?.englishName) index.canonical.set(symbol, compact({ ...info, ...row, symbol,
+      koreanName: row?.koreanName || info?.koreanName }, info, 'upbit'));
+  }
+  for (const [exchange, , quote] of NOTICE_SPOT_EXCHANGES) {
+    const rows = market.boards[exchange];
+    if (!Array.isArray(rows) || !rows.length) continue;
+    index.available.add(exchange);
+    for (const row of rows) {
+      if (!noticeSymbol(row?.symbol) || row.exchange && row.exchange !== exchange || row.pair !== `${row.symbol}/${quote}`
+        || row.contractId || row.contractType || row.assetIdentityConflict || row.tradingEnabled === false) continue;
+      const candidate = compact(row, market.coinInfo?.[row.symbol], exchange);
+      candidate.spotTradingEndAt = row.spotTradingEndAt || market.spotTradingEnds?.[exchange]?.[row.pair]?.at;
+      append(index.native, `${exchange}:${row.symbol}`, candidate);
+      const asset = identity?.symbol(row, exchange) || row.symbol;
+      append(index.asset, `${exchange}:${asset}`, candidate);
+    }
+  }
+  return { generatedAt: market.generatedAt, spotMarketStatus: market.spotMarketStatus,
+    robinhoodRefresh: { error: market.robinhoodRefresh?.error }, noticeSpotIndex: index };
+}
+
+function noticeSpotListings(event, source, now) {
+  const market = source?.noticeSpotIndex ? source : indexNoticeSpotListings(source);
   const age = now - Number(market?.generatedAt) * 1000;
   if (!Number.isFinite(age) || age < -60000 || age > 6 * 3600000) return {};
   const identity = globalThis.BlockscopeComparisonIdentity, result = {};
+  const index = market.noticeSpotIndex;
   for (const symbol of event.symbols) {
-    const domestic = market.boards?.upbit?.find(row => row.symbol === symbol);
-    const info = market.coinInfo?.[symbol];
-    const canonical = (domestic || info?.englishName) ? { ...info, ...domestic, symbol,
-      koreanName: domestic?.koreanName || info?.koreanName || String(event.title || '').match(new RegExp('([가-힣][가-힣\\s.-]{0,79})\\s*\\(' + symbol + '\\)'))?.[1]?.trim() } : null;
+    const entry = index.canonical.get(symbol);
+    const canonical = entry ? { ...entry,
+      koreanName: entry.koreanName || String(event.title || '').match(new RegExp('([가-힣][가-힣\\s.-]{0,79})\\s*\\(' + symbol + '\\)'))?.[1]?.trim() } : null;
     const assetKey = canonical?.englishName && identity ? identity.symbol(canonical, 'upbit') : symbol;
     const labels = []; let incomplete = false;
-    for (const [exchange, label, quote] of exchanges) {
-      const rows = market.boards?.[exchange], status = market.spotMarketStatus?.[exchange];
+    for (const [exchange, label, quote] of NOTICE_SPOT_EXCHANGES) {
+      const status = market.spotMarketStatus?.[exchange];
       const previous = age > 30 * 60000 || status?.usePublicFeed || status?.listingsError
         || (exchange === 'robinhood' && market.robinhoodRefresh?.error?.startsWith('robinhood_listings_failed'));
-      if (!Array.isArray(rows) || !rows.length) { incomplete = true; continue; }
+      if (!index.available.has(exchange)) { incomplete = true; continue; }
       if (previous) incomplete = true;
+      const rows = [...new Set([...(index.native.get(`${exchange}:${symbol}`) || []),
+        ...(canonical?.englishName ? index.asset.get(`${exchange}:${assetKey}`) || [] : [])])];
       const matches = rows.filter(row => {
         if (!row || row.exchange && row.exchange !== exchange || row.pair !== `${row.symbol}/${quote}`
           || row.contractId || row.contractType || row.assetIdentityConflict || row.tradingEnabled === false) return false;
@@ -575,7 +617,7 @@ function noticeSpotListings(event, market, now) {
           && row.spotListingDate > new Date(now + 9 * 3600000).toISOString().slice(0, 10)) return false;
         if (canonical?.englishName && row.englishName && identity) return identity.matches(canonical,
           { ...row, comparisonIdentity: { ...row.comparisonIdentity, officialName: true } },
-          { baseBoard: 'upbit', referenceBoard: exchange, info, referenceInfo: market.coinInfo?.[row.symbol] });
+          { baseBoard: 'upbit', referenceBoard: exchange });
         return row.symbol === symbol;
       });
       if (matches.length === 1) labels.push(`${label}(${quote}${previous ? '·이전 확인' : ''})`);

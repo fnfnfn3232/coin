@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
   .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
-  .replace('import { collectExchangeNotices, exchangeNoticeText, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
+  .replace('import { collectExchangeNotices, exchangeNoticeText, indexNoticeSpotListings, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
   .replace('import { WorkerEntrypoint } from "cloudflare:workers";', 'class WorkerEntrypoint {}')
   .replace('import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";', (await readFile(new URL("./fast-notices.js", import.meta.url), "utf8")).replace('import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, noticeRetryDelay, createUpbitNoticeFetcher } from "./exchange-notices.js";', ''))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
@@ -141,21 +141,56 @@ async function fixture({ read = true, write = false } = {}) {
   return { store, storage, member, request, rawRequest, post, adminToken, memberToken, adminPassword, env };
 }
 
-test('listing Telegram enrichment reuses the stored market snapshot and cannot fail the announcement when metadata is unavailable', async () => {
+test('listing Telegram enrichment uses only the prepared in-memory index and never waits for storage or upstream APIs', async () => {
   const f = await fixture(), original = globalThis.fetch, now = Date.now(); let reads = 0;
   globalThis.fetch = async () => { throw new Error('listing enrichment must not make an upstream request'); };
   const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
     url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: now, publishedAt: now };
   try {
-    f.store.readMarketData = async () => { reads++; return { generatedAt: now / 1000, boards: {
+    await f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify({ generatedAt: now / 1000, boards: {
       binance: [{ symbol: 'DIA', pair: 'DIA/USDT' }], coinbase: [{ symbol: 'DIA', pair: 'DIA/USD' }],
-    } }; };
-    const parts = await f.store.formatExchangeNotice(event, now);
-    assert.equal(reads, 1);
-    assert.match(parts[0], /DIA\/KRW \| 바이낸스\(USDT\) · 코인베이스\(USD\)/);
-    f.store.readMarketData = async () => { throw new Error('snapshot unavailable'); };
-    assert.match((await f.store.formatExchangeNotice(event, now))[0], /DIA\/KRW \| 해외 현물 미확인/);
+    } }) }));
+    f.store.readMarketData = async () => { reads++; throw new Error('must not read the snapshot for an alert'); };
+    const get = f.storage.get;
+    f.storage.get = async () => { reads++; throw new Error('must not read storage for an alert'); };
+    try {
+      for (let i = 0; i < 3; i++) {
+        const parts = f.store.formatExchangeNotice(event, now);
+        assert.ok(Array.isArray(parts), 'formatting finishes synchronously from the prepared index');
+        assert.match(parts[0], /DIA\/KRW \| 바이낸스\(USDT\) · 코인베이스\(USD\)/);
+      }
+      f.store.noticeSpotCatalog = null;
+      assert.match(f.store.formatExchangeNotice(event, now)[0], /DIA\/KRW \| 해외 현물 미확인/);
+      assert.equal(reads, 0);
+    } finally { f.storage.get = get; }
   } finally { globalThis.fetch = original; }
+});
+
+test('startup warms the listing index in the background, and only successful current publications replace it', async () => {
+  const f = await fixture(), now = Math.floor(Date.now() / 1000), pending = [];
+  const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: now * 1000, publishedAt: now * 1000 };
+  const publish = (at, exchange) => f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST',
+    body: JSON.stringify({ generatedAt: at, boards: { [exchange]: [{ symbol: 'DIA', pair: `DIA/${exchange === 'coinbase' ? 'USD' : 'USDT'}` }] } }) }));
+  await publish(now, 'binance');
+  const restarted = new BoardStore({ storage: f.storage, waitUntil: task => pending.push(task) }, f.env);
+  assert.match(restarted.formatExchangeNotice(event, now * 1000)[0], /해외 현물 미확인/, 'a cold start must not delay the listing alert');
+  await Promise.all(pending);
+  assert.match(restarted.formatExchangeNotice(event, now * 1000)[0], /바이낸스\(USDT\)/);
+  assert.equal((await publish(now - 1, 'coinbase')).status, 409);
+  assert.match(f.store.formatExchangeNotice(event, now * 1000)[0], /바이낸스\(USDT\)/);
+  const put = MemoryStorage.prototype.put;
+  MemoryStorage.prototype.put = async function(key, value) {
+    if (key.startsWith('market-data-v1:chunk:')) throw new Error('injected publication failure');
+    return put.call(this, key, value);
+  };
+  try { await assert.rejects(() => publish(now + 1, 'coinbase'), /injected publication failure/); }
+  finally { MemoryStorage.prototype.put = put; }
+  assert.match(f.store.formatExchangeNotice(event, now * 1000)[0], /바이낸스\(USDT\)/);
+  await publish(now, 'coinbase');
+  const updated = f.store.formatExchangeNotice(event, now * 1000)[0];
+  assert.match(updated, /코인베이스\(USD\)/);
+  assert.doesNotMatch(updated, /바이낸스\(/);
 });
 
 test('listing source coalesces bounded official reads, caches them, and cannot be invoked with a user session', async () => {

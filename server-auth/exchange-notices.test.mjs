@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import '../comparison-identity.js';
-import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText, buildBinanceNoticeRelay, normalizeBinanceNoticeRelay, collectUpbitListingSource, createUpbitNoticeFetcher } from "./exchange-notices.js";
+import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText, indexNoticeSpotListings, buildBinanceNoticeRelay, normalizeBinanceNoticeRelay, collectUpbitListingSource, createUpbitNoticeFetcher } from "./exchange-notices.js";
 
 const at = Date.parse("2026-12-15T10:00:00Z");
 
@@ -293,6 +293,33 @@ test('large multi-coin listings retain every asset and the source URL in bounded
   assert.ok(parts.length > 1);
   assert.ok(parts.every(text => text.length <= 3500 && text.includes(event.url)));
   for (const symbol of symbols) assert.equal(parts.flatMap(text => text.split('\n')).filter(line => line.startsWith(`${symbol}/KRW | `)).length, 1);
+});
+
+test('prepared spot indexes retain identity and delisting guards without scanning or retaining full market data', () => {
+  const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
+  const market = { generatedAt: at / 1000, boards: { binance: [{ symbol: 'DIA', pair: 'DIA/USDT', englishName: 'DIA',
+    priceUsd: 123, description: 'LONG DESCRIPTION', comparisonIdentity: { contracts: [['ethereum', '0x' + '1'.repeat(40)]] } }] },
+    coinInfo: { DIA: { englishName: 'DIA', koreanName: '디아', sources: { upbit: { englishName: 'DIA',
+      explorer: 'https://etherscan.io/token/0x' + '1'.repeat(40), description: 'LONG DESCRIPTION' } } } },
+    spotTradingEnds: { binance: { 'DIA/USDT': { at: at / 1000 + 1 } } } };
+  const indexed = indexNoticeSpotListings(market);
+  const before = exchangeNoticeText(event, market, { now: at });
+  assert.equal(indexed.boards, undefined);
+  assert.equal(indexed.coinInfo, undefined);
+  const candidate = indexed.noticeSpotIndex.native.get('binance:DIA')[0];
+  assert.equal(candidate.priceUsd, undefined);
+  assert.equal(candidate.description, undefined);
+  assert.equal(candidate.comparisonIdentity.contracts.length, 1);
+  Object.defineProperty(market, 'boards', { get() { throw new Error('must not scan original boards'); } });
+  for (const map of [indexed.noticeSpotIndex.native, indexed.noticeSpotIndex.asset, indexed.noticeSpotIndex.canonical]) {
+    map[Symbol.iterator] = () => { throw new Error('must use direct coin lookups, not a full scan'); };
+  }
+  assert.equal(exchangeNoticeText(event, indexed, { now: at }), before);
+  assert.match(exchangeNoticeText(event, indexed, { now: at + 2000 }), /DIA\/KRW \| 해외 현물 미확인/);
+  const mismatch = indexNoticeSpotListings({ generatedAt: at / 1000, boards: { upbit: [{ symbol: 'DIA', englishName: 'DIA',
+    comparisonIdentity: { contracts: [['ethereum', '0x' + '2'.repeat(40)]] } }], binance: [candidate] } });
+  assert.match(exchangeNoticeText(event, mismatch, { now: at }), /DIA\/KRW \| 해외 현물 미확인/);
 });
 
 function feeds() {
