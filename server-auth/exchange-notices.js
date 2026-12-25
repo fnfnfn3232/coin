@@ -548,7 +548,8 @@ function noticeListForSource(payload, source) {
 
 const NOTICE_SPOT_EXCHANGES = [['binance', '바이낸스', 'USDT'], ['coinbase', '코인베이스', 'USD'], ['robinhood', '로빈후드', 'USD'],
   ['bybit', '바이비트', 'USDT'], ['bitget', '비트겟', 'USDT'], ['gateio', '게이트아이오', 'USDT']];
-const NOTICE_CAP_INTERVAL_SECONDS = 3 * 3600;
+const NOTICE_LISTING_INTERVAL_SECONDS = 3600;
+const NOTICE_CAP_INTERVAL_SECONDS = 300;
 const NOTICE_CAP_MAX_AGE_SECONDS = 6 * 3600;
 
 export function indexNoticeSpotListings(market, { previousCaps = null, previousListings = null } = {}) {
@@ -573,14 +574,17 @@ export function indexNoticeSpotListings(market, { previousCaps = null, previousL
   }
   const generation = Number(market.generatedAt) || 0, inventory = {};
   for (const [exchange, , quote] of NOTICE_SPOT_EXCHANGES) {
-    const rows = Array.isArray(market.boards[exchange]) ? market.boards[exchange] : [];
     const old = previousListings?.[exchange];
+    const oldRows = Array.isArray(old?.rows) ? old.rows : [];
+    const nextAttemptAt = Number(old?.nextAttemptAt) || (Number(old?.attemptedAt) || 0) + (old?.delayed ? 300 : NOTICE_LISTING_INTERVAL_SECONDS);
+    const refresh = !oldRows.length || !(old?.checkedAt > 0) || old.checkedAt > generation + 60 || generation >= nextAttemptAt;
+    const rows = refresh && Array.isArray(market.boards[exchange]) ? market.boards[exchange] : [];
     const removed = { ...(old?.removed || {}) };
     const status = market.spotMarketStatus?.[exchange];
-    const failed = !rows.length || Boolean(status?.listingsError || status?.usePublicFeed || market.refreshIssues?.[exchange]
-      || market.refreshIssues?.[`${exchange}_spot`] || exchange === 'robinhood' && market.robinhoodRefresh?.error?.startsWith('robinhood_listings_failed'));
-    const retained = new Map((Array.isArray(old?.rows) ? old.rows : []).filter(row => row?.pair === `${row.symbol}/${quote}`)
-      .map(row => [row.pair, { ...row, listingRetained: true }]));
+    const failed = refresh && (!rows.length || Boolean(status?.listingsError || status?.usePublicFeed || market.refreshIssues?.[exchange]
+      || market.refreshIssues?.[`${exchange}_spot`] || exchange === 'robinhood' && market.robinhoodRefresh?.error?.startsWith('robinhood_listings_failed')));
+    const retained = new Map(oldRows.filter(row => row?.pair === `${row.symbol}/${quote}`)
+      .map(row => [row.pair, { ...row, listingRetained: refresh || Boolean(row.listingRetained) }]));
     const baseline = new Map(retained), observed = new Set(), conflicts = new Set();
     const endings = market.spotTradingEnds?.[exchange] || {};
     const scheduled = market.scheduledDelistings?.[exchange] || {};
@@ -611,13 +615,18 @@ export function indexNoticeSpotListings(market, { previousCaps = null, previousL
       candidate.listingRetained = failed;
       retained.set(row.pair, candidate);
     }
+    let ended = false;
+    // Confirmed deadlines apply on every snapshot, even between hourly preparations.
     for (const [pair, row] of retained) {
       const end = endAt(row);
-      if (end > 0) row.spotTradingEndAt = end;
-      if (end > 0 && end <= generation) { retained.delete(pair); removed[pair] = Math.max(removed[pair] || 0, end); }
+      if (end > 0 && row.spotTradingEndAt !== end) { row.spotTradingEndAt = end; ended = true; }
+      if (end > 0 && end <= generation) { retained.delete(pair); removed[pair] = Math.max(removed[pair] || 0, end); ended = true; }
     }
-    inventory[exchange] = { version: 1, generation, checkedAt: failed || conflicts.size ? Number(old?.checkedAt) || 0 : generation,
-      attemptedAt: generation, delayed: failed || conflicts.size > 0, rows: [...retained.values()], removed };
+    inventory[exchange] = refresh
+      ? { version: 1, generation, checkedAt: failed || conflicts.size ? Number(old?.checkedAt) || 0 : generation,
+        attemptedAt: generation, nextAttemptAt: generation + (failed || conflicts.size ? 300 : NOTICE_LISTING_INTERVAL_SECONDS),
+        delayed: failed || conflicts.size > 0, rows: [...retained.values()], removed }
+      : { ...old, generation: ended ? generation : old.generation, nextAttemptAt, rows: [...retained.values()], removed };
     if (retained.size) index.available.add(exchange);
     for (const candidate of retained.values()) {
       const symbol = candidate.symbol;
@@ -630,7 +639,7 @@ export function indexNoticeSpotListings(market, { previousCaps = null, previousL
   const preparedAt = Number(market.generatedAt) || 0;
   let caps = previousCaps;
   if (!caps || !(caps.native instanceof Map) || !(caps.asset instanceof Map) || !Number.isFinite(caps.preparedAt) || caps.preparedAt <= 0 || caps.preparedAt > preparedAt + 60
-    || preparedAt >= (caps.nextAttemptAt || caps.preparedAt + NOTICE_CAP_INTERVAL_SECONDS)) {
+    || preparedAt >= Math.min(caps.nextAttemptAt || Infinity, caps.preparedAt + NOTICE_CAP_INTERVAL_SECONDS)) {
     caps = { preparedAt, native: new Map(), asset: new Map() };
     const seen = new Set(), positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
     const eokFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
@@ -667,8 +676,7 @@ export function indexNoticeSpotListings(market, { previousCaps = null, previousL
     }
     const records = [...caps.native.values()].flat();
     caps.retryNeeded = !records.length || records.some(row => row.previous);
-    const earliestExpiry = records.length ? Math.min(...records.map(row => row.observedAt + NOTICE_CAP_MAX_AGE_SECONDS)) : Infinity;
-    caps.nextAttemptAt = Math.min(preparedAt + (caps.retryNeeded ? 300 : NOTICE_CAP_INTERVAL_SECONDS), Math.max(preparedAt + 300, earliestExpiry));
+    caps.nextAttemptAt = preparedAt + NOTICE_CAP_INTERVAL_SECONDS;
   }
   return { generatedAt: market.generatedAt, spotMarketStatus: market.spotMarketStatus,
     robinhoodRefresh: { error: market.robinhoodRefresh?.error }, noticeSpotIndex: index, noticeSpotInventory: inventory, noticeMarketCaps: caps };
@@ -696,7 +704,9 @@ function noticeSpotListings(event, source, now) {
     const labels = []; let incomplete = false;
     for (const [exchange, label, quote] of NOTICE_SPOT_EXCHANGES) {
       const status = market.spotMarketStatus?.[exchange];
-      const previous = !Number.isFinite(age) || age < -60000 || age > 30 * 60000 || status?.usePublicFeed || status?.listingsError
+      const record = market.noticeSpotInventory?.[exchange];
+      const previous = !Number.isFinite(age) || age < -60000 || age > (NOTICE_LISTING_INTERVAL_SECONDS + 900) * 1000
+        || record?.delayed || now / 1000 > (record?.nextAttemptAt || Infinity) + 900 || status?.usePublicFeed || status?.listingsError
         || (exchange === 'robinhood' && market.robinhoodRefresh?.error?.startsWith('robinhood_listings_failed'));
       if (!index.available.has(exchange)) { incomplete = true; continue; }
       if (previous) incomplete = true;
@@ -775,8 +785,8 @@ export function exchangeNoticeText(event, market = null, { now = Date.now(), mul
   const capTimes = Object.values(caps).map(row => row.observedAt);
   const footer = [noticeClean(event.title).slice(0, 400),
     event.detail ? noticeClean(event.detail).slice(0, 700) : "", event.publishedAt ? `공지: ${clock(event.publishedAt)} (한국시간)` : "",
-    `확인: ${clock(event.detectedAt)} (한국시간)`, enriched && Object.keys(listings).length ? `해외 현물 기준: 홈페이지 자료 ${clock(market.generatedAt * 1000)} (한국시간)` : '',
-    capTimes.length ? `시총 수집 기준: ${clock(Math.min(...capTimes) * 1000)} (한국시간) · 3시간 주기 사전 자료 · 실시간 아님` : '',
+    `확인: ${clock(event.detectedAt)} (한국시간)`, enriched && Object.keys(listings).length ? '해외 현물: 홈페이지 자료로 1시간 주기 사전 준비 · 갱신 지연 시 이전 목록 유지' : '',
+    capTimes.length ? `시총 수집 기준: ${clock(Math.min(...capTimes) * 1000)} (한국시간) · 홈페이지 자료로 5분 주기 사전 준비 · 실시간 아님` : '',
     event.kind.includes("listing") ? "상장·종료 일정과 변경사항은 공식 공지를 확인하세요." : "", url.href].filter(Boolean).join('\n');
   if (!multipart || !enriched) return [heading, symbols.join(enriched ? '\n' : ', '), footer].join('\n').slice(0, 3500);
   const limit = 3500 - heading.length - footer.length - 2, batches = []; let lines = [], length = 0;

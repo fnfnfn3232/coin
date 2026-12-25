@@ -229,10 +229,10 @@ test('startup warms the listing index in the background, and only successful cur
   await publish(now, 'coinbase');
   const updated = f.store.formatExchangeNotice(event, now * 1000)[0];
   assert.match(updated, /코인베이스\(USD\)/);
-  assert.match(updated, /바이낸스\(USDT·이전 확인\)/);
+  assert.match(updated, /바이낸스\(USDT\)/, 'a fresh hourly inventory is reused rather than renewed by another snapshot');
 });
 
-test('normal market publications update listing indexes while holding precomputed KRW caps for three hours', async () => {
+test('normal market publications refresh KRW caps every five minutes without rewriting healthy hourly listing facts', async () => {
   const f = await fixture(), now = Math.floor(Date.now() / 1000);
   const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
     url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: now * 1000, publishedAt: now * 1000 };
@@ -241,12 +241,20 @@ test('normal market publications update listing indexes while holding precompute
       koreanName: '디아', marketCapKrw: value, capSource: 'binance_exact', capUpdatedAt: now + elapsed }] } }) }));
   await publish(0, 36800000000);
   const capCache = f.store.noticeSpotCatalog.noticeMarketCaps;
-  await publish(3600, 73600000000);
+  const listing = JSON.stringify(f.store.noticeSpotInventory.binance);
+  const savedListing = f.store.noticeInventorySerialized.get('binance');
+  await publish(299, 73600000000);
   assert.equal(f.store.noticeSpotCatalog.noticeMarketCaps, capCache);
-  assert.match(f.store.formatExchangeNotice(event, (now + 3600) * 1000)[0], /시총 약 368억원/);
-  await publish(10800, 73600000000);
+  assert.match(f.store.formatExchangeNotice(event, (now + 299) * 1000)[0], /시총 약 368억원/);
+  await publish(300, 73600000000);
   assert.notEqual(f.store.noticeSpotCatalog.noticeMarketCaps, capCache);
-  assert.match(f.store.formatExchangeNotice(event, (now + 10800) * 1000)[0], /시총 약 736억원/);
+  assert.match(f.store.formatExchangeNotice(event, (now + 300) * 1000)[0], /시총 약 736억원/);
+  assert.equal(JSON.stringify(f.store.noticeSpotInventory.binance), listing);
+  assert.equal(f.store.noticeInventorySerialized.get('binance'), savedListing);
+  const health = f.store.noticeCatalogHealth((now + 1800) * 1000);
+  assert.equal(health.caps.intervalSeconds, 300);
+  const source = health.listings.find(row => row.exchange === 'binance');
+  assert.equal(source.intervalSeconds, 3600); assert.equal(source.nextAttemptAt, now + 3600); assert.equal(source.delayed, false);
 });
 
 test('last-confirmed listing facts survive failed snapshots, process restarts and confirmed delistings without renewing source clocks', async () => {

@@ -3265,9 +3265,10 @@ export class BoardStore {
     const listings = ['binance', 'coinbase', 'robinhood', 'bybit', 'bitget', 'gateio'].map(exchange => {
       const record = value?.noticeSpotInventory?.[exchange];
       const rows = record?.rows || [];
-      return { exchange, checkedAt: Number(record?.checkedAt) || 0, attemptedAt: Number(record?.attemptedAt) || 0, count: rows.length,
+      const nextAttemptAt = Number(record?.nextAttemptAt) || (Number(record?.attemptedAt) || 0) + 3600;
+      return { exchange, checkedAt: Number(record?.checkedAt) || 0, attemptedAt: Number(record?.attemptedAt) || 0, nextAttemptAt, intervalSeconds: 3600, count: rows.length,
         retained: rows.filter(row => row.listingRetained).length,
-        delayed: !record?.checkedAt || record.delayed || clock - record.checkedAt > 1800 || record.checkedAt > clock + 60 };
+        delayed: !record?.checkedAt || record.delayed || clock > nextAttemptAt + 900 || record.checkedAt > clock + 60 };
     });
     const caps = value?.noticeMarketCaps;
     const records = [...(caps?.native?.values() || [])].flat();
@@ -3275,8 +3276,8 @@ export class BoardStore {
     const nextAt = Number(caps?.nextAttemptAt) || 0;
     return { version: 1, checkedAt: clock, snapshotAt: Number(value?.generatedAt) || 0,
       indexError: Boolean(this.noticeIndexError), persistenceError: Boolean(this.noticeInventoryPersistError), listings,
-      caps: { preparedAt: Number(caps?.preparedAt) || 0, nextAttemptAt: nextAt, intervalSeconds: 10800, maxAgeSeconds: 21600,
-        count: new Set(valid.map(row => row.symbol)).size, previous: new Set(valid.filter(row => row.previous || clock - row.observedAt > 10800).map(row => row.symbol)).size,
+      caps: { preparedAt: Number(caps?.preparedAt) || 0, nextAttemptAt: nextAt, intervalSeconds: 300, maxAgeSeconds: 21600,
+        count: new Set(valid.map(row => row.symbol)).size, previous: new Set(valid.filter(row => row.previous || clock - row.observedAt > 300).map(row => row.symbol)).size,
         expired: new Set(records.filter(row => clock - row.observedAt > 21600).map(row => row.symbol)).size,
         delayed: !valid.length || !nextAt || clock > nextAt + 900 || Boolean(caps?.retryNeeded) } };
   }

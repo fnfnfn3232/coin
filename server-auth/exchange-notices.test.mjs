@@ -254,7 +254,7 @@ test('Upbit listing messages use the six homepage spot boards with USDT and USD 
   assert.match(parts[0], /BBB\/KRW \| 바이비트\(USDT\)/);
   assert.match(parts[0], /NONE\/KRW \| 해외 현물 미확인/);
   assert.doesNotMatch(parts[0], /비트겟\(|쿠코인|빗썸\(/);
-  assert.match(parts[0], /해외 현물 기준: 홈페이지 자료/);
+  assert.match(parts[0], /해외 현물: 홈페이지 자료로 1시간 주기 사전 준비/);
   const branded = exchangeNoticeText(event, { ...market, coinInfo: { DIA: { englishName: 'DIA', koreanName: '디아' } } }, { now: at });
   assert.match(branded, /DIA\/KRW \| 바이낸스\(USDT\) · 코인베이스\(USD\)/);
   const old = exchangeNoticeText(event, { ...market, generatedAt: at / 1000 - 21601 }, { now: at });
@@ -334,7 +334,7 @@ test('listing market caps are preformatted in KRW eok, not dollars, FDV or total
   const render = market => exchangeNoticeText(event, indexNoticeSpotListings(market), { now: at });
   const krw = render(make({ marketCapKrw: 36800000000, marketCapUsd: 36800000000 / 1350, fdvKrw: 999000000000 }));
   assert.match(krw, /DIA\/KRW.*시총 약 368억원/);
-  assert.match(krw, /시총 수집 기준:.*3시간 주기 사전 자료 · 실시간 아님/);
+  assert.match(krw, /시총 수집 기준:.*홈페이지 자료로 5분 주기 사전 준비 · 실시간 아님/);
   assert.doesNotMatch(krw, /\$|9990억원|시총.*달러/);
   assert.match(render(make({ marketCapKrw: 123450000000 })), /시총 약 1,234\.5억원/);
   assert.match(render(make({ marketCapUsd: 1000000 })), /시총 약 13\.5억원/);
@@ -352,19 +352,22 @@ test('listing market caps are preformatted in KRW eok, not dollars, FDV or total
   assert.match(render({ ...make({ marketCapUsd: 1000000 }), fxUsdKrw: null }), /시총 미확인/);
 });
 
-test('cap values refresh every three source hours independently of the current listing catalog and preserve old source clocks', () => {
+test('cap values refresh every five source minutes independently of the current listing catalog and preserve old source clocks', () => {
   const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
     url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
   const source = (elapsed, cap, name = 'DIA') => ({ generatedAt: at / 1000 + elapsed,
     coinInfo: { DIA: { englishName: name, koreanName: '디아' } }, boards: { binance: [{ symbol: 'DIA', pair: 'DIA/USDT', englishName: name,
       marketCapKrw: cap, capSource: 'binance_exact', capUpdatedAt: at / 1000 + elapsed }] } });
   const first = indexNoticeSpotListings(source(0, 36800000000));
-  const early = indexNoticeSpotListings(source(3600, 73600000000), { previousCaps: first.noticeMarketCaps });
+  const early = indexNoticeSpotListings(source(299, 73600000000), { previousCaps: first.noticeMarketCaps });
   assert.equal(early.noticeMarketCaps, first.noticeMarketCaps);
-  assert.match(exchangeNoticeText(event, early, { now: at + 3600000 }), /시총 약 368억원/);
-  const renewed = indexNoticeSpotListings(source(10800, 73600000000), { previousCaps: early.noticeMarketCaps });
+  assert.match(exchangeNoticeText(event, early, { now: at + 299000 }), /시총 약 368억원/);
+  const renewed = indexNoticeSpotListings(source(300, 73600000000), { previousCaps: early.noticeMarketCaps });
   assert.notEqual(renewed.noticeMarketCaps, first.noticeMarketCaps);
-  assert.match(exchangeNoticeText(event, renewed, { now: at + 10800000 }), /시총 약 736억원/);
+  assert.match(exchangeNoticeText(event, renewed, { now: at + 300000 }), /시총 약 736억원/);
+  const legacy = { ...first.noticeMarketCaps, nextAttemptAt: at / 1000 + 10800 };
+  const migrated = indexNoticeSpotListings(source(300, 73600000000), { previousCaps: legacy });
+  assert.match(exchangeNoticeText(event, migrated, { now: at + 300000 }), /시총 약 736억원/);
   const missing = indexNoticeSpotListings(source(10800, null), { previousCaps: first.noticeMarketCaps });
   assert.equal(missing.noticeMarketCaps.native.get('DIA')[0].observedAt, at / 1000);
   assert.match(exchangeNoticeText(event, missing, { now: at + 10800000 }), /시총 약 368억원 \(이전 확인\)/);
@@ -376,10 +379,37 @@ test('cap values refresh every three source hours independently of the current l
   assert.match(exchangeNoticeText(event, retained, { now: at + 10800000 }), /시총 약 368억원 \(이전 확인\)/);
   const expired = indexNoticeSpotListings(source(21601, null), { previousCaps: missing.noticeMarketCaps });
   assert.match(exchangeNoticeText(event, expired, { now: at + 21601000 }), /시총 미확인/);
-  const recycled = indexNoticeSpotListings(source(3600, 73600000000, 'Different Project'), { previousCaps: first.noticeMarketCaps });
-  assert.match(exchangeNoticeText(event, recycled, { now: at + 3600000 }), /시총 미확인/);
+  const recycled = indexNoticeSpotListings(source(299, 73600000000, 'Different Project'), { previousCaps: first.noticeMarketCaps });
+  assert.match(exchangeNoticeText(event, recycled, { now: at + 299000 }), /시총 미확인/);
   const expiryOnly = { ...first, generatedAt: at / 1000 + 21601 };
   assert.match(exchangeNoticeText(event, expiryOnly, { now: at + 21601000 }), /시총 미확인/);
+});
+
+test('hourly listing preparation is independent of five-minute caps, retries failures and applies confirmed ends without waiting an hour', () => {
+  const row = symbol => ({ symbol, pair: `${symbol}/USDT`, englishName: symbol, capSource: 'binance_exact', marketCapKrw: 10000000000 });
+  const make = (seconds, rows, extra = {}) => ({ generatedAt: at / 1000 + seconds, boards: { binance: rows }, ...extra });
+  const first = indexNoticeSpotListings(make(0, [row('DIA')]));
+  const cached = indexNoticeSpotListings(make(300, [row('DIA'), row('GUN')]), { previousListings: first.noticeSpotInventory, previousCaps: first.noticeMarketCaps });
+  assert.equal(cached.noticeSpotIndex.native.has('binance:GUN'), false);
+  assert.deepEqual(cached.noticeSpotInventory.binance, first.noticeSpotInventory.binance);
+  assert.notEqual(cached.noticeMarketCaps, first.noticeMarketCaps);
+  const hourly = indexNoticeSpotListings(make(3600, [row('DIA'), row('GUN')]), { previousListings: JSON.parse(JSON.stringify(cached.noticeSpotInventory)) });
+  assert.equal(hourly.noticeSpotIndex.native.has('binance:GUN'), true);
+  assert.equal(hourly.noticeSpotInventory.binance.checkedAt, at / 1000 + 3600);
+  assert.equal(hourly.noticeSpotInventory.binance.nextAttemptAt, at / 1000 + 7200);
+  const ended = indexNoticeSpotListings(make(3900, [row('DIA'), row('GUN')], { spotTradingEnds: { binance: { 'GUN/USDT': { at: at / 1000 + 3900 } } } }), { previousListings: hourly.noticeSpotInventory });
+  assert.equal(ended.noticeSpotIndex.native.has('binance:GUN'), false);
+  assert.equal(ended.noticeSpotInventory.binance.checkedAt, at / 1000 + 3600);
+  assert.equal(ended.noticeSpotInventory.binance.nextAttemptAt, at / 1000 + 7200);
+  const failed = indexNoticeSpotListings(make(7200, []), { previousListings: ended.noticeSpotInventory });
+  assert.equal(failed.noticeSpotInventory.binance.delayed, true);
+  assert.equal(failed.noticeSpotInventory.binance.checkedAt, at / 1000 + 3600);
+  assert.equal(failed.noticeSpotInventory.binance.nextAttemptAt, at / 1000 + 7500);
+  const beforeRetry = indexNoticeSpotListings(make(7499, [row('DIA'), row('NEW')]), { previousListings: failed.noticeSpotInventory });
+  assert.equal(beforeRetry.noticeSpotIndex.native.has('binance:NEW'), false);
+  const recovered = indexNoticeSpotListings(make(7500, [row('DIA'), row('NEW')]), { previousListings: beforeRetry.noticeSpotInventory });
+  assert.equal(recovered.noticeSpotIndex.native.has('binance:NEW'), true);
+  assert.equal(recovered.noticeSpotInventory.binance.delayed, false);
 });
 
 test('last confirmed spot listings outlive outages and missing rows until an explicit trading end, including after serialization', () => {
