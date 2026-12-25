@@ -60,6 +60,8 @@ public final class MainActivity extends AppCompatActivity {
     private int selected = ALERTS; private String filter = ""; private boolean busy; private JSONObject serverStatus;
     private long lastRefresh; private String openedAlert; private boolean resumed; private AppCompatDialog alertDialog;
     private ScrollView scroller; private WorkInfo updateWork; private boolean updateRequested;
+    private boolean manualUpdatePrompt; private long manualUpdateAfter;
+    private androidx.appcompat.app.AlertDialog updateDialog;
     private final BroadcastReceiver incoming = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) {
         if (UpdateWorker.ACTION.equals(intent.getAction())) renderUpdate(); else render();
         String id = intent.getStringExtra("alertId");
@@ -73,7 +75,7 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state); prefs = new AlertPrefs(this);
-        if (state != null) { selected = state.getInt("selected", ALERTS); filter = state.getString("filter", ""); }
+        if (state != null) { selected = state.getInt("selected", ALERTS); filter = state.getString("filter", ""); manualUpdatePrompt = state.getBoolean("manualUpdatePrompt"); manualUpdateAfter = state.getLong("manualUpdateAfter"); }
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(color(R.color.surface));
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> { Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets; });
         MaterialToolbar toolbar = new MaterialToolbar(this); toolbar.setTitle(R.string.app_name); toolbar.setTitleTextColor(color(R.color.ink)); toolbar.setBackgroundColor(color(R.color.panel));
@@ -95,15 +97,15 @@ public final class MainActivity extends AppCompatActivity {
             updateWork = UpdateWorker.latest(rows); updateRequested = false; renderUpdate();
         });
     }
-    @Override protected void onResume() { super.onResume(); resumed = true; render(); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && System.currentTimeMillis() - lastRefresh > 30000) refresh(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; render(); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && System.currentTimeMillis() - lastRefresh > 30000) refresh(); maybePromptUpdate(); }
     @Override protected void onPause() { resumed = false; super.onPause(); }
     @Override protected void onStart() { super.onStart(); IntentFilter filter = new IntentFilter(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED"); filter.addAction(UpdateWorker.ACTION); ContextCompat.registerReceiver(this, incoming, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
     @Override protected void onStop() { unregisterReceiver(incoming); super.onStop(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); openIntent(intent); }
-    @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); super.onSaveInstanceState(state); }
-    @Override protected void onDestroy() { if (alertDialog != null) alertDialog.dismiss(); network.shutdown(); super.onDestroy(); }
+    @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); state.putBoolean("manualUpdatePrompt", manualUpdatePrompt); state.putLong("manualUpdateAfter", manualUpdateAfter); super.onSaveInstanceState(state); }
+    @Override protected void onDestroy() { if (updateDialog != null) updateDialog.dismiss(); if (alertDialog != null) alertDialog.dismiss(); network.shutdown(); super.onDestroy(); }
     private void openIntent(Intent intent) {
-        if (intent.getBooleanExtra("openUpdate", false)) { selected = SETTINGS; render(); return; }
+        if (intent.getBooleanExtra("openUpdate", false)) { intent.removeExtra("openUpdate"); selected = SETTINGS; manualUpdatePrompt = true; manualUpdateAfter = 0; renderUpdate(); return; }
         String id = intent.getStringExtra("alertId");
         if (id != null && !id.equals(openedAlert)) try (AlertStore store = new AlertStore(this)) { AlertStore.Row row = store.find(id); if (row != null) { openedAlert = id; detail(row); } }
     }
@@ -124,7 +126,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void addCommand(String title, int icon, Runnable click) { MaterialButton button = command(title, icon, click); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(14); content.addView(button, params); }
     private void render() {
-        if (content == null || isFinishing()) return;
+        if (content == null || isFinishing() || isDestroyed()) return;
         content.removeAllViews();
         AppUpdates.Release update = AppUpdates.ready(this);
         if (update != null && selected != SETTINGS) { label("앱 업데이트", update.versionName + " 설치 준비됨"); addCommand("업데이트 설치", android.R.drawable.stat_sys_download_done, this::installUpdate); }
@@ -139,7 +141,7 @@ public final class MainActivity extends AppCompatActivity {
         List<AlertStore.Row> rows; try (AlertStore store = new AlertStore(this)) { rows = store.rows(filter); }
         TextView count = text(rows.size() + "건", 12, R.color.muted, false); count.setPadding(0, dp(10), 0, dp(14)); content.addView(count);
         if (rows.isEmpty()) {
-            ImageView icon = new ImageView(this); icon.setImageResource(R.drawable.app_icon); icon.setContentDescription(getString(R.string.app_name));
+            ImageView icon = new ImageView(this); icon.setImageResource(R.drawable.blockscope_mark); icon.setContentDescription(getString(R.string.app_name));
             LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(64), dp(64)); iconParams.topMargin = dp(32); content.addView(icon, iconParams);
             TextView empty = text("아직 알림이 없습니다.", 18, R.color.ink, true); empty.setPadding(0, dp(16), 0, dp(8)); content.addView(empty);
             if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
@@ -149,7 +151,7 @@ public final class MainActivity extends AppCompatActivity {
         for (AlertStore.Row row : rows) {
             LinearLayout item = new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL); item.setPadding(dp(16), dp(14), dp(16), dp(14));
             GradientDrawable background = new GradientDrawable(); background.setColor(color(R.color.panel)); background.setCornerRadius(dp(6)); background.setStroke(dp(1), color(R.color.line)); item.setBackground(background);
-            item.addView(text(row.title() + " · " + time(row.at), 12, row.kind.equals("listing") ? R.color.accent : R.color.danger, true));
+            item.addView(text(row.title() + " · " + time(row.at), 12, row.isTest() ? R.color.test_ink : row.kind.equals("listing") ? R.color.live_ink : R.color.danger, true));
             TextView summary = text(row.text, 15, R.color.ink, false); summary.setMaxLines(4); summary.setEllipsize(android.text.TextUtils.TruncateAt.END); summary.setPadding(0, dp(8), 0, 0); item.addView(summary);
             item.setOnClickListener(view -> detail(row)); item.setFocusable(true); item.setContentDescription(row.title() + ", " + time(row.at) + ", 상세 보기");
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(10); content.addView(item, params);
@@ -192,14 +194,38 @@ public final class MainActivity extends AppCompatActivity {
         if (!prefs.updateVersion().isEmpty()) label("마지막 조회된 서버 버전", prefs.updateVersion());
         label("마지막 확인 시각", time(prefs.updateCheckedAt()));
         MaterialButton check = command("업데이트 확인", android.R.drawable.stat_sys_download, this::checkUpdate);
+        check.setTag("update-check");
         check.setEnabled(!updateRequested && (updateWork == null || updateWork.getState() != WorkInfo.State.RUNNING)); content.addView(check);
         AppUpdates.Release ready = AppUpdates.ready(this);
-        if (ready != null) addCommand(ready.versionName + " 업데이트 설치", android.R.drawable.stat_sys_download_done, this::installUpdate);
+        if (ready != null) {
+            MaterialButton install = new MaterialButton(this); install.setText(ready.versionName + " 업데이트 설치"); install.setTextSize(17); install.setAllCaps(false); install.setLetterSpacing(0);
+            install.setIconResource(android.R.drawable.stat_sys_download_done); install.setMinHeight(dp(56)); install.setCornerRadius(dp(6)); install.setTag("update-install");
+            install.setOnClickListener(view -> installUpdate()); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(8); content.addView(install, params);
+        }
     }
     private void renderUpdate() {
         if (scroller == null || isFinishing() || isDestroyed()) return;
         int position = scroller.getScrollY(); int view = selected; render();
         scroller.post(() -> { if (selected == view && !isDestroyed()) scroller.scrollTo(0, position); });
+        maybePromptUpdate();
+    }
+    private void maybePromptUpdate() {
+        if (!manualUpdatePrompt || !resumed || updateRequested || isFinishing() || isDestroyed() || updateDialog != null || alertDialog != null) return;
+        if (updateWork != null && !updateWork.getState().isFinished()) return;
+        if (prefs.updateCheckedAt() <= manualUpdateAfter) return;
+        AppUpdates.Release ready = AppUpdates.ready(this); manualUpdatePrompt = false;
+        if (ready == null) return;
+        View install = content.findViewWithTag("update-install");
+        if (install != null) install.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override public void onGlobalLayout() {
+                if (install.getViewTreeObserver().isAlive()) install.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                if (!isDestroyed()) install.requestRectangleOnScreen(new android.graphics.Rect(0, 0, install.getWidth(), install.getHeight()), true);
+            }
+        });
+        updateDialog = new MaterialAlertDialogBuilder(this).setTitle("업데이트 설치")
+            .setMessage("현재 " + BuildConfig.VERSION_NAME + " → 새 버전 " + ready.versionName + "\n다운로드와 검증이 완료됐습니다. 지금 설치할까요?")
+            .setNegativeButton("나중에", null).setPositiveButton("설치", (dialog, which) -> installUpdate()).create();
+        updateDialog.setOnDismissListener(ignored -> updateDialog = null); updateDialog.show();
     }
     private String updateStatus() {
         if (prefs.token().isEmpty()) return "업데이트를 확인하려면 기기를 연결해 주세요.";
@@ -223,13 +249,13 @@ public final class MainActivity extends AppCompatActivity {
     private void checkUpdate() {
         if (prefs.token().isEmpty()) { pairDialog(); return; }
         boolean retry = updateWork != null && updateWork.getState() == WorkInfo.State.ENQUEUED && updateWork.getRunAttemptCount() > 0;
-        updateRequested = true; feedback("", false); renderUpdate();
+        manualUpdatePrompt = true; manualUpdateAfter = prefs.updateCheckedAt(); updateRequested = true; feedback("", false); renderUpdate();
         Operation operation = UpdateWorker.check(this, retry);
         if (operation != null) operation.getResult().addListener(() -> {
             try { operation.getResult().get(); }
-            catch (Exception error) { updateRequested = false; renderUpdate(); feedback("업데이트 확인을 시작하지 못했습니다. 다시 눌러 주세요.", true); }
+            catch (Exception error) { manualUpdatePrompt = false; updateRequested = false; renderUpdate(); feedback("업데이트 확인을 시작하지 못했습니다. 다시 눌러 주세요.", true); }
         }, ContextCompat.getMainExecutor(this));
-        else { updateRequested = false; renderUpdate(); }
+        else { manualUpdatePrompt = false; updateRequested = false; renderUpdate(); }
     }
     private void channelSettings(String channel) { startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, channel)); }
     private void notificationPermission() {
@@ -309,7 +335,7 @@ public final class MainActivity extends AppCompatActivity {
         dialog.setContentView(body); dialog.show();
         if (dialog.getWindow() != null) { dialog.getWindow().setBackgroundDrawableResource(R.color.surface); dialog.getWindow().setLayout(-1, -1); }
         alertDialog = dialog;
-        dialog.setOnDismissListener(ignored -> { if (alertDialog == dialog) { alertDialog = null; openedAlert = null; } });
+        dialog.setOnDismissListener(ignored -> { if (alertDialog == dialog) { alertDialog = null; openedAlert = null; if (!isFinishing() && !isDestroyed()) maybePromptUpdate(); } });
     }
     private void installUpdate() {
         if (busy) return;

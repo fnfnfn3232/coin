@@ -6,8 +6,8 @@ android {
         applicationId 'live.blockscope.alerts'
         minSdk 26
         targetSdk 36
-        versionCode 7
-        versionName '1.0.6'
+        versionCode 8
+        versionName '1.0.7'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'SERVER_URL', '"https://coin-board-auth.dlatl20000.workers.dev"'
     }
@@ -38,4 +38,15 @@ dependencies {
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test:rules:1.6.1'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
+}
+tasks.register('dependencyInventory') {
+    doLast {
+        def modules = configurations.releaseRuntimeClasspath.incoming.resolutionResult.allComponents
+            .findAll { it.moduleVersion != null && it.moduleVersion.group && it.moduleVersion.version != 'unspecified' }
+            .collect { [group: it.moduleVersion.group, name: it.moduleVersion.name, version: it.moduleVersion.version] }
+            .unique().sort { a, b -> "${a.group}:${a.name}" <=> "${b.group}:${b.name}" }
+        def output = layout.buildDirectory.file('outputs/apk/release/release-runtime.json').get().asFile
+        output.parentFile.mkdirs()
+        output.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(modules))
+    }
 }

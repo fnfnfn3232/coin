@@ -133,11 +133,7 @@ public class AppSmokeTest {
     @Test public void updaterChecksActualPackageSignerVersionAndPrivateFileScope() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         File apk = new File(context.getApplicationInfo().sourceDir);
-        android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
-        byte[] fingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(info.signingInfo.getApkContentsSigners()[0].toByteArray());
-        StringBuilder hex = new StringBuilder(); for (byte value : fingerprint) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 255));
-        JSONObject metadata = new JSONObject().put("packageName", BuildConfig.APPLICATION_ID).put("versionCode", BuildConfig.VERSION_CODE).put("versionName", BuildConfig.VERSION_NAME)
-            .put("sha256", AppUpdates.digest(apk)).put("certificateSha256", hex.toString()).put("size", apk.length());
+        JSONObject metadata = installedMetadata(context);
         AppUpdates.verify(context, apk, new AppUpdates.Release(metadata), BuildConfig.VERSION_CODE - 1);
         assertThrows(Exception.class, () -> AppUpdates.verify(context, apk, new AppUpdates.Release(metadata), BuildConfig.VERSION_CODE));
         JSONObject wrongHash = new JSONObject(metadata.toString()).put("sha256", "0".repeat(64));
@@ -150,6 +146,77 @@ public class AppSmokeTest {
         assertEquals("content", allowed.getScheme());
         assertThrows(IllegalArgumentException.class, () -> androidx.core.content.FileProvider.getUriForFile(context, context.getPackageName() + ".updates", new File(context.getFilesDir(), "not-an-update")));
         assertFalse(context.getPackageManager().getProviderInfo(new android.content.ComponentName(context, androidx.core.content.FileProvider.class), 0).exported);
+    }
+    private JSONObject installedMetadata(Context context) throws Exception {
+        File apk = new File(context.getApplicationInfo().sourceDir);
+        android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+        byte[] fingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(info.signingInfo.getApkContentsSigners()[0].toByteArray());
+        StringBuilder hex = new StringBuilder(); for (byte value : fingerprint) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 255));
+        return new JSONObject().put("packageName", BuildConfig.APPLICATION_ID).put("versionCode", BuildConfig.VERSION_CODE).put("versionName", BuildConfig.VERSION_NAME)
+            .put("sha256", AppUpdates.digest(apk)).put("certificateSha256", hex.toString()).put("size", apk.length());
+    }
+    @Test public void readyUpdateOffersExplicitPromptAndAnInlineInstallWithoutAutoInstalling() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext(); AlertPrefs prefs = new AlertPrefs(context); prefs.clear();
+        JSONObject metadata = installedMetadata(context).put("versionCode", BuildConfig.VERSION_CODE + 1).put("versionName", "99.0.0");
+        AppUpdates.Release release = new AppUpdates.Release(metadata); File cached = AppUpdates.file(context, release);
+        java.nio.file.Files.copy(new File(context.getApplicationInfo().sourceDir).toPath(), cached.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            onView(withId(103)).perform(click());
+            try {
+                prefs.pair(new JSONObject().put("token", "synthetic-ready-update-token").put("firebase", new JSONObject())); prefs.enabled("updates", false);
+                prefs.readyUpdate(metadata); prefs.updateChecked("ready", "", "99.0.0");
+                activity.onActivity(screen -> screen.sendBroadcast(new android.content.Intent(UpdateWorker.ACTION).setPackage(context.getPackageName())));
+                waitForUpdateStatus(activity, "99.0.0 다운로드 완료 · 아직 설치되지 않았습니다.");
+                onView(withTagValue(is((Object) "update-install"))).perform(scrollTo()).check(matches(isDisplayed()));
+                screenshot("update-inline-install");
+                activity.onActivity(screen -> screen.onNewIntent(new android.content.Intent(screen.getIntent()).putExtra("openUpdate", true)));
+                onView(withText("업데이트 설치")).inRoot(isDialog()).check(matches(isDisplayed()));
+                onView(withText("나중에")).inRoot(isDialog()).check(matches(isDisplayed())); screenshot("update-ready-prompt");
+                onView(withText("나중에")).inRoot(isDialog()).perform(click());
+                onView(withTagValue(is((Object) "update-install"))).check(matches(isDisplayed()));
+                assertThrows("UI metadata can never bypass actual APK verification", Exception.class, () -> AppUpdates.verify(context, cached, release, BuildConfig.VERSION_CODE));
+            } finally { prefs.clear(); AppUpdates.clean(context, null); }
+        }
+    }
+    @Test public void realAlertStyleIsDistinctAndReadableInBothThemes() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        for (int mode : new int[]{android.content.res.Configuration.UI_MODE_NIGHT_NO, android.content.res.Configuration.UI_MODE_NIGHT_YES}) {
+            android.content.res.Configuration config = new android.content.res.Configuration(context.getResources().getConfiguration());
+            config.uiMode = (config.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK) | mode;
+            Context themed = context.createConfigurationContext(config);
+            for (int[] colors : new int[][]{{R.color.live_ink, R.color.panel}, {R.color.live_band_ink, R.color.live_band}, {R.color.test_ink, R.color.test_band}, {R.color.halt_band_ink, R.color.halt_band}})
+                assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(androidx.core.content.ContextCompat.getColor(themed, colors[0]), androidx.core.content.ContextCompat.getColor(themed, colors[1])) >= 4.5);
+        }
+        String id = UUID.randomUUID().toString();
+        String raw = "로컬 UI 검증용 가상 자료 · 실제 발송 없음\nDIA/KRW | 바이낸스(USDT) · 게이트아이오(USDT) · 코인베이스(USD) | 시총 약 368억원\n디아(DIA) 원화 상장 표시 예시";
+        try (AlertStore store = new AlertStore(context)) { store.save(new AlertStore.Row(id, "listing", raw, System.currentTimeMillis())); }
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(new android.content.Intent(context, MainActivity.class).putExtra("alertId", id))) {
+            onView(withTagValue(is((Object) "alert-mode-banner"))).inRoot(isDialog()).check(matches(withText("\u2726 실제 원화상장 알림 \u2726")));
+            onView(withTagValue(is((Object) "listing-name-DIA"))).inRoot(isDialog()).check((view, error) -> {
+                assertNull(error); android.widget.TextView text = (android.widget.TextView) view;
+                assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 33);
+                assertEquals(androidx.core.content.ContextCompat.getColor(context, R.color.live_ink), text.getCurrentTextColor());
+            });
+            screenshot("real-alert-style-synthetic-preview");
+            onView(withContentDescription("큰 팝업 닫기")).inRoot(isDialog()).perform(click());
+        }
+    }
+    @Test public void securityBoundariesAndRegistrationRevisionsRemainIntact() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext(); AlertPrefs prefs = new AlertPrefs(context); prefs.clear();
+        assertEquals("블록스코프", context.getString(R.string.app_name));
+        assertNotNull(context.getPackageManager().getApplicationIcon(context.getPackageName()));
+        assertEquals(0, context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP);
+        assertFalse(android.security.NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted());
+        for (Class<?> service : new Class<?>[]{AlertMessagingService.class, AlertOverlayService.class}) assertFalse(context.getPackageManager().getServiceInfo(new android.content.ComponentName(context, service), 0).exported);
+        assertThrows(IllegalArgumentException.class, () -> new AlertApi(context).request("../arbitrary", null, false));
+        long first = prefs.requestRegistration(), second = prefs.requestRegistration();
+        assertTrue(second > first); prefs.registrationAck(first); assertNotEquals(prefs.registrationRequested(), prefs.registrationAck());
+        prefs.registrationAck(second); assertEquals(prefs.registrationRequested(), prefs.registrationAck());
+        try {
+            prefs.pair(new JSONObject().put("token", "synthetic-private-device-token").put("firebase", new JSONObject()));
+            assertFalse(context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE).getString("secret", "").contains("synthetic-private-device-token"));
+            assertNotEquals(prefs.registrationRequested(), prefs.registrationAck());
+        } finally { prefs.clear(); }
     }
     @Test public void largeAlertRetainsFullTextAndEmphasizesImportantFields() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();

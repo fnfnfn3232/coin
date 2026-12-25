@@ -12,7 +12,11 @@ final class AlertStore extends SQLiteOpenHelper {
     static final class Row {
         final String id, kind, text; final long at;
         Row(String id, String kind, String text, long at) { this.id = id; this.kind = kind; this.text = text; this.at = at; }
-        String title() { return (text.startsWith("[테스트]") ? "[테스트] " : "") + (kind.equals("listing") ? "업비트 원화상장 공지" : "체인 중단 감지"); }
+        boolean isTest() { return text.startsWith("[테스트"); }
+        String title() {
+            String title = kind.equals("listing") ? "업비트 원화상장 공지" : "체인 중단 감지";
+            return isTest() ? "[테스트] " + title : "\u2726 " + title + " \u2726";
+        }
     }
     AlertStore(Context context) { super(context, "alerts.db", null, 2); }
     @Override public void onCreate(SQLiteDatabase db) {

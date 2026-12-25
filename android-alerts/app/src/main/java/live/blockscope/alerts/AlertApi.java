@@ -16,6 +16,7 @@ final class AlertApi {
         HttpURLConnection connection = (HttpURLConnection) new URL(BuildConfig.SERVER_URL + "/api/native-alerts/" + action).openConnection();
         try {
             connection.setConnectTimeout(10000); connection.setReadTimeout(12000); connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
             connection.setRequestMethod(body == null ? "GET" : "POST");
             connection.setRequestProperty("Accept", "application/json");
             if (authenticated) {
@@ -31,11 +32,17 @@ final class AlertApi {
             InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
             if (stream == null) throw new ApiException("native_network_error");
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            long deadline = android.os.SystemClock.elapsedRealtime() + 30000;
             try (InputStream input = stream) {
                 byte[] buffer = new byte[8192]; int count;
-                while ((count = input.read(buffer)) != -1) { if (bytes.size() + count > 1024 * 1024) throw new ApiException("native_response_limit"); bytes.write(buffer, 0, count); }
+                while ((count = input.read(buffer)) != -1) {
+                    if (Thread.currentThread().isInterrupted() || android.os.SystemClock.elapsedRealtime() > deadline) throw new ApiException("native_network_error");
+                    if (bytes.size() + count > 1024 * 1024) throw new ApiException("native_response_limit"); bytes.write(buffer, 0, count);
+                }
             }
-            JSONObject result = new JSONObject(bytes.toString(StandardCharsets.UTF_8.name()));
+            JSONObject result;
+            try { result = new JSONObject(bytes.toString(StandardCharsets.UTF_8.name())); }
+            catch (org.json.JSONException error) { if (status < 200 || status >= 300) throw new ApiException("native_network_error"); throw error; }
             if (status < 200 || status >= 300) throw new ApiException(result.optString("error", "native_network_error"));
             return result;
         } finally { connection.disconnect(); }
@@ -47,8 +54,11 @@ final class AlertApi {
         boolean complete = false;
         try {
             connection.setConnectTimeout(10000); connection.setReadTimeout(20000); connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
             connection.setRequestProperty("Authorization", "Bearer " + token);
-            if (connection.getResponseCode() != 200) throw new ApiException("native_update_download_failed");
+            int status = connection.getResponseCode();
+            if (status == 401) throw new ApiException("native_unauthorized");
+            if (status != 200) throw new ApiException("native_update_download_failed");
             long announcedSize = connection.getContentLengthLong();
             if (announcedSize >= 0 && announcedSize != release.size) throw new ApiException("native_update_download_failed");
             long bytes = 0, deadline = android.os.SystemClock.elapsedRealtime() + 60000;
@@ -56,7 +66,7 @@ final class AlertApi {
                 byte[] buffer = new byte[32768]; int count;
                 while ((count = input.read(buffer)) != -1) {
                     bytes += count;
-                    if (bytes > release.size || android.os.SystemClock.elapsedRealtime() > deadline) throw new ApiException("native_update_download_failed");
+                    if (Thread.currentThread().isInterrupted() || bytes > release.size || android.os.SystemClock.elapsedRealtime() > deadline) throw new ApiException("native_update_download_failed");
                     output.write(buffer, 0, count);
                 }
             }

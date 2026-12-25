@@ -6,6 +6,13 @@
     <color name="line">#344348</color>
     <color name="accent">#5FD4CD</color>
     <color name="danger">#FF7D8A</color>
+    <color name="live_ink">#FFD063</color>
+    <color name="live_band">#FFD063</color>
+    <color name="live_band_ink">#302000</color>
+    <color name="halt_band">#5C1F2A</color>
+    <color name="halt_band_ink">#FFCED5</color>
+    <color name="test_band">#303A40</color>
+    <color name="test_ink">#ADB8BE</color>
     <style name="Theme.Blockscope" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">#5FD4CD</item><item name="colorSecondary">#5FD4CD</item>
         <item name="colorOnPrimary">#072D30</item><item name="android:fontFamily">sans</item>

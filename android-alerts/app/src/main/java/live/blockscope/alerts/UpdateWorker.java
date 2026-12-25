@@ -65,7 +65,7 @@ public final class UpdateWorker extends Worker {
         PendingIntent click = PendingIntent.getActivity(context, 1, new Intent(context, MainActivity.class).putExtra("openUpdate", true)
             .setData(Uri.parse("blockscope-update://" + release.versionCode)), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         manager.notify("native-app-update", 1, new NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("코인서버감시 업데이트").setContentText(release.versionName + " 설치 준비됨").setContentIntent(click).setAutoCancel(true).setOnlyAlertOnce(true).build());
+            .setContentTitle(context.getString(R.string.app_name) + " 업데이트").setContentText(release.versionName + " 설치 준비됨").setContentIntent(click).setAutoCancel(true).setOnlyAlertOnce(true).build());
     }
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext(); AlertPrefs prefs = new AlertPrefs(context);

@@ -33,10 +33,16 @@ final class AlertDetailLayout extends LinearLayout {
     }
     AlertDetailLayout(Context context, AlertStore.Row row, boolean overlay, int index, int count, Runnable close, Runnable previous, Runnable next, Runnable open) {
         super(context); setOrientation(VERTICAL);
+        boolean test = row.isTest(), listing = row.kind.equals("listing");
+        int emphasis = test ? R.color.test_ink : listing ? R.color.live_ink : R.color.danger;
         GradientDrawable background = new GradientDrawable(); background.setColor(color(R.color.panel)); background.setCornerRadius(dp(overlay ? 8 : 0));
-        background.setStroke(dp(1), color(R.color.line)); setBackground(background); setElevation(dp(overlay ? 12 : 0));
+        background.setStroke(dp(test ? 1 : 2), color(test ? R.color.line : emphasis)); setBackground(background); setElevation(dp(overlay ? 12 : 0));
+        TextView mode = text(test ? "테스트 · 실제 공지 아님" : listing ? "\u2726 실제 원화상장 알림 \u2726" : "\u2726 실제 체인 중단 경보 \u2726", 14,
+            test ? R.color.test_ink : listing ? R.color.live_band_ink : R.color.halt_band_ink, true);
+        mode.setTag("alert-mode-banner"); mode.setPadding(dp(20), dp(10), dp(20), dp(10));
+        mode.setBackgroundColor(color(test ? R.color.test_band : listing ? R.color.live_band : R.color.halt_band)); addView(mode);
         LinearLayout header = new LinearLayout(context); header.setGravity(Gravity.CENTER_VERTICAL); header.setPadding(dp(20), dp(8), dp(12), 0);
-        TextView title = text(row.title(), 20, row.kind.equals("listing") ? R.color.accent : R.color.danger, true); title.setTag("alert-kind-title");
+        TextView title = text(row.title(), test ? 20 : 22, emphasis, true); title.setTag("alert-kind-title");
         header.addView(title, new LayoutParams(0, -2, 1)); header.addView(icon("큰 팝업 닫기", android.R.drawable.ic_menu_close_clear_cancel, close), new LayoutParams(dp(52), dp(52)));
         addView(header);
         TextView time = text(new SimpleDateFormat("MM.dd HH:mm:ss", Locale.KOREA).format(new Date(row.at)), 13, R.color.muted, false);
@@ -45,12 +51,12 @@ final class AlertDetailLayout extends LinearLayout {
         LinearLayout body = new LinearLayout(context); body.setOrientation(VERTICAL); body.setPadding(dp(20), dp(8), dp(20), dp(20));
         AlertPresentation presentation = new AlertPresentation(row.text);
         for (AlertPresentation.Asset asset : presentation.assets) {
-            TextView name = text(asset.name, 30, R.color.ink, true); name.setTag("listing-name-" + asset.symbol); body.addView(name);
-            TextView pair = text(asset.pair, 19, R.color.accent, true); pair.setTag("listing-pair-" + asset.symbol); body.addView(pair);
+            TextView name = text(asset.name, test ? 30 : 34, emphasis, true); name.setTag("listing-name-" + asset.symbol); body.addView(name);
+            TextView pair = text(asset.pair, 19, emphasis, true); pair.setTag("listing-pair-" + asset.symbol); body.addView(pair);
             body.addView(text("시가총액", 13, R.color.muted, false));
-            TextView cap = text(asset.cap, 26, R.color.ink, true); cap.setTag("listing-cap-" + asset.symbol); body.addView(cap);
+            TextView cap = text(asset.cap, test ? 26 : 28, emphasis, true); cap.setTag("listing-cap-" + asset.symbol); body.addView(cap);
             body.addView(text("해외 현물 상장", 13, R.color.muted, false));
-            TextView exchanges = text(asset.exchanges, 22, R.color.ink, true); exchanges.setTag("listing-exchanges-" + asset.symbol); body.addView(exchanges);
+            TextView exchanges = text(asset.exchanges, test ? 22 : 24, test ? R.color.test_ink : R.color.ink, true); exchanges.setTag("listing-exchanges-" + asset.symbol); body.addView(exchanges);
             View line = new View(context); line.setBackgroundColor(color(R.color.line)); LayoutParams lineParams = new LayoutParams(-1, dp(1)); lineParams.topMargin = dp(12); lineParams.bottomMargin = dp(20); body.addView(line, lineParams);
         }
         body.addView(text("공지 원문", 13, R.color.muted, true));

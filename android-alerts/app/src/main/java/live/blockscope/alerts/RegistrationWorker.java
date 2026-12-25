@@ -18,19 +18,25 @@ import org.json.JSONObject;
 public final class RegistrationWorker extends Worker {
     public RegistrationWorker(@NonNull Context context, @NonNull WorkerParameters parameters) { super(context, parameters); }
     static void enqueue(Context context) {
-        if (new AlertPrefs(context).token().isEmpty()) return;
-        WorkManager.getInstance(context).enqueueUniqueWork("native-push-registration", ExistingWorkPolicy.KEEP,
+        AlertPrefs prefs = new AlertPrefs(context);
+        if (prefs.token().isEmpty()) return;
+        prefs.requestRegistration();
+        WorkManager.getInstance(context).enqueueUniqueWork("native-push-registration", ExistingWorkPolicy.APPEND_OR_REPLACE,
             new OneTimeWorkRequest.Builder(RegistrationWorker.class).setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build());
     }
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext(); AlertPrefs prefs = new AlertPrefs(context);
-        if (prefs.token().isEmpty()) return Result.success();
+        String device = prefs.token();
+        if (device.isEmpty()) return Result.success();
+        long revision = prefs.registrationRequested();
+        if (revision == prefs.registrationAck()) return Result.success();
         if (!((AlertApplication) context).initializeFirebase()) return Result.failure();
         try {
             String token = Tasks.await(FirebaseMessaging.getInstance().getToken(), 25, TimeUnit.SECONDS);
             new AlertApi(context).request("device", new JSONObject().put("fcmToken", token).put("listings", prefs.enabled("listings")).put("chains", prefs.enabled("chains")), true);
+            if (device.equals(prefs.token())) prefs.registrationAck(revision);
             return Result.success();
-        } catch (Exception error) { return getRunAttemptCount() < 8 ? Result.retry() : Result.failure(); }
+        } catch (Exception error) { return "native_unauthorized".equals(error.getMessage()) || getRunAttemptCount() >= 8 ? Result.failure() : Result.retry(); }
     }
 }

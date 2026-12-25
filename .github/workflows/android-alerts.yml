@@ -44,7 +44,7 @@ jobs:
         env:
           COIN_ALERTS_KEYSTORE_PATH: ${{ steps.signing.outputs.path }}
           COIN_ALERTS_KEYSTORE_PASSWORD: ${{ secrets.COIN_ALERTS_KEYSTORE_PASSWORD }}
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :app:dependencyInventory
       - name: Verify release signing and package
         if: steps.signing.outputs.path != ''
         env:
@@ -67,6 +67,7 @@ jobs:
             android-alerts/app/build/outputs/apk/release/*.apk
             android-alerts/app/build/outputs/apk/release/output-metadata.json
             android-alerts/app/build/outputs/apk/release/certificate.sha256
+            android-alerts/app/build/outputs/apk/release/release-runtime.json
           if-no-files-found: error
           retention-days: 30
   device-tests:

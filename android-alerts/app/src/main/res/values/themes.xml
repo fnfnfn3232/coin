@@ -25,4 +25,12 @@
     <color name="line">#DEE5E8</color>
     <color name="accent">#087F8C</color>
     <color name="danger">#BE3546</color>
+    <color name="live_ink">#815500</color>
+    <color name="live_band">#FFE4A3</color>
+    <color name="live_band_ink">#3D2A00</color>
+    <color name="halt_band">#FBE3E7</color>
+    <color name="halt_band_ink">#6F1125</color>
+    <color name="test_band">#E5EAED</color>
+    <color name="test_ink">#516068</color>
+    <color name="launcher_background">#11161D</color>
 </resources>

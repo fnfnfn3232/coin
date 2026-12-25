@@ -50,7 +50,7 @@ final class AlertNotifications {
         NotificationCompat.Builder notification = new NotificationCompat.Builder(context, row.kind.equals("listing") ? LISTINGS : CHAINS)
             .setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(presentation.primarySummary()).setSubText(row.title())
             .setStyle(new NotificationCompat.BigTextStyle().setBigContentTitle(title).bigText(expanded)).setWhen(row.at).setShowWhen(true)
-            .setColor(ContextCompat.getColor(context, row.kind.equals("listing") ? R.color.accent : R.color.danger))
+            .setColor(ContextCompat.getColor(context, row.isTest() ? R.color.test_ink : row.kind.equals("listing") ? R.color.live_ink : R.color.danger))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT)
             .setVisibility(preview ? NotificationCompat.VISIBILITY_PUBLIC : NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(hidden.build()).setContentIntent(click).addAction(android.R.drawable.ic_menu_view, "크게 보기", click).setAutoCancel(true).setOnlyAlertOnce(true)

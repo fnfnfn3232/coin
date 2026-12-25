@@ -56,7 +56,7 @@ public final class AlertOverlayService extends Service {
             manager.createNotificationChannel(new NotificationChannel(CHANNEL, "큰 알림창 표시", NotificationManager.IMPORTANCE_LOW));
             PendingIntent close = PendingIntent.getService(this, 0, new Intent(this, AlertOverlayService.class).setAction(CLOSE), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             android.app.Notification ongoing = new NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("큰 알림창 표시 중").setContentText("코인서버감시").setOngoing(true).setSilent(true)
+                .setContentTitle("큰 알림창 표시 중").setContentText(getString(R.string.app_name)).setOngoing(true).setSilent(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).addAction(android.R.drawable.ic_menu_close_clear_cancel, "닫기", close).build();
             if (Build.VERSION.SDK_INT >= 34) startForeground(49, ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); else startForeground(49, ongoing);
             boolean duplicate = false; for (AlertStore.Row old : rows) if (old.id.equals(row.id)) duplicate = true;
@@ -79,7 +79,7 @@ public final class AlertOverlayService extends Service {
         int width = Math.max(1, metrics.widthPixels - margin * 2), height = Math.max(1, Math.round(metrics.heightPixels * 0.82f));
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(width, height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
-        params.gravity = Gravity.CENTER; params.setTitle("코인서버감시 큰 알림");
+        params.gravity = Gravity.CENTER; params.setTitle(getString(R.string.app_name) + " 큰 알림");
         windows.addView(content, params); window = content; showing = true;
     }
     private void openApp(String id) {

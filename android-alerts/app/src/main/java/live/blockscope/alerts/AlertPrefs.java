@@ -14,6 +14,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import org.json.JSONObject;
 
 final class AlertPrefs {
+    private static final Object REGISTRATION_LOCK = new Object();
     private final SharedPreferences prefs;
     AlertPrefs(Context context) { prefs = context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE); }
     private SecretKey key() throws Exception {
@@ -29,7 +30,7 @@ final class AlertPrefs {
         cipher.updateAAD(BuildConfig.APPLICATION_ID.getBytes(StandardCharsets.UTF_8));
         JSONObject encrypted = new JSONObject().put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
             .put("value", Base64.encodeToString(cipher.doFinal(result.getString("token").getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP));
-        prefs.edit().putString("secret", encrypted.toString()).putString("firebase", result.getJSONObject("firebase").toString()).commit();
+        prefs.edit().putString("secret", encrypted.toString()).putString("firebase", result.getJSONObject("firebase").toString()).remove("registrationAck").commit();
     }
     synchronized String token() {
         try {
@@ -45,6 +46,10 @@ final class AlertPrefs {
     boolean largePopupEnabled() { return prefs.getBoolean("largePopup", false); }
     void largePopupEnabled(boolean value) { prefs.edit().putBoolean("largePopup", value).apply(); }
     void enabled(String kind, boolean value) { prefs.edit().putBoolean(kind, value).apply(); }
+    long requestRegistration() { synchronized (REGISTRATION_LOCK) { long next = prefs.getLong("registrationRequested", 0) + 1; prefs.edit().putLong("registrationRequested", next).apply(); return next; } }
+    long registrationRequested() { return prefs.getLong("registrationRequested", 0); }
+    long registrationAck() { return prefs.getLong("registrationAck", -1); }
+    void registrationAck(long revision) { prefs.edit().putLong("registrationAck", revision).apply(); }
     long lastSync() { return prefs.getLong("lastSync", 0); }
     void synced() { prefs.edit().putLong("lastSync", System.currentTimeMillis()).apply(); }
     long lastPushAt() { return prefs.getLong("lastPushAt", 0); }
