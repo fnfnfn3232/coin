@@ -45,6 +45,20 @@ jobs:
           COIN_ALERTS_KEYSTORE_PATH: ${{ steps.signing.outputs.path }}
           COIN_ALERTS_KEYSTORE_PASSWORD: ${{ secrets.COIN_ALERTS_KEYSTORE_PASSWORD }}
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+      - name: Verify release signing and package
+        if: steps.signing.outputs.path != ''
+        env:
+          COIN_ALERTS_KEYSTORE_PATH: ${{ steps.signing.outputs.path }}
+          COIN_ALERTS_KEYSTORE_PASSWORD: ${{ secrets.COIN_ALERTS_KEYSTORE_PASSWORD }}
+        run: |
+          apk=android-alerts/app/build/outputs/apk/release/app-release.apk
+          verifier="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$verifier" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
+          expected=$(keytool -exportcert -alias blockscope -keystore "$COIN_ALERTS_KEYSTORE_PATH" -storepass:env COIN_ALERTS_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
+          grep -Fx "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/apk-signature.txt"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-package.txt"
+          grep "^package: name='live.blockscope.alerts' " "$RUNNER_TEMP/apk-package.txt"
+          sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: coin-server-watch-apk
