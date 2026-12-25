@@ -428,8 +428,10 @@
     #adminChainAlerts .admin-actions label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
     #chainAlertEnabled { width: 16px; height: 16px; margin: 0; flex: none; }
     #chainAlertAdminStatus { overflow-wrap: anywhere; }
-    #adminNativeAlerts label { display: grid; gap: 6px; min-width: 0; }
-    #adminNativeAlerts input { min-width: 0; max-width: 100%; }
+    #nativeAlertSetupForm { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    #nativeAlertSetupForm > button { justify-self: start; max-width: 100%; white-space: normal; }
+    #adminNativeAlerts label { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+    #adminNativeAlerts input { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
     #nativePairCode { font-family: monospace; width: 100%; box-sizing: border-box; }
     #nativeDeviceList { display: grid; gap: 10px; margin-top: 12px; }
     .native-device-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }

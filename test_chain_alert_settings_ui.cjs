@@ -76,7 +76,9 @@ async function main() {
     assert.equal(await page.locator('#nativePairBtn').isDisabled(), true);
     await page.locator('#nativeGoogleServices').setInputFiles({ name: 'google-services.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ project: 'synthetic' })) });
     await page.locator('#nativeServiceAccount').setInputFiles({ name: 'account.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ private_key: 'synthetic-private-key-not-production' })) });
-    await page.locator('#nativeAlertSetupForm button').click(); await page.waitForFunction(() => !nativeAdminPending);
+    await page.locator('#nativeAlertSetupForm button').click();
+    await page.waitForFunction(() => !nativeAdminPending && !document.getElementById('nativeGoogleServices').value && !document.getElementById('nativeServiceAccount').value);
+    assert.ok(nativeCalls.includes('configure'));
     assert.equal(await page.locator('#nativeGoogleServices').inputValue(), ''); assert.equal(await page.locator('#nativeServiceAccount').inputValue(), '');
     assert.equal(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }).includes('synthetic-private-key-not-production')), false);
     await page.locator('#nativePairBtn').click(); await page.waitForFunction(() => !nativeAdminPending);
@@ -85,10 +87,24 @@ async function main() {
     await page.locator('#nativeStatusBtn').click(); await page.waitForFunction(() => !nativeAdminPending);
     assert.equal(await page.locator('#nativeDeviceList img').count(), 0); assert.equal(await page.evaluate(() => window.nativeXss), undefined);
     await page.locator('#nativeTestBtn').click(); await page.waitForFunction(() => !nativeAdminPending); assert.ok(nativeCalls.includes('test'));
-    for (const width of [1440, 390]) {
+    for (const width of [1440, 1100, 900, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 }); await page.locator('#adminNativeAlerts').scrollIntoViewIfNeeded();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       assert.ok(await page.locator('#nativeAlertSetupForm').evaluate(form => form.scrollWidth <= form.clientWidth + 1));
+      const layout = await page.locator('#nativeAlertSetupForm').evaluate(form => {
+        const box = element => { const rect = element.getBoundingClientRect(); return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width }; };
+        return { form: box(form), children: [...form.children].map(box), fields: [...form.querySelectorAll('label')].map(label => ({ label: box(label), input: box(label.querySelector('input')) })) };
+      });
+      for (const child of layout.children) {
+        assert.ok(child.left >= layout.form.left - 1 && child.right <= layout.form.right + 1, `native control stays inside form at ${width}px`);
+        assert.ok(child.width > 80, `native control remains usable at ${width}px`);
+      }
+      for (let i = 1; i < layout.children.length; i++) {
+        assert.ok(layout.children[i].top >= layout.children[i - 1].bottom + 6, `native fields and connect button do not overlap at ${width}px`);
+      }
+      for (const { label, input } of layout.fields) {
+        assert.ok(input.left >= label.left - 1 && input.right <= label.right + 1 && input.bottom <= label.bottom + 1, `file input stays inside its label at ${width}px`);
+      }
       await page.screenshot({ path: path.join(process.env.MONITOR_QA_DIR || require('node:os').tmpdir(), `native-alert-settings-${width}.png`) });
     }
     page.once('dialog', dialog => dialog.accept()); await page.locator('[data-native-revoke]').click(); await page.waitForFunction(() => !nativeAdminPending);
