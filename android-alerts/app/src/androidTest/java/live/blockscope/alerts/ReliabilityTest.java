@@ -50,7 +50,13 @@ public class ReliabilityTest {
             manager.createNotificationChannel(new NotificationChannel(channel, "Disabled test channel", NotificationManager.IMPORTANCE_NONE));
             assertTrue(AlertNotifications.channelBlocked(context, channel));
             assertEquals("posted", AlertNotifications.show(context, row, System.currentTimeMillis() + 60000));
-            assertTrue(Arrays.stream(manager.getActiveNotifications()).anyMatch(item -> id.equals(item.getTag())));
+            long deadline = android.os.SystemClock.elapsedRealtime() + 3000;
+            boolean posted;
+            do {
+                posted = Arrays.stream(manager.getActiveNotifications()).anyMatch(item -> id.equals(item.getTag()));
+                if (!posted) android.os.SystemClock.sleep(25);
+            } while (!posted && android.os.SystemClock.elapsedRealtime() < deadline);
+            assertTrue("Android must asynchronously publish the accepted notification", posted);
             prefs.notificationAttempt("posted"); long at = prefs.lastNotificationAt(); assertTrue(at > 0);
             prefs.notificationAttempt("expired"); assertEquals(at, prefs.lastNotificationAt());
             assertEquals(0, prefs.lastPushAt());
