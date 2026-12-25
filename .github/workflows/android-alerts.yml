@@ -56,13 +56,17 @@ jobs:
           "$verifier" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
           expected=$(keytool -exportcert -alias blockscope -keystore "$COIN_ALERTS_KEYSTORE_PATH" -storepass:env COIN_ALERTS_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
           grep -Fx "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/apk-signature.txt"
+          printf '%s\n' "$expected" > android-alerts/app/build/outputs/apk/release/certificate.sha256
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-package.txt"
           grep "^package: name='live.blockscope.alerts' " "$RUNNER_TEMP/apk-package.txt"
           sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: coin-server-watch-apk
-          path: android-alerts/app/build/outputs/apk/release/*.apk
+          path: |
+            android-alerts/app/build/outputs/apk/release/*.apk
+            android-alerts/app/build/outputs/apk/release/output-metadata.json
+            android-alerts/app/build/outputs/apk/release/certificate.sha256
           if-no-files-found: error
           retention-days: 30
   device-tests:
@@ -100,3 +104,23 @@ jobs:
             android-alerts/app/build/reports/androidTests
             android-screenshots
           retention-days: 14
+  publish:
+    needs: [apk, device-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with: { name: coin-server-watch-apk, path: android-release }
+      - name: Publish verified private app update
+        run: |
+          if test -f android-release/certificate.sha256; then
+            node android-alerts/publish-release.mjs android-release
+          else
+            echo 'Unsigned verification artifacts are never published.'
+          fi

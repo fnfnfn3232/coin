@@ -65,7 +65,17 @@ test('one-time pairing is atomic, device credentials are hashed and revoked devi
   assert.equal((await f.request('status')).status, 401);
   assert.equal((await f.request('status', undefined, device.token)).status, 200);
   await manageNativeAlerts(f.storage, f.env, 'revoke', { deviceId: device.deviceId }, f.now);
-  for (const action of ['status', 'history']) assert.equal((await f.request(action, undefined, device.token)).status, 401);
+  for (const action of ['status', 'history', 'update', 'apk']) assert.equal((await f.request(action, undefined, device.token)).status, 401);
+});
+
+test('APK and version metadata require device authentication before touching private release storage', async () => {
+  const f = await fixture(); let reads = 0;
+  f.env.BOARD_MEDIA_BUCKET = { get: async () => { reads++; return null; } };
+  for (const action of ['update', 'apk']) assert.equal((await f.request(action)).status, 401);
+  assert.equal(reads, 0);
+  const device = await f.pair();
+  assert.deepEqual(await (await f.request('update', undefined, device.token)).json(), { available: false });
+  assert.equal(reads, 1);
 });
 
 test('pairing expires and failed guesses share an atomic short cooldown without recording raw IPs', async () => {

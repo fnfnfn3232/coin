@@ -1,3 +1,5 @@
+import { nativeUpdateResponse } from './native-updates.js';
+
 const NATIVE_CONFIG = 'native-alert-config-v1';
 const NATIVE_PAIR = 'native-alert-pair-v1';
 const nativeTables = new WeakSet(), nativeTokens = new WeakMap();
@@ -183,6 +185,7 @@ export async function handleNativeDevice(storage, env, request, now = Date.now()
       return json({ deviceId: id, token: `native_${id}_${secret}`, firebase: config.public });
     }
     const device = await nativeDevice(storage, request);
+    if (action === 'update' || action === 'apk') return nativeUpdateResponse(env, request);
     if (action === 'device' && request.method === 'POST') {
       const body = await request.json();
       if (typeof body.fcmToken !== 'string' || !/^[A-Za-z0-9_:\-]{20,4096}$/.test(body.fcmToken) || typeof body.listings !== 'boolean' || typeof body.chains !== 'boolean') throw nativeError('native_device_invalid');

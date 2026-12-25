@@ -6,6 +6,7 @@ import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverE
 import { collectExchangeNotices, exchangeNoticeText, indexNoticeSpotListings, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";
 import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";
 import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts, nativeDeliveryHealth } from "./native-alerts.js";
+import { publishNativeRelease, nativeReleasePublisherAllowed, NATIVE_RELEASE_LIMIT } from "./native-updates.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -6476,7 +6477,7 @@ export class BoardStore {
 
   async handleRequest(request) {
     const url = new URL(request.url);
-    if (/^\/api\/native-alerts\/(pair|device|status|history|receipt|unlink)$/.test(url.pathname)) {
+    if (/^\/api\/native-alerts\/(pair|device|status|history|receipt|update|apk|unlink)$/.test(url.pathname)) {
       const response = await handleNativeDevice(this.state.storage, this.env, request);
       if (request.method === 'POST' && !url.pathname.endsWith('/receipt') && response.ok) {
         const sync = this.fastNotices.sync({ background: true }).catch(() => {});
@@ -7067,7 +7068,16 @@ const workerHandlers = {
     if (request.method === "OPTIONS") return optionsResponse(request, env);
 
     const url = new URL(request.url);
-    if (/^\/api\/native-alerts\/(pair|device|status|history|receipt|unlink)$/.test(url.pathname)) {
+    if (url.pathname === '/api/native-release' && request.method === 'POST') {
+      try {
+        const claims = await verifyGithubOidcToken(getBearerToken(request), env);
+        if (!nativeReleasePublisherAllowed(claims, getExpectedGithubOidcRepository(env))) return jsonResponse({ error: 'native_release_publisher_denied' }, 403, env);
+      } catch { return jsonResponse({ error: 'oidc_required' }, 401, env); }
+      const bytes = await readBoundedRequestBody(request, NATIVE_RELEASE_LIMIT).catch(() => null);
+      if (!bytes) return jsonResponse({ error: 'request_too_large' }, 413, env);
+      return publishNativeRelease(env, request.headers, bytes);
+    }
+    if (/^\/api\/native-alerts\/(pair|device|status|history|receipt|update|apk|unlink)$/.test(url.pathname)) {
       if (request.headers.has('Origin') && !isAllowedOrigin(request, env)) return originNotAllowedResponse(env);
       if (!env.BOARD_STORE) return jsonResponse({ error: 'auth_storage_unavailable' }, 503, env);
       const headers = new Headers(request.headers); headers.set('X-Login-Client-IP', getClientIp(request));

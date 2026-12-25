@@ -5,6 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
   .replace('import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts, nativeDeliveryHealth } from "./native-alerts.js";', await readFile(new URL('./native-alerts.js', import.meta.url), 'utf8'))
+  .replace('import { publishNativeRelease, nativeReleasePublisherAllowed, NATIVE_RELEASE_LIMIT } from "./native-updates.js";', await readFile(new URL('./native-updates.js', import.meta.url), 'utf8'))
+  .replace("import { nativeUpdateResponse } from './native-updates.js';", '')
   .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
   .replace('import { collectExchangeNotices, exchangeNoticeText, indexNoticeSpotListings, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
   .replace('import { WorkerEntrypoint } from "cloudflare:workers";', 'class WorkerEntrypoint {}')
@@ -143,6 +145,14 @@ async function fixture({ read = true, write = false } = {}) {
   });
   return { store, storage, member, request, rawRequest, post, adminToken, memberToken, adminPassword, env };
 }
+
+test('private app release endpoints cannot be read or published with ordinary site sessions', async () => {
+  const f = await fixture();
+  for (const token of ['', f.memberToken, f.adminToken]) {
+    for (const route of ['update', 'apk']) assert.equal((await f.rawRequest('/api/native-alerts/' + route, 'GET', undefined, token)).status, 401);
+    assert.equal((await f.rawRequest('/api/native-release', 'POST', new Uint8Array(1024), token)).status, 401);
+  }
+});
 
 test('native app management requires an active session and fresh administrator password; device bearer credentials do not replace site authentication', async () => {
   const f = await fixture();

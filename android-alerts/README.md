@@ -16,6 +16,16 @@ The app receives prepared Upbit KRW listing and confirmed chain-stop messages fr
 
 The app initializes Firebase with the paired project's public Android options. No Firebase service-account private key is built into the APK. Device access is stored encrypted with Android Keystore, is limited to native alert APIs, and can be revoked from the site. Up to five active devices can be paired.
 
+## Private App Updates
+
+Version 1.0.2 adds private in-app updates. Install this version over the existing app once; do not uninstall it. Existing pairing, preferences and history remain intact. Later releases no longer need to be transferred through email.
+
+Paired devices check on opening the app (at most once per hour) and in a network-connected six-hour background job. Android may defer background work. The app downloads a new release to its private cache and checks its size, SHA-256, package name, increasing version code and exact installed signing identity. A separate update notification and an in-app install button appear when ready. The owner can disable automatic checks or run a manual check in Settings. Downloaded versions are verified again immediately before opening the standard Android installer. Only the narrow app-update cache directory is shared through a non-exported FileProvider.
+
+The first in-app installation may require enabling installation from this app in Android settings. The app never disables Play Protect or Samsung security controls, and it does not promise silent installation: the standard system installation confirmation remains under the owner's control.
+
+After both the signed build and emulator tests pass, the existing Android workflow publishes the verified release to a private R2 prefix using short-lived GitHub OIDC. Only that main-branch Android workflow can publish. Unregistered and revoked devices cannot read either the release manifest or APK. The server prevents rollback and manifest races; APK links are never public. Increment `versionCode` and `versionName` for each functional app release. Keep the approved signing identity unchanged.
+
 ## Notification Display
 
 There are separate Android notification channels for Upbit listings and chain halts. The app opens each channel's system settings so the owner can set sound, vibration and pop-up behavior independently of Telegram. Notification permission, network availability, Android Doze and Samsung settings can affect arrival and display. The app does not claim guaranteed delivery time, bypass Do Not Disturb, request overlay permission, or misuse call/alarm full-screen intents.

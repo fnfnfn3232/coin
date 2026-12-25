@@ -12,6 +12,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.UUID;
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import static androidx.test.espresso.Espresso.onView;
@@ -45,6 +46,7 @@ public class AppSmokeTest {
             onView(withText("알림 내역")).check(matches(isDisplayed())); screenshot("alerts-empty");
             onView(withId(102)).perform(click()); onView(withText("서버 연결")).check(matches(isDisplayed())); screenshot("status-unpaired");
             onView(withId(103)).perform(click()); onView(withText("알림 설정")).check(matches(isDisplayed())); screenshot("settings");
+            onView(withText("업데이트 확인")).perform(scrollTo()); screenshot("settings-updates");
             onView(withText("기기 연결")).perform(scrollTo(), click()); onView(withText("취소")).perform(click());
             String id = UUID.randomUUID().toString();
             try (AlertStore store = new AlertStore(context)) {
@@ -72,5 +74,26 @@ public class AppSmokeTest {
             assertTrue(store.claimPush(store.find(id)));
         }
         try (AlertStore store = new AlertStore(context)) { assertFalse(store.claimPush(store.find(id))); }
+    }
+    @Test public void updaterChecksActualPackageSignerVersionAndPrivateFileScope() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        File apk = new File(context.getApplicationInfo().sourceDir);
+        android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+        byte[] fingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(info.signingInfo.getApkContentsSigners()[0].toByteArray());
+        StringBuilder hex = new StringBuilder(); for (byte value : fingerprint) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 255));
+        JSONObject metadata = new JSONObject().put("packageName", BuildConfig.APPLICATION_ID).put("versionCode", BuildConfig.VERSION_CODE).put("versionName", BuildConfig.VERSION_NAME)
+            .put("sha256", AppUpdates.digest(apk)).put("certificateSha256", hex.toString()).put("size", apk.length());
+        AppUpdates.verify(context, apk, new AppUpdates.Release(metadata), BuildConfig.VERSION_CODE - 1);
+        assertThrows(Exception.class, () -> AppUpdates.verify(context, apk, new AppUpdates.Release(metadata), BuildConfig.VERSION_CODE));
+        JSONObject wrongHash = new JSONObject(metadata.toString()).put("sha256", "0".repeat(64));
+        assertThrows(Exception.class, () -> AppUpdates.verify(context, apk, new AppUpdates.Release(wrongHash), BuildConfig.VERSION_CODE - 1));
+        JSONObject wrongSigner = new JSONObject(metadata.toString()).put("certificateSha256", "0".repeat(64));
+        assertThrows(Exception.class, () -> AppUpdates.verify(context, apk, new AppUpdates.Release(wrongSigner), BuildConfig.VERSION_CODE - 1));
+        assertThrows(Exception.class, () -> new AppUpdates.Release(new JSONObject(metadata.toString()).put("packageName", "other.application")));
+        assertThrows(Exception.class, () -> new AppUpdates.Release(new JSONObject(metadata.toString()).put("size", AppUpdates.MAX_BYTES + 1)));
+        Uri allowed = androidx.core.content.FileProvider.getUriForFile(context, context.getPackageName() + ".updates", new File(AppUpdates.directory(context), "valid.apk"));
+        assertEquals("content", allowed.getScheme());
+        assertThrows(IllegalArgumentException.class, () -> androidx.core.content.FileProvider.getUriForFile(context, context.getPackageName() + ".updates", new File(context.getFilesDir(), "not-an-update")));
+        assertFalse(context.getPackageManager().getProviderInfo(new android.content.ComponentName(context, androidx.core.content.FileProvider.class), 0).exported);
     }
 }

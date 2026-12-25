@@ -47,5 +47,10 @@ final class AlertPrefs {
     void synced() { prefs.edit().putLong("lastSync", System.currentTimeMillis()).apply(); }
     long lastPushAt() { return prefs.getLong("lastPushAt", 0); }
     void pushReceived() { prefs.edit().putLong("lastPushAt", System.currentTimeMillis()).apply(); }
+    long updateCheckedAt() { return prefs.getLong("updateCheckedAt", 0); }
+    String updateError() { return prefs.getString("updateError", ""); }
+    JSONObject readyUpdate() { try { return new JSONObject(prefs.getString("readyUpdate", "")); } catch (Exception ignored) { return null; } }
+    void updateChecked(String error) { prefs.edit().putLong("updateCheckedAt", System.currentTimeMillis()).putString("updateError", error).apply(); }
+    void readyUpdate(JSONObject release) { prefs.edit().putString("readyUpdate", release == null ? "" : release.toString()).apply(); }
     void clear() { prefs.edit().clear().commit(); }
 }

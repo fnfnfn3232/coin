@@ -12,7 +12,7 @@ final class AlertApi {
     private final Context context;
     AlertApi(Context context) { this.context = context.getApplicationContext(); }
     JSONObject request(String action, JSONObject body, boolean authenticated) throws Exception {
-        if (!action.matches("pair|device|status|history|receipt|unlink")) throw new IllegalArgumentException("route");
+        if (!action.matches("pair|device|status|history|receipt|update|unlink")) throw new IllegalArgumentException("route");
         HttpURLConnection connection = (HttpURLConnection) new URL(BuildConfig.SERVER_URL + "/api/native-alerts/" + action).openConnection();
         try {
             connection.setConnectTimeout(10000); connection.setReadTimeout(12000); connection.setInstanceFollowRedirects(false);
@@ -39,6 +39,28 @@ final class AlertApi {
             if (status < 200 || status >= 300) throw new ApiException(result.optString("error", "native_network_error"));
             return result;
         } finally { connection.disconnect(); }
+    }
+    void downloadUpdate(AppUpdates.Release release, java.io.File destination) throws Exception {
+        String token = new AlertPrefs(context).token();
+        if (token.isEmpty()) throw new ApiException("native_unauthorized");
+        HttpURLConnection connection = (HttpURLConnection) new URL(BuildConfig.SERVER_URL + "/api/native-alerts/apk?version=" + release.versionCode + "&sha256=" + release.sha256).openConnection();
+        boolean complete = false;
+        try {
+            connection.setConnectTimeout(10000); connection.setReadTimeout(20000); connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            if (connection.getResponseCode() != 200 || connection.getContentLengthLong() != release.size) throw new ApiException("native_update_download_failed");
+            long bytes = 0, deadline = android.os.SystemClock.elapsedRealtime() + 60000;
+            try (InputStream input = connection.getInputStream(); java.io.FileOutputStream output = new java.io.FileOutputStream(destination)) {
+                byte[] buffer = new byte[32768]; int count;
+                while ((count = input.read(buffer)) != -1) {
+                    bytes += count;
+                    if (bytes > release.size || android.os.SystemClock.elapsedRealtime() > deadline) throw new ApiException("native_update_download_failed");
+                    output.write(buffer, 0, count);
+                }
+            }
+            if (bytes != release.size) throw new ApiException("native_update_download_failed");
+            complete = true;
+        } finally { connection.disconnect(); if (!complete) destination.delete(); }
     }
     static final class ApiException extends Exception { ApiException(String code) { super(code); } }
 }
