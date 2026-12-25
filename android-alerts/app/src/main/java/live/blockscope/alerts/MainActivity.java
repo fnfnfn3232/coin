@@ -108,9 +108,12 @@ public final class MainActivity extends AppCompatActivity {
     @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); state.putBoolean("manualUpdatePrompt", manualUpdatePrompt); state.putLong("manualUpdateCompletion", manualUpdateAfter); super.onSaveInstanceState(state); }
     @Override protected void onDestroy() { if (updateDialog != null) updateDialog.dismiss(); if (alertDialog != null) alertDialog.dismiss(); network.shutdown(); files.shutdown(); super.onDestroy(); }
     private void openIntent(Intent intent) {
+        if (intent == null) return;
+        try {
         if (intent.getBooleanExtra("openUpdate", false)) { intent.removeExtra("openUpdate"); selected = SETTINGS; manualUpdatePrompt = true; manualUpdateAfter = 0; renderUpdate(); return; }
         String id = intent.getStringExtra("alertId");
         if (id != null && !id.equals(openedAlert)) try (AlertStore store = new AlertStore(this)) { AlertStore.Row row = store.find(id); if (row != null) { openedAlert = id; detail(row); } }
+        } catch (RuntimeException error) { feedback("알림 링크를 열지 못했습니다. 저장된 알림은 유지됩니다.", true); }
     }
     private TextView text(String value, int size, int tint, boolean strong) {
         TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color(tint)); view.setLetterSpacing(0); view.setLineSpacing(dp(2), 1);

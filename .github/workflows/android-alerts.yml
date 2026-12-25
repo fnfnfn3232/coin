@@ -59,6 +59,11 @@ jobs:
           printf '%s\n' "$expected" > android-alerts/app/build/outputs/apk/release/certificate.sha256
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-package.txt"
           grep "^package: name='live.blockscope.alerts' " "$RUNNER_TEMP/apk-package.txt"
+          grep -Fx "sdkVersion:'26'" "$RUNNER_TEMP/apk-package.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/apk-package.txt"; then
+            echo 'A debuggable APK must never be published.'
+            exit 1
+          fi
           sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:

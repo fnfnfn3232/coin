@@ -8,6 +8,7 @@ Scope: Android app source, manifest, update publication boundary and resolved ru
 - Pairing/clear/registration acknowledgment are guarded atomically. A pending unacknowledged registration is reconciled after process restart without resetting user settings.
 - Old verification failures cannot erase the metadata of a newer ready APK. Update request ordering and completion prompts no longer depend on wall-clock direction. Identical WorkInfo emissions do not repeatedly rebuild the UI.
 - Actual FCM receipt is distinguished from Android notification posting. Channel-blocked, permission-blocked and expired notifications are not reported as posted. OS posting does not prove visible display or user attention.
+- Malformed external intent extras are rejected without crashing the activity or deleting history. Release verification rejects a debuggable APK or an unexpected minimum SDK, in addition to checking the established signer and package.
 
 - Serialized registration requests no longer discard a preference or token change arriving during an active request. Acknowledged revisions coalesce queued requests without hiding a newer change. Session checks prevent a previous device pairing from acknowledging a new pairing.
 - Unauthorized registration and update downloads stop retrying as ordinary network failures.

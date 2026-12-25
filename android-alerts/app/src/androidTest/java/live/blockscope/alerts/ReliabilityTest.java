@@ -38,6 +38,18 @@ public class ReliabilityTest {
             byte[] buffer = new byte[1024]; while (input.read(buffer) != -1) { }
         }
     }
+    @Test public void malformedExternalIntentDoesNotCrashOrEraseHistory() throws Exception {
+        Context context = context(); new AlertPrefs(context).clear();
+        String id = UUID.randomUUID().toString();
+        try (AlertStore store = new AlertStore(context)) { store.save(new AlertStore.Row(id, "listing", "[테스트] 링크 오류 보존 확인", System.currentTimeMillis())); }
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(screen -> screen.onNewIntent(new android.content.Intent(screen.getIntent()) {
+                @Override public boolean getBooleanExtra(String name, boolean fallback) { throw new android.os.BadParcelableException("synthetic malformed extra"); }
+            }));
+            onView(withText("알림 링크를 열지 못했습니다. 저장된 알림은 유지됩니다.")).check(matches(isDisplayed()));
+            try (AlertStore store = new AlertStore(context)) { assertNotNull(store.find(id)); }
+        }
+    }
 
     @Test public void expiredAndBlockedNotificationsAreNotCountedAsPosted() throws Exception {
         Context context = context(); AlertPrefs prefs = new AlertPrefs(context); prefs.clear();
