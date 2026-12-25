@@ -36,6 +36,8 @@ public class LockAlertsTest {
     }
     private void prepare() throws Exception {
         shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard"); shell("input keyevent KEYCODE_HOME");
+        waitUntil(() -> context().getSystemService(android.os.PowerManager.class).isInteractive()
+            && !context().getSystemService(KeyguardManager.class).isKeyguardLocked());
         shell("appops set " + context().getPackageName() + " USE_FULL_SCREEN_INTENT allow");
         new AlertPrefs(context()).clear(); AlertNotifications.channels(context());
     }
