@@ -48,7 +48,9 @@ final class AlertApi {
         try {
             connection.setConnectTimeout(10000); connection.setReadTimeout(20000); connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Authorization", "Bearer " + token);
-            if (connection.getResponseCode() != 200 || connection.getContentLengthLong() != release.size) throw new ApiException("native_update_download_failed");
+            if (connection.getResponseCode() != 200) throw new ApiException("native_update_download_failed");
+            long announcedSize = connection.getContentLengthLong();
+            if (announcedSize >= 0 && announcedSize != release.size) throw new ApiException("native_update_download_failed");
             long bytes = 0, deadline = android.os.SystemClock.elapsedRealtime() + 60000;
             try (InputStream input = connection.getInputStream(); java.io.FileOutputStream output = new java.io.FileOutputStream(destination)) {
                 byte[] buffer = new byte[32768]; int count;
