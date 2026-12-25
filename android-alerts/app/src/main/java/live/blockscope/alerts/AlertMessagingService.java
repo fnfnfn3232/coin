@@ -19,9 +19,13 @@ public final class AlertMessagingService extends FirebaseMessagingService {
                 data.getOrDefault("text", ""), Long.parseLong(data.getOrDefault("at", "0")));
             long expiresAt = Long.parseLong(data.getOrDefault("expiresAt", "0"));
             try (AlertStore store = new AlertStore(this)) {
-                if (store.save(row)) {
+                if (store.claimPush(row)) {
                     AlertNotifications.show(this, row, expiresAt);
                     sendBroadcast(new Intent(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED").setPackage(getPackageName()));
+                }
+                if (store.find(row.id) != null) {
+                    prefs.pushReceived();
+                    ReceiptWorker.enqueue(this, row.id);
                 }
             }
         } catch (Exception ignored) { /* Invalid push data cannot launch an activity or erase local history. */ }

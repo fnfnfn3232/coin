@@ -144,6 +144,7 @@ public final class MainActivity extends AppCompatActivity {
         label("휴대폰 알림", AlertNotifications.allowed(this) ? "허용됨" : "알림 허용 필요");
         label("상장 알림", prefs.enabled("listings") ? "수신" : "중지"); label("체인 중단 알림", prefs.enabled("chains") ? "수신" : "중지");
         label("마지막 자료 동기화", time(prefs.lastSync()));
+        label("마지막 실제 푸시 수신", time(prefs.lastPushAt()));
         if (serverStatus != null && !serverStatus.optString("error").isEmpty()) label("푸시 상태", errorText(serverStatus.optString("error")));
         addCommand("연결 다시 확인", android.R.drawable.ic_popup_sync, this::refresh);
         if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);

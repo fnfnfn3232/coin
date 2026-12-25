@@ -50,10 +50,27 @@ public class AppSmokeTest {
             try (AlertStore store = new AlertStore(context)) {
                 AlertStore.Row row = new AlertStore.Row(id, "listing", "[테스트] GUN/KRW | 시총 약 100억원\n실제 상장 공지가 아닙니다.", System.currentTimeMillis());
                 assertTrue(store.save(row)); assertFalse(store.save(row)); assertEquals(1, store.rows("").size());
+                assertTrue("History synchronization cannot suppress the first push", store.claimPush(row));
+                assertFalse("Only repeated pushes are suppressed", store.claimPush(row));
             }
             onView(withId(101)).perform(click()); onView(withText("1건")).check(matches(isDisplayed())); screenshot("alerts-record");
             assertEquals(NotificationManager.IMPORTANCE_HIGH, context.getSystemService(NotificationManager.class).getNotificationChannel(AlertNotifications.LISTINGS).getImportance());
             assertEquals(NotificationManager.IMPORTANCE_HIGH, context.getSystemService(NotificationManager.class).getNotificationChannel(AlertNotifications.CHAINS).getImportance());
         }
+    }
+    @Test public void upgradeRetainsHistoryAndSeparatesPushClaims() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        context.deleteDatabase("alerts.db");
+        String id = UUID.randomUUID().toString();
+        try (android.database.sqlite.SQLiteDatabase db = context.openOrCreateDatabase("alerts.db", Context.MODE_PRIVATE, null)) {
+            db.execSQL("CREATE TABLE alerts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)");
+            db.execSQL("INSERT INTO alerts VALUES (?, 'listing', 'existing history', ?)", new Object[]{id, System.currentTimeMillis()});
+            db.setVersion(1);
+        }
+        try (AlertStore store = new AlertStore(context)) {
+            assertEquals(1, store.rows("").size());
+            assertTrue(store.claimPush(store.find(id)));
+        }
+        try (AlertStore store = new AlertStore(context)) { assertFalse(store.claimPush(store.find(id))); }
     }
 }

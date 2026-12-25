@@ -6476,9 +6476,9 @@ export class BoardStore {
 
   async handleRequest(request) {
     const url = new URL(request.url);
-    if (/^\/api\/native-alerts\/(pair|device|status|history|unlink)$/.test(url.pathname)) {
+    if (/^\/api\/native-alerts\/(pair|device|status|history|receipt|unlink)$/.test(url.pathname)) {
       const response = await handleNativeDevice(this.state.storage, this.env, request);
-      if (request.method === 'POST' && response.ok) {
+      if (request.method === 'POST' && !url.pathname.endsWith('/receipt') && response.ok) {
         const sync = this.fastNotices.sync({ background: true }).catch(() => {});
         if (this.state.waitUntil) this.state.waitUntil(sync);
       }
@@ -7067,7 +7067,7 @@ const workerHandlers = {
     if (request.method === "OPTIONS") return optionsResponse(request, env);
 
     const url = new URL(request.url);
-    if (/^\/api\/native-alerts\/(pair|device|status|history|unlink)$/.test(url.pathname)) {
+    if (/^\/api\/native-alerts\/(pair|device|status|history|receipt|unlink)$/.test(url.pathname)) {
       if (request.headers.has('Origin') && !isAllowedOrigin(request, env)) return originNotAllowedResponse(env);
       if (!env.BOARD_STORE) return jsonResponse({ error: 'auth_storage_unavailable' }, 503, env);
       const headers = new Headers(request.headers); headers.set('X-Login-Client-IP', getClientIp(request));

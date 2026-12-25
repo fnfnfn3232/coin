@@ -45,5 +45,7 @@ final class AlertPrefs {
     void enabled(String kind, boolean value) { prefs.edit().putBoolean(kind, value).apply(); }
     long lastSync() { return prefs.getLong("lastSync", 0); }
     void synced() { prefs.edit().putLong("lastSync", System.currentTimeMillis()).apply(); }
+    long lastPushAt() { return prefs.getLong("lastPushAt", 0); }
+    void pushReceived() { prefs.edit().putLong("lastPushAt", System.currentTimeMillis()).apply(); }
     void clear() { prefs.edit().clear().commit(); }
 }

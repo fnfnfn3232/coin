@@ -12,7 +12,7 @@ final class AlertApi {
     private final Context context;
     AlertApi(Context context) { this.context = context.getApplicationContext(); }
     JSONObject request(String action, JSONObject body, boolean authenticated) throws Exception {
-        if (!action.matches("pair|device|status|history|unlink")) throw new IllegalArgumentException("route");
+        if (!action.matches("pair|device|status|history|receipt|unlink")) throw new IllegalArgumentException("route");
         HttpURLConnection connection = (HttpURLConnection) new URL(BuildConfig.SERVER_URL + "/api/native-alerts/" + action).openConnection();
         try {
             connection.setConnectTimeout(10000); connection.setReadTimeout(12000); connection.setInstanceFollowRedirects(false);

@@ -15,6 +15,7 @@ export function ensureNativeTables(storage) {
   storage.sql.exec('CREATE TABLE IF NOT EXISTS native_alerts_v1(id TEXT PRIMARY KEY, source_id TEXT NOT NULL UNIQUE, source_group TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, expires_at INTEGER NOT NULL)');
   storage.sql.exec('CREATE TABLE IF NOT EXISTS native_deliveries_v1(alert_id TEXT NOT NULL, device_id TEXT NOT NULL, next_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(alert_id, device_id))');
   storage.sql.exec('CREATE INDEX IF NOT EXISTS native_delivery_due_v1 ON native_deliveries_v1(sent_at, next_at)');
+  storage.sql.exec('CREATE TABLE IF NOT EXISTS native_receipts_v1(alert_id TEXT NOT NULL, device_id TEXT NOT NULL, received_at INTEGER NOT NULL, PRIMARY KEY(alert_id, device_id))');
   nativeTables.add(storage);
 }
 
@@ -87,11 +88,14 @@ export async function nativeDeliveryHealth(storage, now = Date.now()) {
   let lastTest = null;
   if (latest) {
     const test = nativeRows(storage, 'SELECT COUNT(*) AS recipients, SUM(sent_at > 0) AS accepted, SUM(sent_at = 0 AND ? < ?) AS pending FROM native_deliveries_v1 WHERE alert_id = ?', now, latest.at + 600000, latest.id)[0];
-    lastTest = { at: latest.at, recipients: test.recipients, accepted: test.accepted || 0, pending: test.pending || 0 };
+    const received = nativeRows(storage, 'SELECT COUNT(*) AS count FROM native_receipts_v1 WHERE alert_id = ?', latest.id)[0].count;
+    lastTest = { at: latest.at, recipients: test.recipients, accepted: test.accepted || 0, pending: test.pending || 0, received };
   }
   const errors = nativeRows(storage, "SELECT last_error AS code, COUNT(*) AS count FROM native_devices_v1 WHERE active = 1 AND last_error != '' GROUP BY last_error")
     .filter(row => /^native_(google_auth_failed|google_api_disabled|google_permission_denied|sender_mismatch|token_expired|push_invalid|push_retry)$/.test(row.code)).map(row => ({ code: row.code, count: row.count }));
+  const receipts = nativeRows(storage, 'SELECT COUNT(*) AS count, MAX(received_at) AS last_received FROM native_receipts_v1')[0];
   return { configured: Boolean(await storage.get(NATIVE_CONFIG)), pairedDevices: counts.paired, registeredDevices: counts.registered || 0,
+    received: receipts.count, lastReceivedAt: receipts.last_received || 0,
     accepted: deliveries.accepted || 0, pending: deliveries.pending || 0, lastAcceptedAt: Math.max(0, deliveries.last_accepted || 0), lastTest, errors };
 }
 
@@ -191,6 +195,13 @@ export async function handleNativeDevice(storage, env, request, now = Date.now()
       storage.sql.exec('UPDATE native_devices_v1 SET last_seen = ? WHERE id = ?', now, device.id);
       return json({ connected: Boolean(device.fcm_json), name: device.name, listings: device.listings === 1, chains: device.chains === 1, error: device.last_error, checkedAt: now });
     }
+    if (action === 'receipt' && request.method === 'POST') {
+      const body = await request.json();
+      if (typeof body.id !== 'string' || !/^[a-f0-9-]{36}$/.test(body.id)
+        || !nativeRows(storage, 'SELECT alert_id FROM native_deliveries_v1 WHERE alert_id = ? AND device_id = ?', body.id, device.id).length) throw nativeError('native_receipt_invalid');
+      storage.sql.exec('INSERT OR IGNORE INTO native_receipts_v1(alert_id, device_id, received_at) VALUES (?, ?, ?)', body.id, device.id, now);
+      return json({ ok: true });
+    }
     if (action === 'history' && request.method === 'GET') {
       const before = Number(url.searchParams.get('before')) || now + 1;
       const rows = nativeRows(storage, 'SELECT a.id, a.kind, a.text, a.at FROM native_alerts_v1 a JOIN native_deliveries_v1 d ON a.id = d.alert_id WHERE d.device_id = ? AND a.at < ? ORDER BY a.at DESC, a.id DESC LIMIT 50', device.id, before);
@@ -232,6 +243,7 @@ export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Dat
   storage.sql.exec('UPDATE native_deliveries_v1 SET sent_at = -1 WHERE sent_at = 0 AND alert_id IN (SELECT id FROM native_alerts_v1 WHERE expires_at <= ?)', now);
   storage.sql.exec('DELETE FROM native_deliveries_v1 WHERE alert_id IN (SELECT id FROM native_alerts_v1 WHERE at < ?)', now - 30 * 86400000);
   storage.sql.exec('DELETE FROM native_alerts_v1 WHERE at < ?', now - 30 * 86400000);
+  storage.sql.exec('DELETE FROM native_receipts_v1 WHERE alert_id NOT IN (SELECT id FROM native_alerts_v1)');
   const due = nativeRows(storage, 'SELECT d.alert_id, d.device_id FROM native_deliveries_v1 d JOIN native_devices_v1 v ON v.id = d.device_id JOIN native_alerts_v1 a ON a.id = d.alert_id WHERE d.sent_at = 0 AND d.next_at <= ? AND v.active = 1 AND v.fcm_json IS NOT NULL AND a.expires_at > ? ORDER BY CASE WHEN a.kind = \'listing\' THEN 0 ELSE 1 END, a.at LIMIT 8', now, now);
   if (!due.length) return;
   const config = await storage.get(NATIVE_CONFIG);

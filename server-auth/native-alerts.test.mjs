@@ -131,7 +131,7 @@ test('a rolled-back derived schema can be recreated without restarting the main 
   const f = new Storage();
   await assert.rejects(() => f.transaction(async () => { ensureNativeTables(f); throw new Error('rollback'); }), /rollback/);
   assert.deepEqual(await nativeAdminStatus(f), { configured: false, packageName: 'live.blockscope.alerts', projectId: '', devices: [], pending: 0,
-    delivery: { configured: false, pairedDevices: 0, registeredDevices: 0, accepted: 0, pending: 0, lastAcceptedAt: 0, lastTest: null, errors: [] } });
+    delivery: { configured: false, pairedDevices: 0, registeredDevices: 0, received: 0, lastReceivedAt: 0, accepted: 0, pending: 0, lastAcceptedAt: 0, lastTest: null, errors: [] } });
 });
 
 test('push diagnostics distinguish pairing, registration and Google acceptance without leaking device credentials', async () => {
@@ -142,13 +142,31 @@ test('push diagnostics distinguish pairing, registration and Google acceptance w
   await f.request('device', { fcmToken: 'synthetic-device-token-1234567890', listings: true, chains: true }, device.token);
   await manageNativeAlerts(f.storage, f.env, 'test', {}, f.now);
   health = await nativeDeliveryHealth(f.storage, f.now);
-  assert.deepEqual(health.lastTest, { at: f.now, recipients: 1, accepted: 0, pending: 1 });
+  assert.deepEqual(health.lastTest, { at: f.now, recipients: 1, accepted: 0, pending: 1, received: 0 });
   const fetcher = async url => url === 'https://oauth2.googleapis.com/token' ? Response.json({ access_token: 'synthetic', expires_in: 3600 }) : Response.json({ name: 'accepted-by-google' });
   await flushNativeAlerts(f.storage, f.env, fetcher, f.now);
   health = await nativeDeliveryHealth(f.storage, f.now);
   assert.equal(health.accepted, 1); assert.equal(health.lastAcceptedAt, f.now); assert.equal(health.lastTest.accepted, 1); assert.equal(health.lastTest.pending, 0);
   assert.equal(JSON.stringify(health).includes(device.token), false);
   assert.equal(JSON.stringify(health).includes('Galaxy'), false); assert.equal(JSON.stringify(health).includes(device.deviceId), false);
+});
+
+test('push receipts require the assigned device, are idempotent and never turn a history read into proof of push delivery', async () => {
+  const f = await fixture(), device = await f.register(), other = await f.pair();
+  await manageNativeAlerts(f.storage, f.env, 'test', {}, f.now);
+  const history = await (await f.request('history', undefined, device.token)).json();
+  const id = history.alerts[0].id;
+  assert.equal((await nativeDeliveryHealth(f.storage)).received, 0);
+  assert.equal((await f.request('receipt', { id })).status, 401);
+  assert.equal((await f.request('receipt', { id }, other.token)).status, 400);
+  assert.equal((await f.request('receipt', { id: crypto.randomUUID() }, device.token)).status, 400);
+  for (let i = 0; i < 2; i++) assert.equal((await f.request('receipt', { id }, device.token, f.now + i)).status, 200);
+  const health = await nativeDeliveryHealth(f.storage, f.now);
+  assert.equal(health.received, 1); assert.equal(health.lastReceivedAt, f.now); assert.equal(health.lastTest.received, 1);
+  await manageNativeAlerts(f.storage, f.env, 'revoke', { deviceId: device.deviceId });
+  assert.equal((await f.request('receipt', { id }, device.token)).status, 401);
+  await flushNativeAlerts(f.storage, f.env, async () => { throw Error('Expired receipts must not trigger sends'); }, f.now + 31 * 86400000);
+  assert.equal((await nativeDeliveryHealth(f.storage)).received, 0);
 });
 
 test('FCM failures retain actionable safe diagnostics across routine device registrations', async () => {

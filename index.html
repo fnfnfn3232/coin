@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-0Ji2kfTwVJJMYhV9XcFM4bR6XGza6kUeXvDAhhvK8zw='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-qv6Xl2nhqrA5HH5rFHYZGyPz9vxIZaIXzhqE6yRGIVY='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -14878,7 +14878,7 @@
             headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, adminPassword: adminServerPassword }) });
           if (generation !== nativeAdminGeneration || !adminServerPassword || isSiteLocked()) return;
           const latestTest = status.delivery?.lastTest;
-          label.textContent = `${status.configured ? `Firebase 연결됨 · ${status.projectId}` : "Firebase 연결 안 됨"} · 연결 기기 ${(status.devices || []).filter(row => row.active).length}대 · 발송 대기 ${Number(status.pending) || 0}건${action === "test" ? " · 테스트 발송 요청됨" : ""}${latestTest ? ` · 최근 테스트 Firebase 접수 ${Number(latestTest.accepted) || 0}/${Number(latestTest.recipients) || 0}건` : ""}`;
+          label.textContent = `${status.configured ? `Firebase 연결됨 · ${status.projectId}` : "Firebase 연결 안 됨"} · 연결 기기 ${(status.devices || []).filter(row => row.active).length}대 · 발송 대기 ${Number(status.pending) || 0}건${action === "test" ? " · 테스트 발송 요청됨" : ""}${latestTest ? ` · 최근 테스트 Firebase 접수 ${Number(latestTest.accepted) || 0}/${Number(latestTest.recipients) || 0}건 · 휴대폰 수신 확인 ${Number(latestTest.received) || 0}건` : ""}`;
           document.getElementById("nativeDeviceList").innerHTML = (status.devices || []).filter(row => /^[a-f0-9]{32}$/.test(row.id)).map(row =>
             `<div class="native-device-row"><span>${escapeHtml(row.name)} · ${row.active ? row.pushRegistered === false ? "푸시 토큰 등록 대기" : "연결됨" : "해제됨"}${row.error ? " · " + escapeHtml(nativePushError(row.error)) : ""}</span>${row.active ? `<button type="button" data-native-revoke="${row.id}">연결 해제</button>` : ""}</div>`).join("");
           if (status.pairCode && /^[a-f0-9]{32}$/.test(status.pairCode) && status.pairUntil > Date.now()) {
