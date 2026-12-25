@@ -36,7 +36,7 @@ final class AlertDetailLayout extends LinearLayout {
         GradientDrawable background = new GradientDrawable(); background.setColor(color(R.color.panel)); background.setCornerRadius(dp(overlay ? 8 : 0));
         background.setStroke(dp(1), color(R.color.line)); setBackground(background); setElevation(dp(overlay ? 12 : 0));
         LinearLayout header = new LinearLayout(context); header.setGravity(Gravity.CENTER_VERTICAL); header.setPadding(dp(20), dp(8), dp(12), 0);
-        TextView title = text(row.title(), 16, row.kind.equals("listing") ? R.color.accent : R.color.danger, true);
+        TextView title = text(row.title(), 20, row.kind.equals("listing") ? R.color.accent : R.color.danger, true); title.setTag("alert-kind-title");
         header.addView(title, new LayoutParams(0, -2, 1)); header.addView(icon("큰 팝업 닫기", android.R.drawable.ic_menu_close_clear_cancel, close), new LayoutParams(dp(52), dp(52)));
         addView(header);
         TextView time = text(new SimpleDateFormat("MM.dd HH:mm:ss", Locale.KOREA).format(new Date(row.at)), 13, R.color.muted, false);

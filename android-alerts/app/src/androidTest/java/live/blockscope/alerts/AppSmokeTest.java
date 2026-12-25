@@ -124,6 +124,7 @@ public class AppSmokeTest {
         try (AlertStore store = new AlertStore(context)) { store.save(new AlertStore.Row(id, "listing", raw, System.currentTimeMillis())); }
         android.content.Intent notification = new android.content.Intent(context, MainActivity.class).putExtra("alertId", id);
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(notification)) {
+            onView(withTagValue(is((Object) "alert-kind-title"))).inRoot(isDialog()).check(matches(withText("[테스트] 업비트 원화상장 공지")));
             onView(withTagValue(is((Object) "listing-name-DIA"))).inRoot(isDialog()).check((view, error) -> {
                 assertNull(error); android.widget.TextView text = (android.widget.TextView) view;
                 assertTrue(text.getTypeface().isBold()); assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 29);

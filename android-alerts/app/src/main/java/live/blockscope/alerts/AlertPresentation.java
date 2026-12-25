@@ -30,7 +30,7 @@ final class AlertPresentation {
     String primaryTitle() {
         if (assets.isEmpty()) return "";
         Asset first = assets.get(0);
-        return (raw.startsWith("[테스트") ? "[테스트] " : "") + (first.name.equals(first.symbol) ? first.pair : first.name + " · " + first.pair)
+        return (raw.startsWith("[테스트") ? "[테스트] " : "") + "업비트 원화상장 공지 · " + (first.name.equals(first.symbol) ? first.pair : first.name + " · " + first.pair)
             + (assets.size() > 1 ? " 외 " + (assets.size() - 1) + "개" : "");
     }
     String primarySummary() { return assets.isEmpty() ? raw : assets.get(0).cap + " · " + assets.get(0).exchanges; }
