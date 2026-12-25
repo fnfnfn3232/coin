@@ -83,9 +83,12 @@ async function main() {
     assert.equal(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }).includes('synthetic-private-key-not-production')), false);
     await page.locator('#nativePairBtn').click(); await page.waitForFunction(() => !nativeAdminPending);
     assert.equal(await page.locator('#nativePairCode').inputValue(), 'a'.repeat(32));
-    nativeStatus.devices = [{ id: 'b'.repeat(32), name: '<img src=x onerror=window.nativeXss=1>', active: true }];
+    nativeStatus.devices = [{ id: 'b'.repeat(32), name: '<img src=x onerror=window.nativeXss=1>', active: true, pushRegistered: true, error: 'native_google_api_disabled' }];
+    nativeStatus.delivery = { lastTest: { recipients: 1, accepted: 0 } };
     await page.locator('#nativeStatusBtn').click(); await page.waitForFunction(() => !nativeAdminPending);
     assert.equal(await page.locator('#nativeDeviceList img').count(), 0); assert.equal(await page.evaluate(() => window.nativeXss), undefined);
+    assert.match(await page.locator('#nativeDeviceList').innerText(), /Firebase Cloud Messaging API/);
+    assert.match(await page.locator('#nativeAlertStatus').innerText(), /Firebase 접수 0\/1건/);
     await page.locator('#nativeTestBtn').click(); await page.waitForFunction(() => !nativeAdminPending); assert.ok(nativeCalls.includes('test'));
     for (const width of [1440, 1100, 900, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 }); await page.locator('#adminNativeAlerts').scrollIntoViewIfNeeded();

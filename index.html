@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-yO2hi1bzn+QC4CYh7LXJJiTjuFJ8R0xO9Cm6+4shJWg='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-0Ji2kfTwVJJMYhV9XcFM4bR6XGza6kUeXvDAhhvK8zw='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -14864,6 +14864,9 @@
         document.getElementById("nativePairBtn").disabled = true; document.getElementById("nativeTestBtn").disabled = true;
         delete document.getElementById("nativePairBtn").dataset.ready; delete document.getElementById("nativeTestBtn").dataset.ready;
       }
+      function nativePushError(code) {
+        return ({ native_google_auth_failed: "Google 발송 인증 실패", native_google_api_disabled: "Firebase Cloud Messaging API 사용 설정 필요", native_google_permission_denied: "서비스 계정의 메시지 발송 권한 확인 필요", native_sender_mismatch: "휴대폰과 서버의 Firebase 프로젝트 불일치", native_token_expired: "휴대폰 푸시 토큰 재등록 필요", native_push_invalid: "Firebase가 발송 요청을 거절함", native_push_retry: "푸시 전송 재시도 대기" })[code] || "푸시 확인 필요";
+      }
       async function requestNativeAdmin(action, fields = {}) {
         if (nativeAdminPending || !adminServerPassword || adminModal.classList.contains("hidden") || adminDashboard.hidden || isSiteLocked()) return;
         const generation = nativeAdminGeneration;
@@ -14874,9 +14877,10 @@
           const status = await fetchServerAuth(`/api/admin/native-alerts/${action}`, { method: "POST", timeoutMs: 25000,
             headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, adminPassword: adminServerPassword }) });
           if (generation !== nativeAdminGeneration || !adminServerPassword || isSiteLocked()) return;
-          label.textContent = `${status.configured ? `Firebase 연결됨 · ${status.projectId}` : "Firebase 연결 안 됨"} · 연결 기기 ${(status.devices || []).filter(row => row.active).length}대 · 발송 대기 ${Number(status.pending) || 0}건${action === "test" ? " · 테스트 발송 요청됨" : ""}`;
+          const latestTest = status.delivery?.lastTest;
+          label.textContent = `${status.configured ? `Firebase 연결됨 · ${status.projectId}` : "Firebase 연결 안 됨"} · 연결 기기 ${(status.devices || []).filter(row => row.active).length}대 · 발송 대기 ${Number(status.pending) || 0}건${action === "test" ? " · 테스트 발송 요청됨" : ""}${latestTest ? ` · 최근 테스트 Firebase 접수 ${Number(latestTest.accepted) || 0}/${Number(latestTest.recipients) || 0}건` : ""}`;
           document.getElementById("nativeDeviceList").innerHTML = (status.devices || []).filter(row => /^[a-f0-9]{32}$/.test(row.id)).map(row =>
-            `<div class="native-device-row"><span>${escapeHtml(row.name)} · ${row.active ? "연결됨" : "해제됨"}${row.error ? " · 푸시 확인 필요" : ""}</span>${row.active ? `<button type="button" data-native-revoke="${row.id}">연결 해제</button>` : ""}</div>`).join("");
+            `<div class="native-device-row"><span>${escapeHtml(row.name)} · ${row.active ? row.pushRegistered === false ? "푸시 토큰 등록 대기" : "연결됨" : "해제됨"}${row.error ? " · " + escapeHtml(nativePushError(row.error)) : ""}</span>${row.active ? `<button type="button" data-native-revoke="${row.id}">연결 해제</button>` : ""}</div>`).join("");
           if (status.pairCode && /^[a-f0-9]{32}$/.test(status.pairCode) && status.pairUntil > Date.now()) {
             clearTimeout(nativePairTimer);
             document.getElementById("nativePairCode").value = status.pairCode; document.getElementById("nativePairPanel").hidden = false;
@@ -14884,7 +14888,7 @@
             nativePairTimer = setTimeout(() => { document.getElementById("nativePairCode").value = ""; document.getElementById("nativePairPanel").hidden = true; }, Math.min(600000, status.pairUntil - Date.now()));
           }
           document.getElementById("nativePairBtn").dataset.ready = status.configured ? "1" : "";
-          document.getElementById("nativeTestBtn").dataset.ready = (status.devices || []).some(row => row.active) ? "1" : "";
+          document.getElementById("nativeTestBtn").dataset.ready = (status.devices || []).some(row => row.active && row.pushRegistered !== false) ? "1" : "";
         } catch (error) {
           if (generation === nativeAdminGeneration && adminServerPassword && !isSiteLocked()) label.textContent = ({ native_configuration_invalid: "Firebase 설정 파일과 패키지 이름을 확인해 주세요.", native_not_configured: "Firebase 연결이 필요합니다.", native_no_registered_device: "앱에서 기기 연결을 먼저 완료해 주세요.", native_device_limit: "기기는 최대 5대까지 연결할 수 있습니다.", native_test_cooldown: "테스트 발송 후 1분 뒤 다시 시도해 주세요.", native_revoke_devices_first: "프로젝트 변경 전 연결 기기를 해제해 주세요.", auth_required: "관리자 인증이 필요합니다." })[error.message] || "앱 알림 설정을 확인하지 못했습니다.";
         } finally {

@@ -6,7 +6,7 @@ import test from "node:test";
 import { decryptBackup, restoreBackup } from "./restore-backup.mjs";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
-  .replace('import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts } from "./native-alerts.js";', await readFile(new URL('./native-alerts.js', import.meta.url), 'utf8'))
+  .replace('import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts, nativeDeliveryHealth } from "./native-alerts.js";', await readFile(new URL('./native-alerts.js', import.meta.url), 'utf8'))
   .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
   .replace('import { collectExchangeNotices, exchangeNoticeText, indexNoticeSpotListings, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
   .replace('import { WorkerEntrypoint } from "cloudflare:workers";', 'class WorkerEntrypoint {}')

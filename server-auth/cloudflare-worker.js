@@ -5,7 +5,7 @@ import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMo
 import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";
 import { collectExchangeNotices, exchangeNoticeText, indexNoticeSpotListings, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";
 import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";
-import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts } from "./native-alerts.js";
+import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts, nativeDeliveryHealth } from "./native-alerts.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -5013,6 +5013,7 @@ export class BoardStore {
           diagnosticText = "[테스트 · 실제 상장 공지 아님]\n" + parts[0];
         }
         return jsonResponse({ implementation: 7, exchange, notificationHealthVersion: 1, listingTestVersion: 1,
+          nativeDelivery: await nativeDeliveryHealth(this.state.storage),
           ...(testSymbol ? { testSymbol } : {}),
           ...await manageChainAlerts(this.state.storage, this.env, exchange === "notification_test" ? "diagnostic-test" : "health", {}, fetch, Date.now(), { diagnosticText }) }, 200, this.env);
       } catch (error) {

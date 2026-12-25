@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { manageNativeAlerts, handleNativeDevice, captureNativeAlert, flushNativeAlerts, cancelNativeGroup, pendingNativeChains, nativeAdminStatus, ensureNativeTables } from './native-alerts.js';
+import { manageNativeAlerts, handleNativeDevice, captureNativeAlert, flushNativeAlerts, cancelNativeGroup, pendingNativeChains, nativeAdminStatus, nativeDeliveryHealth, ensureNativeTables } from './native-alerts.js';
 
 class Storage {
   constructor() {
@@ -130,5 +130,36 @@ test('transient push failure retries independently; expired or recovered inciden
 test('a rolled-back derived schema can be recreated without restarting the main monitoring instance', async () => {
   const f = new Storage();
   await assert.rejects(() => f.transaction(async () => { ensureNativeTables(f); throw new Error('rollback'); }), /rollback/);
-  assert.deepEqual(await nativeAdminStatus(f), { configured: false, packageName: 'live.blockscope.alerts', projectId: '', devices: [], pending: 0 });
+  assert.deepEqual(await nativeAdminStatus(f), { configured: false, packageName: 'live.blockscope.alerts', projectId: '', devices: [], pending: 0,
+    delivery: { configured: false, pairedDevices: 0, registeredDevices: 0, accepted: 0, pending: 0, lastAcceptedAt: 0, lastTest: null, errors: [] } });
+});
+
+test('push diagnostics distinguish pairing, registration and Google acceptance without leaking device credentials', async () => {
+  const f = await fixture(), device = await f.pair();
+  let health = await nativeDeliveryHealth(f.storage, f.now);
+  assert.equal(health.pairedDevices, 1); assert.equal(health.registeredDevices, 0);
+  assert.equal((await nativeAdminStatus(f.storage)).devices[0].pushRegistered, false);
+  await f.request('device', { fcmToken: 'synthetic-device-token-1234567890', listings: true, chains: true }, device.token);
+  await manageNativeAlerts(f.storage, f.env, 'test', {}, f.now);
+  health = await nativeDeliveryHealth(f.storage, f.now);
+  assert.deepEqual(health.lastTest, { at: f.now, recipients: 1, accepted: 0, pending: 1 });
+  const fetcher = async url => url === 'https://oauth2.googleapis.com/token' ? Response.json({ access_token: 'synthetic', expires_in: 3600 }) : Response.json({ name: 'accepted-by-google' });
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now);
+  health = await nativeDeliveryHealth(f.storage, f.now);
+  assert.equal(health.accepted, 1); assert.equal(health.lastAcceptedAt, f.now); assert.equal(health.lastTest.accepted, 1); assert.equal(health.lastTest.pending, 0);
+  assert.equal(JSON.stringify(health).includes(device.token), false);
+  assert.equal(JSON.stringify(health).includes('Galaxy'), false); assert.equal(JSON.stringify(health).includes(device.deviceId), false);
+});
+
+test('FCM failures retain actionable safe diagnostics across routine device registrations', async () => {
+  for (const [status, detail, expected] of [[403, { reason: 'SERVICE_DISABLED' }, 'native_google_api_disabled'], [403, { errorCode: 'SENDER_ID_MISMATCH' }, 'native_sender_mismatch'], [403, {}, 'native_google_permission_denied'], [400, {}, 'native_push_invalid']]) {
+    const f = await fixture(), device = await f.register();
+    await manageNativeAlerts(f.storage, f.env, 'test', {}, f.now);
+    await flushNativeAlerts(f.storage, f.env, async url => url === 'https://oauth2.googleapis.com/token' ? Response.json({ access_token: 'synthetic', expires_in: 3600 }) : Response.json({ error: { message: 'do not persist arbitrary provider messages', details: [detail] } }, { status }), f.now);
+    await f.request('device', { fcmToken: 'synthetic-device-token-1234567890', listings: true, chains: true }, device.token);
+    assert.equal((await f.request('status', undefined, device.token)).status, 200);
+    assert.equal((await (await f.request('status', undefined, device.token)).json()).error, expected);
+    assert.deepEqual((await nativeDeliveryHealth(f.storage, f.now)).errors, [{ code: expected, count: 1 }]);
+    assert.equal(JSON.stringify(await nativeAdminStatus(f.storage)).includes('arbitrary provider'), false);
+  }
 });

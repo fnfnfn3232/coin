@@ -73,9 +73,26 @@ export async function nativeAdminStatus(storage) {
   ensureNativeTables(storage);
   const config = await storage.get(NATIVE_CONFIG);
   return { configured: Boolean(config), packageName: NATIVE_PACKAGE, projectId: config?.public?.projectId || '',
-    devices: nativeRows(storage, 'SELECT id, name, active, listings, chains, created_at, last_seen, last_error FROM native_devices_v1 ORDER BY created_at DESC').map(row => ({
-      id: row.id, name: row.name, active: row.active === 1, listings: row.listings === 1, chains: row.chains === 1, createdAt: row.created_at, lastSeen: row.last_seen, error: row.last_error })),
+    devices: nativeRows(storage, 'SELECT id, name, active, fcm_json IS NOT NULL AS registered, listings, chains, created_at, last_seen, last_error FROM native_devices_v1 ORDER BY created_at DESC').map(row => ({
+      id: row.id, name: row.name, active: row.active === 1, pushRegistered: row.registered === 1, listings: row.listings === 1, chains: row.chains === 1, createdAt: row.created_at, lastSeen: row.last_seen, error: row.last_error })),
+    delivery: await nativeDeliveryHealth(storage),
     pending: nativeRows(storage, 'SELECT COUNT(*) AS count FROM native_deliveries_v1 d JOIN native_alerts_v1 a ON a.id = d.alert_id JOIN native_devices_v1 v ON v.id = d.device_id WHERE d.sent_at = 0 AND v.active = 1 AND a.expires_at > ?', Date.now())[0].count };
+}
+
+export async function nativeDeliveryHealth(storage, now = Date.now()) {
+  ensureNativeTables(storage);
+  const counts = nativeRows(storage, 'SELECT COUNT(*) AS paired, SUM(fcm_json IS NOT NULL) AS registered FROM native_devices_v1 WHERE active = 1')[0];
+  const deliveries = nativeRows(storage, 'SELECT COUNT(*) AS total, SUM(d.sent_at > 0) AS accepted, MAX(d.sent_at) AS last_accepted, SUM(d.sent_at = 0 AND a.expires_at > ?) AS pending FROM native_deliveries_v1 d JOIN native_alerts_v1 a ON a.id = d.alert_id', now)[0];
+  const latest = nativeRows(storage, "SELECT id, at FROM native_alerts_v1 WHERE source_id LIKE 'native-test:%' ORDER BY at DESC LIMIT 1")[0];
+  let lastTest = null;
+  if (latest) {
+    const test = nativeRows(storage, 'SELECT COUNT(*) AS recipients, SUM(sent_at > 0) AS accepted, SUM(sent_at = 0 AND ? < ?) AS pending FROM native_deliveries_v1 WHERE alert_id = ?', now, latest.at + 600000, latest.id)[0];
+    lastTest = { at: latest.at, recipients: test.recipients, accepted: test.accepted || 0, pending: test.pending || 0 };
+  }
+  const errors = nativeRows(storage, "SELECT last_error AS code, COUNT(*) AS count FROM native_devices_v1 WHERE active = 1 AND last_error != '' GROUP BY last_error")
+    .filter(row => /^native_(google_auth_failed|google_api_disabled|google_permission_denied|sender_mismatch|token_expired|push_invalid|push_retry)$/.test(row.code)).map(row => ({ code: row.code, count: row.count }));
+  return { configured: Boolean(await storage.get(NATIVE_CONFIG)), pairedDevices: counts.paired, registeredDevices: counts.registered || 0,
+    accepted: deliveries.accepted || 0, pending: deliveries.pending || 0, lastAcceptedAt: Math.max(0, deliveries.last_accepted || 0), lastTest, errors };
 }
 
 export async function manageNativeAlerts(storage, env, action, body = {}, now = Date.now()) {
@@ -166,7 +183,7 @@ export async function handleNativeDevice(storage, env, request, now = Date.now()
       const body = await request.json();
       if (typeof body.fcmToken !== 'string' || !/^[A-Za-z0-9_:\-]{20,4096}$/.test(body.fcmToken) || typeof body.listings !== 'boolean' || typeof body.chains !== 'boolean') throw nativeError('native_device_invalid');
       const sealed = JSON.stringify(await nativeSeal(body.fcmToken, env, device.id));
-      storage.sql.exec('UPDATE native_devices_v1 SET fcm_json = ?, listings = ?, chains = ?, last_seen = ?, last_error = \'\' WHERE id = ? AND active = 1', sealed, Number(body.listings), Number(body.chains), now, device.id);
+      storage.sql.exec("UPDATE native_devices_v1 SET fcm_json = ?, listings = ?, chains = ?, last_seen = ?, last_error = CASE WHEN last_error = 'native_token_expired' THEN '' ELSE last_error END WHERE id = ? AND active = 1", sealed, Number(body.listings), Number(body.chains), now, device.id);
       await syncNativeMonitoring(storage, now);
       return json({ ok: true, connected: true });
     }
@@ -255,7 +272,13 @@ export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Dat
         else {
           const retry = Math.max(60, Math.min(3600, Number(response.headers.get('Retry-After')) || 60 * 2 ** Math.min(5, row.attempts)));
           storage.sql.exec('UPDATE native_deliveries_v1 SET next_at = ? WHERE alert_id = ? AND device_id = ?', now + retry * 1000, item.alert_id, item.device_id);
-          storage.sql.exec('UPDATE native_devices_v1 SET last_error = ? WHERE id = ?', response.status === 401 || response.status === 403 ? 'native_google_auth_failed' : 'native_push_retry', item.device_id);
+          const details = Array.isArray(result.error?.details) ? result.error.details : [];
+          const code = details.some(detail => detail.reason === 'SERVICE_DISABLED') ? 'native_google_api_disabled'
+            : details.some(detail => detail.errorCode === 'SENDER_ID_MISMATCH') ? 'native_sender_mismatch'
+              : response.status === 403 ? 'native_google_permission_denied'
+                : response.status === 401 ? 'native_google_auth_failed'
+                  : response.status === 400 ? 'native_push_invalid' : 'native_push_retry';
+          storage.sql.exec('UPDATE native_devices_v1 SET last_error = ? WHERE id = ?', code, item.device_id);
         }
       }
     } catch { storage.sql.exec('UPDATE native_devices_v1 SET last_error = \'native_push_retry\' WHERE id = ?', item.device_id); }
