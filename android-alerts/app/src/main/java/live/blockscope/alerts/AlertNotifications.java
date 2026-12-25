@@ -50,9 +50,9 @@ final class AlertNotifications {
         return "아직 게시 기록이 없습니다.";
     }
     static String show(Context context, AlertStore.Row row, long expiresAt) {
+        try {
         String blocked = blockedReason(context, row.kind, expiresAt);
         if (!blocked.isEmpty()) return blocked;
-        try {
         Intent intent = new Intent(context, MainActivity.class).putExtra("alertId", row.id).setData(Uri.parse("blockscope-alert://" + row.id));
         PendingIntent click = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         boolean preview = new AlertPrefs(context).enabled("preview");

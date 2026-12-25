@@ -123,9 +123,6 @@ public class ReliabilityTest {
                 System.out.println("INSTALL_VERIFY_WHILE_SYNC_BLOCKED_MS=" + (android.os.SystemClock.elapsedRealtime() - begin));
                 onView(withText("설치 파일 검증에 실패했습니다. 업데이트를 다시 확인해 주세요.")).check(matches(isDisplayed()));
             } finally { blocked.countDown(); prefs.clear(); AppUpdates.clean(context, null); }
-        } finally {
-            blocked.countDown();
-            shell("appops set " + context.getPackageName() + " REQUEST_INSTALL_PACKAGES default");
-        }
+        } finally { blocked.countDown(); }
     }
 }

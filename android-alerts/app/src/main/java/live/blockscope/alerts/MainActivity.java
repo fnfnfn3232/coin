@@ -100,7 +100,7 @@ public final class MainActivity extends AppCompatActivity {
             updateWork = next; updateRequested = false; renderUpdate();
         });
     }
-    @Override protected void onResume() { super.onResume(); resumed = true; render(); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && System.currentTimeMillis() - lastRefresh > 30000) refresh(); maybePromptUpdate(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; render(); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && UpdateTiming.due(System.currentTimeMillis(), lastRefresh, 30000)) refresh(); maybePromptUpdate(); }
     @Override protected void onPause() { resumed = false; super.onPause(); }
     @Override protected void onStart() { super.onStart(); IntentFilter filter = new IntentFilter(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED"); filter.addAction(UpdateWorker.ACTION); ContextCompat.registerReceiver(this, incoming, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
     @Override protected void onStop() { unregisterReceiver(incoming); super.onStop(); }

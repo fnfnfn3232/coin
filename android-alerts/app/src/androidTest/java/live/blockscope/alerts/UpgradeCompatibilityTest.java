@@ -27,13 +27,20 @@ public class UpgradeCompatibilityTest {
             assertTrue(store.save(row)); assertTrue(store.claimPush(row));
         }
         assertEquals(DEVICE, prefs.token());
+        assertFalse("Seed chain subscription must be off", prefs.enabled("chains"));
+        assertFalse("Seed automatic updates must be off", prefs.enabled("updates"));
+        assertTrue(context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE).edit().commit());
         System.out.println("UPGRADE_SEED_VERSION=1.0.7");
     }
     @Test public void verifyInstalledUpgrade() throws Exception {
         Assume.assumeTrue("verify".equals(InstrumentationRegistry.getArguments().getString("upgradeStage")));
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext(); AlertPrefs prefs = new AlertPrefs(context);
         assertEquals(BuildConfig.VERSION_NAME, context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName);
-        assertEquals(DEVICE, prefs.token()); assertTrue(prefs.enabled("listings")); assertFalse(prefs.enabled("chains")); assertFalse(prefs.enabled("updates")); assertTrue(prefs.largePopupEnabled());
+        assertEquals(DEVICE, prefs.token());
+        assertTrue("Listing subscription preserved", prefs.enabled("listings"));
+        assertFalse("Chain subscription preserved", prefs.enabled("chains"));
+        assertFalse("Automatic update preference preserved", prefs.enabled("updates"));
+        assertTrue("Overlay preference preserved", prefs.largePopupEnabled());
         try (AlertStore store = new AlertStore(context)) {
             assertNotNull(store.find(ID)); assertFalse("Upgrade cannot replay an already claimed push", store.claimPush(store.find(ID)));
         }
