@@ -45,6 +45,8 @@ final class AlertPrefs {
     boolean enabled(String kind) { return prefs.getBoolean(kind, true); }
     boolean largePopupEnabled() { return prefs.getBoolean("largePopup", false); }
     void largePopupEnabled(boolean value) { prefs.edit().putBoolean("largePopup", value).apply(); }
+    boolean lockPopupEnabled() { return prefs.getBoolean("lockPopup", false); }
+    void lockPopupEnabled(boolean value) { prefs.edit().putBoolean("lockPopup", value).apply(); }
     void enabled(String kind, boolean value) { prefs.edit().putBoolean(kind, value).apply(); }
     long requestRegistration() { synchronized (STATE_LOCK) { long next = prefs.getLong("registrationRequested", 0) + 1; prefs.edit().putLong("registrationRequested", next).apply(); return next; } }
     long registrationRequested() { return prefs.getLong("registrationRequested", 0); }

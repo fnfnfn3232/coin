@@ -175,6 +175,7 @@ public final class MainActivity extends AppCompatActivity {
         label("알림 게시 상태", AlertNotifications.outcomeText(prefs.notificationOutcome()));
         label("상장 알림 채널", channelEnabled(AlertNotifications.LISTINGS) ? "켜짐" : "꺼짐");
         label("체인 알림 채널", channelEnabled(AlertNotifications.CHAINS) ? "켜짐" : "꺼짐");
+        label("잠금화면 큰 알림", LockAlerts.status(this));
         if (serverStatus != null && !serverStatus.optString("error").isEmpty()) label("푸시 상태", errorText(serverStatus.optString("error")));
         addCommand("연결 다시 확인", android.R.drawable.ic_popup_sync, this::refresh);
         if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
@@ -193,6 +194,18 @@ public final class MainActivity extends AppCompatActivity {
         label("큰 팝업 권한", Settings.canDrawOverlays(this) ? "허용됨" : "허용 필요");
         addCommand("큰 팝업 권한", android.R.drawable.ic_menu_preferences, this::overlayPermission);
         addCommand("큰 팝업 테스트", android.R.drawable.ic_menu_view, this::largePopupTest);
+        SwitchMaterial locked = new SwitchMaterial(this); locked.setText("잠금·화면 꺼짐에도 큰 알림"); locked.setTextColor(color(R.color.ink)); locked.setTextSize(15); locked.setMinHeight(dp(56)); locked.setChecked(prefs.lockPopupEnabled());
+        locked.setOnCheckedChangeListener((button, checked) -> {
+            if (!checked) { prefs.lockPopupEnabled(false); return; }
+            new MaterialAlertDialogBuilder(this).setTitle("잠금화면에 큰 알림을 표시할까요?")
+                .setMessage("잠금 상태에서도 코인명·시총·해외거래소와 공지 내용이 누구에게나 보입니다. 화면은 최대 1분 동안 표시됩니다. 휴대폰 잠금은 해제하지 않습니다.")
+                .setNegativeButton("취소", (dialog, which) -> locked.setChecked(false))
+                .setOnCancelListener(dialog -> locked.setChecked(false))
+                .setPositiveButton("허용", (dialog, which) -> { prefs.lockPopupEnabled(true); lockPermission(); }).show();
+        }); content.addView(locked);
+        label("잠금화면 큰 알림", LockAlerts.status(this));
+        addCommand("잠금화면 큰 알림 권한", android.R.drawable.ic_menu_preferences, this::lockPermission);
+        addCommand("잠금화면 큰 알림 미리 보기", android.R.drawable.ic_menu_view, this::lockPreview);
         addCommand("휴대폰 알림 허용", R.drawable.ic_notification, this::notificationPermission);
         addCommand("상장 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.LISTINGS));
         addCommand("체인 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.CHAINS));
@@ -285,6 +298,19 @@ public final class MainActivity extends AppCompatActivity {
     private void overlayPermission() {
         try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
         catch (RuntimeException error) { feedback("휴대폰의 다른 앱 위에 표시 권한을 확인해 주세요.", true); }
+    }
+    private void lockPermission() {
+        if (!AlertNotifications.allowed(this)) { notificationPermission(); return; }
+        if (Build.VERSION.SDK_INT >= 34 && !LockAlerts.systemAllowed(this)) {
+            try { startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName()))); }
+            catch (RuntimeException error) { feedback("휴대폰 설정의 특별한 접근 → 전체화면 알림에서 블록스코프를 허용해 주세요.", true); }
+        } else { render(); feedback("잠금화면 큰 알림: " + LockAlerts.status(this), false); }
+    }
+    private void lockPreview() {
+        if (!LockAlerts.permitted(this, "listing")) { feedback("잠금화면 큰 알림을 켜고 전체화면 알림 권한을 허용해 주세요.", true); return; }
+        AlertStore.Row row = new AlertStore.Row(UUID.randomUUID().toString(), "listing", "[테스트] 잠금화면 표시 미리 보기 · 실제 발송 없음\nDIA/KRW | 바이낸스(USDT) · 코인베이스(USD) | 시총 약 368억원\n디아(DIA) 화면 확인용 예시입니다.", System.currentTimeMillis());
+        try (AlertStore store = new AlertStore(this)) { store.save(row); }
+        startActivity(LockAlerts.intent(this, row.id, System.currentTimeMillis() + 60000));
     }
     private void largePopupTest() {
         AlertStore.Row row = new AlertStore.Row(UUID.randomUUID().toString(), "listing", "[테스트] 가상 예시 · 실제 상장 공지가 아닙니다.\nDIA/KRW | 바이낸스(USDT) · 게이트아이오(USDT) · 코인베이스(USD) | 시총 약 368억원\n디아(DIA) 원화 상장 표시 확인용입니다.\n시총과 거래소는 화면 확인용 예시이며 실제 자료가 아닙니다.", System.currentTimeMillis());

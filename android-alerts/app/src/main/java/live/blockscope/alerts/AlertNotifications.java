@@ -74,6 +74,8 @@ final class AlertNotifications {
             .setVisibility(preview ? NotificationCompat.VISIBILITY_PUBLIC : NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(hidden.build()).setContentIntent(click).addAction(android.R.drawable.ic_menu_view, "크게 보기", click).setAutoCancel(true).setOnlyAlertOnce(true)
             .setTimeoutAfter(expiresAt - System.currentTimeMillis());
+        PendingIntent fullScreen = LockAlerts.fullScreen(context, row, expiresAt);
+        if (fullScreen != null) notification.setFullScreenIntent(fullScreen, true);
         context.getSystemService(NotificationManager.class).notify(row.id, 0, notification.build());
         return "posted";
         } catch (RuntimeException error) { return "failed"; }
