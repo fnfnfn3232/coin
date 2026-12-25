@@ -57,7 +57,7 @@ public final class AlertOverlayService extends Service {
             PendingIntent close = PendingIntent.getService(this, 0, new Intent(this, AlertOverlayService.class).setAction(CLOSE), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             android.app.Notification ongoing = new NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("큰 알림창 표시 중").setContentText("코인서버감시").setOngoing(true).setSilent(true)
-                .setVisibility(android.app.Notification.VISIBILITY_PRIVATE).addAction(android.R.drawable.ic_menu_close_clear_cancel, "닫기", close).build();
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).addAction(android.R.drawable.ic_menu_close_clear_cancel, "닫기", close).build();
             if (Build.VERSION.SDK_INT >= 34) startForeground(49, ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); else startForeground(49, ongoing);
             boolean duplicate = false; for (AlertStore.Row old : rows) if (old.id.equals(row.id)) duplicate = true;
             if (!duplicate) { rows.add(row); if (rows.size() > 10) rows.remove(0); }
