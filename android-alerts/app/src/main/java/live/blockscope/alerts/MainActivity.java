@@ -26,6 +26,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDialog;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
@@ -34,7 +35,6 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.work.WorkManager;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
@@ -56,8 +56,14 @@ public final class MainActivity extends AppCompatActivity {
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private LinearLayout content; private TextView feedback; private ProgressBar progress; private AlertPrefs prefs;
     private int selected = ALERTS; private String filter = ""; private boolean busy; private JSONObject serverStatus;
-    private long lastRefresh; private String openedAlert;
-    private final BroadcastReceiver incoming = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) { render(); } };
+    private long lastRefresh; private String openedAlert; private boolean resumed; private AppCompatDialog alertDialog;
+    private final BroadcastReceiver incoming = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) {
+        render();
+        String id = intent.getStringExtra("alertId");
+        if (resumed && id != null && !intent.getBooleanExtra("overlayRequested", false) && intent.getLongExtra("expiresAt", 0) > System.currentTimeMillis()) {
+            try (AlertStore store = new AlertStore(MainActivity.this)) { AlertStore.Row row = store.find(id); if (row != null) detail(row); }
+        }
+    } };
     private int color(int id) { return ContextCompat.getColor(this, id); }
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private String time(long value) { return value <= 0 ? "아직 없음" : new SimpleDateFormat("MM.dd HH:mm:ss", Locale.KOREA).format(new Date(value)); }
@@ -83,12 +89,13 @@ public final class MainActivity extends AppCompatActivity {
         navigation.setSelectedItemId(selected); navigation.setOnItemSelectedListener(item -> { selected = item.getItemId(); render(); return true; }); root.addView(navigation);
         setContentView(root); render(); openIntent(getIntent());
     }
-    @Override protected void onResume() { super.onResume(); render(); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && System.currentTimeMillis() - lastRefresh > 30000) refresh(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; render(); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && System.currentTimeMillis() - lastRefresh > 30000) refresh(); }
+    @Override protected void onPause() { resumed = false; super.onPause(); }
     @Override protected void onStart() { super.onStart(); IntentFilter filter = new IntentFilter(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED"); filter.addAction(UpdateWorker.ACTION); ContextCompat.registerReceiver(this, incoming, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
     @Override protected void onStop() { unregisterReceiver(incoming); super.onStop(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); openIntent(intent); }
     @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); super.onSaveInstanceState(state); }
-    @Override protected void onDestroy() { network.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() { if (alertDialog != null) alertDialog.dismiss(); network.shutdown(); super.onDestroy(); }
     private void openIntent(Intent intent) {
         if (intent.getBooleanExtra("openUpdate", false)) { selected = SETTINGS; render(); return; }
         String id = intent.getStringExtra("alertId");
@@ -159,6 +166,11 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void renderSettings() {
         heading("알림 설정"); toggle("업비트 원화 상장", "listings", true); toggle("체인 중단 감지", "chains", true); toggle("잠금 화면에 내용 표시", "preview", false);
+        SwitchMaterial large = new SwitchMaterial(this); large.setText("다른 앱 위에 큰 팝업"); large.setTextColor(color(R.color.ink)); large.setTextSize(15); large.setMinHeight(dp(56)); large.setChecked(prefs.largePopupEnabled());
+        large.setOnCheckedChangeListener((button, checked) -> { prefs.largePopupEnabled(checked); if (checked && !Settings.canDrawOverlays(this)) overlayPermission(); if (!checked) stopService(new Intent(this, AlertOverlayService.class)); }); content.addView(large);
+        label("큰 팝업 권한", Settings.canDrawOverlays(this) ? "허용됨" : "허용 필요");
+        addCommand("큰 팝업 권한", android.R.drawable.ic_menu_preferences, this::overlayPermission);
+        addCommand("큰 팝업 테스트", android.R.drawable.ic_menu_view, this::largePopupTest);
         addCommand("휴대폰 알림 허용", R.drawable.ic_notification, this::notificationPermission);
         addCommand("상장 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.LISTINGS));
         addCommand("체인 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.CHAINS));
@@ -183,6 +195,16 @@ public final class MainActivity extends AppCompatActivity {
         AlertStore.Row row = new AlertStore.Row(UUID.randomUUID().toString(), "listing", "[테스트] 휴대폰 알림 표시 확인용입니다. 서버 푸시 수신 시험이나 실제 상장 공지가 아닙니다.", System.currentTimeMillis());
         try (AlertStore store = new AlertStore(this)) { store.save(row); }
         AlertNotifications.show(this, row, System.currentTimeMillis() + 600000); feedback("휴대폰 테스트 알림을 표시했습니다.", false);
+    }
+    private void overlayPermission() {
+        try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+        catch (RuntimeException error) { feedback("휴대폰의 다른 앱 위에 표시 권한을 확인해 주세요.", true); }
+    }
+    private void largePopupTest() {
+        AlertStore.Row row = new AlertStore.Row(UUID.randomUUID().toString(), "listing", "[테스트] 가상 예시 · 실제 상장 공지가 아닙니다.\nDIA/KRW | 바이낸스(USDT) · 게이트아이오(USDT) · 코인베이스(USD) | 시총 약 368억원\n디아(DIA) 원화 상장 표시 확인용입니다.\n시총과 거래소는 화면 확인용 예시이며 실제 자료가 아닙니다.", System.currentTimeMillis());
+        try (AlertStore store = new AlertStore(this)) { store.save(row); }
+        AlertNotifications.show(this, row, System.currentTimeMillis() + 600000);
+        if (!AlertOverlayService.request(this, row.id, System.currentTimeMillis() + 600000)) detail(row);
     }
     private void pairDialog() {
         if (busy) return;
@@ -223,6 +245,7 @@ public final class MainActivity extends AppCompatActivity {
                     new AlertApi(this).request("unlink", new JSONObject(), true);
                     WorkManager.getInstance(this).cancelUniqueWork("native-push-registration");
                     UpdateWorker.cancel(this);
+                    stopService(new Intent(this, AlertOverlayService.class));
                     if (prefs.firebase() != null) { FirebaseMessaging.getInstance().setAutoInitEnabled(false); FirebaseMessaging.getInstance().deleteToken(); }
                     prefs.clear(); serverStatus = null;
                     runOnUiThread(() -> { busy(false); feedback("기기 연결을 해제했습니다.", false); render(); });
@@ -231,12 +254,14 @@ public final class MainActivity extends AppCompatActivity {
         }).show();
     }
     private void detail(AlertStore.Row row) {
-        BottomSheetDialog dialog = new BottomSheetDialog(this); ScrollView scroll = new ScrollView(this);
-        LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(24), dp(24), dp(24), dp(32));
-        body.addView(text(row.title(), 20, R.color.ink, true)); TextView stamp = text(time(row.at), 12, R.color.muted, false); stamp.setPadding(0, dp(8), 0, dp(20)); body.addView(stamp);
-        TextView full = text(row.text, 16, R.color.ink, false); full.setTextIsSelectable(true); body.addView(full);
-        MaterialButton website = command("사이트 열기", android.R.drawable.ic_menu_view, () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://fnfnfn3232.github.io/coin/")))); body.addView(website);
-        scroll.addView(body); dialog.setContentView(scroll); dialog.show();
+        if (alertDialog != null) alertDialog.dismiss(); openedAlert = row.id;
+        AppCompatDialog dialog = new AppCompatDialog(this, R.style.Theme_Blockscope); dialog.supportRequestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        AlertDetailLayout body = new AlertDetailLayout(this, row, false, 0, 1, dialog::dismiss, () -> {}, () -> {},
+            () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://fnfnfn3232.github.io/coin/"))));
+        ViewCompat.setOnApplyWindowInsetsListener(body, (view, insets) -> { Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets; });
+        dialog.setContentView(body); dialog.show();
+        if (dialog.getWindow() != null) { dialog.getWindow().setBackgroundDrawableResource(R.color.surface); dialog.getWindow().setLayout(-1, -1); }
+        alertDialog = dialog;
     }
     private void installUpdate() {
         if (busy) return;

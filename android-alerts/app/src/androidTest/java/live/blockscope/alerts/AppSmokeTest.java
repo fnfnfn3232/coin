@@ -22,6 +22,9 @@ import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static androidx.test.espresso.matcher.ViewMatchers.withTagValue;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
+import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
@@ -95,5 +98,57 @@ public class AppSmokeTest {
         assertEquals("content", allowed.getScheme());
         assertThrows(IllegalArgumentException.class, () -> androidx.core.content.FileProvider.getUriForFile(context, context.getPackageName() + ".updates", new File(context.getFilesDir(), "not-an-update")));
         assertFalse(context.getPackageManager().getProviderInfo(new android.content.ComponentName(context, androidx.core.content.FileProvider.class), 0).exported);
+    }
+    @Test public void largeAlertRetainsFullTextAndEmphasizesImportantFields() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        new AlertPrefs(context).largePopupEnabled(false);
+        String raw = "[테스트] 가상 예시 · 실제 상장이 아닙니다.\nDIA/KRW | 바이낸스(USDT) · 게이트아이오(USDT) · 코인베이스(USD) | 시총 약 368억원\n디아(DIA) 원화 상장 화면 예시\n" + "긴 원문도 생략하지 않습니다.\n".repeat(30) + "원문 마지막 문장까지 보존됨";
+        String id = UUID.randomUUID().toString();
+        try (AlertStore store = new AlertStore(context)) { store.save(new AlertStore.Row(id, "listing", raw, System.currentTimeMillis())); }
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(screen -> screen.onNewIntent(new android.content.Intent(screen, MainActivity.class).putExtra("alertId", id)));
+            onView(withTagValue(is((Object) "listing-name-DIA"))).check((view, error) -> {
+                assertNull(error); android.widget.TextView text = (android.widget.TextView) view;
+                assertTrue(text.getTypeface().isBold()); assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 29);
+            });
+            onView(withTagValue(is((Object) "listing-cap-DIA"))).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertTrue(text.getTypeface().isBold()); assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 25); });
+            onView(withTagValue(is((Object) "listing-exchanges-DIA"))).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertTrue(text.getTypeface().isBold()); assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 21); });
+            onView(withTagValue(is((Object) "alert-full-text"))).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertEquals(raw, text.getText().toString()); assertNull(text.getEllipsize()); assertTrue(text.getMaxLines() > 1000); });
+            screenshot("large-alert-detail");
+            onView(withContentDescription("큰 팝업 닫기")).perform(click());
+        }
+    }
+    private void shell(String command) throws Exception {
+        try (android.os.ParcelFileDescriptor result = InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand(command);
+             java.io.InputStream input = new android.os.ParcelFileDescriptor.AutoCloseInputStream(result)) {
+            byte[] buffer = new byte[1024]; while (input.read(buffer) != -1) { }
+        }
+    }
+    private void waitForOverlay(boolean expected) {
+        long until = android.os.SystemClock.elapsedRealtime() + 5000;
+        while (AlertOverlayService.isShowing() != expected && android.os.SystemClock.elapsedRealtime() < until) android.os.SystemClock.sleep(50);
+        assertEquals(expected, AlertOverlayService.isShowing());
+    }
+    @Test public void optionalOverlayShowsOverAnotherAppAndAlwaysStops() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext(); AlertPrefs prefs = new AlertPrefs(context);
+        String id = UUID.randomUUID().toString();
+        try (AlertStore store = new AlertStore(context)) { store.save(new AlertStore.Row(id, "listing", "[테스트] 가상 화면 예시\nDIA/KRW | 바이낸스(USDT) · 게이트아이오(USDT) · 코인베이스(USD) | 시총 약 368억원\n디아(DIA) 원화 상장 예시\n실제 공지가 아닙니다.", System.currentTimeMillis())); }
+        prefs.largePopupEnabled(false); assertFalse(AlertOverlayService.request(context, id, System.currentTimeMillis() + 600000));
+        shell("appops set " + context.getPackageName() + " SYSTEM_ALERT_WINDOW allow");
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            prefs.largePopupEnabled(true);
+            assertTrue(android.provider.Settings.canDrawOverlays(context));
+            activity.onActivity(screen -> assertTrue(AlertOverlayService.request(screen, id, System.currentTimeMillis() + 600000)));
+            waitForOverlay(true);
+            context.startActivity(new android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            android.os.SystemClock.sleep(700); screenshot("large-alert-overlay-settings");
+            assertTrue(AlertOverlayService.isShowing());
+            context.stopService(new android.content.Intent(context, AlertOverlayService.class)); waitForOverlay(false);
+            assertFalse(AlertOverlayService.request(context, id, System.currentTimeMillis() - 1));
+            assertFalse(context.getPackageManager().getServiceInfo(new android.content.ComponentName(context, AlertOverlayService.class), 0).exported);
+        } finally {
+            prefs.largePopupEnabled(false); context.stopService(new android.content.Intent(context, AlertOverlayService.class));
+            shell("appops set " + context.getPackageName() + " SYSTEM_ALERT_WINDOW default");
+        }
     }
 }

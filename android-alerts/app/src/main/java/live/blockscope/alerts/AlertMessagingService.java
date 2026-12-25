@@ -21,7 +21,9 @@ public final class AlertMessagingService extends FirebaseMessagingService {
             try (AlertStore store = new AlertStore(this)) {
                 if (store.claimPush(row)) {
                     AlertNotifications.show(this, row, expiresAt);
-                    sendBroadcast(new Intent(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED").setPackage(getPackageName()));
+                    boolean overlay = message.getPriority() == RemoteMessage.PRIORITY_HIGH && AlertOverlayService.request(this, row.id, expiresAt);
+                    sendBroadcast(new Intent(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED").putExtra("alertId", row.id).putExtra("expiresAt", expiresAt)
+                        .putExtra("overlayRequested", overlay).setPackage(getPackageName()));
                 }
                 if (store.find(row.id) != null) {
                     prefs.pushReceived();

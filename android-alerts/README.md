@@ -28,7 +28,11 @@ After both the signed build and emulator tests pass, the existing Android workfl
 
 ## Notification Display
 
-There are separate Android notification channels for Upbit listings and chain halts. The app opens each channel's system settings so the owner can set sound, vibration and pop-up behavior independently of Telegram. Notification permission, network availability, Android Doze and Samsung settings can affect arrival and display. The app does not claim guaranteed delivery time, bypass Do Not Disturb, request overlay permission, or misuse call/alarm full-screen intents.
+There are separate Android notification channels for Upbit listings and chain halts. The app opens each channel's system settings so the owner can set sound, vibration and pop-up behavior independently of Telegram. Notification permission, network availability, Android Doze and Samsung settings can affect arrival and display. The app does not claim guaranteed delivery time or misuse call/alarm full-screen intents.
+
+Version 1.0.4 adds an optional large alert overlay. It is off until explicitly enabled; the owner must grant this app Android's Draw over other apps permission. The overlay occupies about 82% of the unlocked screen, scrolls without truncating the original notice, and emphasizes the named KRW asset, market capitalization and overseas spot exchanges. Up to ten recent arrivals can be revisited within the popup. Close controls stay outside the scroll area. The foreground service exists only while the popup is displayed, has an explicit dismiss notification, stops after three minutes, and never restarts itself. Screen-off and task removal close it. It cannot cover the lock screen or wake a sleeping device. If Android denies a background service launch, the ordinary notification remains available.
+
+The system still controls its own heads-up notification size. Expanded system notifications highlight the important fields and offer an explicit large-view action. Tapping any alert opens a full-height, scrollable in-app view. There are no call/alarm permissions, accessibility-service workarounds or automatic permission grants.
 
 ## Build And Test
 

@@ -44,6 +44,10 @@ final class AlertStore extends SQLiteOpenHelper {
         }
         return rows;
     }
-    Row find(String id) { for (Row row : rows("")) if (row.id.equals(id)) return row; return null; }
+    Row find(String id) {
+        try (Cursor cursor = getReadableDatabase().query("alerts", null, "id = ?", new String[]{id}, null, null, null, "1")) {
+            return cursor.moveToFirst() ? new Row(cursor.getString(cursor.getColumnIndexOrThrow("id")), cursor.getString(cursor.getColumnIndexOrThrow("kind")), cursor.getString(cursor.getColumnIndexOrThrow("body")), cursor.getLong(cursor.getColumnIndexOrThrow("at"))) : null;
+        }
+    }
     void clear() { getWritableDatabase().delete("alerts", null, null); getWritableDatabase().delete("push_claims", null, null); }
 }

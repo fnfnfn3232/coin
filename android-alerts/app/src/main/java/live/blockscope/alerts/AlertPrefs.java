@@ -42,6 +42,8 @@ final class AlertPrefs {
     }
     JSONObject firebase() { try { return new JSONObject(prefs.getString("firebase", "")); } catch (Exception ignored) { return null; } }
     boolean enabled(String kind) { return prefs.getBoolean(kind, true); }
+    boolean largePopupEnabled() { return prefs.getBoolean("largePopup", false); }
+    void largePopupEnabled(boolean value) { prefs.edit().putBoolean("largePopup", value).apply(); }
     void enabled(String kind, boolean value) { prefs.edit().putBoolean(kind, value).apply(); }
     long lastSync() { return prefs.getLong("lastSync", 0); }
     void synced() { prefs.edit().putLong("lastSync", System.currentTimeMillis()).apply(); }

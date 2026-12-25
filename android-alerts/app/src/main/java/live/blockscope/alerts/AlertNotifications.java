@@ -9,6 +9,11 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.graphics.Typeface;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
@@ -32,16 +37,28 @@ final class AlertNotifications {
         Intent intent = new Intent(context, MainActivity.class).putExtra("alertId", row.id).setData(Uri.parse("blockscope-alert://" + row.id));
         PendingIntent click = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         boolean preview = new AlertPrefs(context).enabled("preview");
+        AlertPresentation presentation = new AlertPresentation(row.text);
+        SpannableString expanded = new SpannableString(row.text);
+        for (AlertPresentation.Asset asset : presentation.assets) {
+            emphasize(expanded, asset.pairStart, asset.pairEnd, 1.3f);
+            emphasize(expanded, asset.capStart, asset.capEnd, 1.2f);
+            emphasize(expanded, asset.exchangesStart, asset.exchangesEnd, 1.1f);
+        }
+        String title = presentation.assets.isEmpty() ? row.title() : presentation.primaryTitle();
         NotificationCompat.Builder hidden = new NotificationCompat.Builder(context, row.kind.equals("listing") ? LISTINGS : CHAINS)
             .setSmallIcon(R.drawable.ic_notification).setContentTitle(row.title()).setContentText("새 알림이 도착했습니다.");
         NotificationCompat.Builder notification = new NotificationCompat.Builder(context, row.kind.equals("listing") ? LISTINGS : CHAINS)
-            .setSmallIcon(R.drawable.ic_notification).setContentTitle(row.title()).setContentText(row.text)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(row.text)).setWhen(row.at).setShowWhen(true)
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(presentation.primarySummary()).setSubText(row.title())
+            .setStyle(new NotificationCompat.BigTextStyle().setBigContentTitle(title).bigText(expanded)).setWhen(row.at).setShowWhen(true)
             .setColor(ContextCompat.getColor(context, row.kind.equals("listing") ? R.color.accent : R.color.danger))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT)
             .setVisibility(preview ? NotificationCompat.VISIBILITY_PUBLIC : NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(hidden.build()).setContentIntent(click).setAutoCancel(true).setOnlyAlertOnce(true)
+            .setPublicVersion(hidden.build()).setContentIntent(click).addAction(android.R.drawable.ic_menu_view, "크게 보기", click).setAutoCancel(true).setOnlyAlertOnce(true)
             .setTimeoutAfter(expiresAt - System.currentTimeMillis());
         context.getSystemService(NotificationManager.class).notify(row.id, 0, notification.build());
+    }
+    private static void emphasize(SpannableString text, int start, int end, float scale) {
+        text.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new RelativeSizeSpan(scale), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 }
