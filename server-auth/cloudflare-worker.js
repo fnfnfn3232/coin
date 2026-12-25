@@ -3218,7 +3218,7 @@ export class BoardStore {
 
   updateNoticeSpotIndex(market) {
     if (Number(this.noticeSpotCatalog?.generatedAt) > Number(market?.generatedAt)) return;
-    try { this.noticeSpotCatalog = indexNoticeSpotListings(market); }
+    try { this.noticeSpotCatalog = indexNoticeSpotListings(market, { previousCaps: this.noticeSpotCatalog?.noticeMarketCaps }); }
     catch { /* Retain the previous source clock if optional index preparation fails. */ }
   }
 

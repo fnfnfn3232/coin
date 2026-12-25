@@ -548,8 +548,10 @@ function noticeListForSource(payload, source) {
 
 const NOTICE_SPOT_EXCHANGES = [['binance', '바이낸스', 'USDT'], ['coinbase', '코인베이스', 'USD'], ['robinhood', '로빈후드', 'USD'],
   ['bybit', '바이비트', 'USDT'], ['bitget', '비트겟', 'USDT'], ['gateio', '게이트아이오', 'USDT']];
+const NOTICE_CAP_INTERVAL_SECONDS = 3 * 3600;
+const NOTICE_CAP_MAX_AGE_SECONDS = 6 * 3600;
 
-export function indexNoticeSpotListings(market) {
+export function indexNoticeSpotListings(market, { previousCaps = null } = {}) {
   if (!market?.boards) return null;
   const identity = globalThis.BlockscopeComparisonIdentity;
   const index = { native: new Map(), asset: new Map(), canonical: new Map(), available: new Set() };
@@ -583,8 +585,57 @@ export function indexNoticeSpotListings(market) {
       append(index.asset, `${exchange}:${asset}`, candidate);
     }
   }
+  const preparedAt = Number(market.generatedAt) || 0;
+  let caps = previousCaps;
+  if (!caps || !(caps.native instanceof Map) || !(caps.asset instanceof Map) || !Number.isFinite(caps.preparedAt) || caps.preparedAt <= 0 || caps.preparedAt > preparedAt + 60
+    || preparedAt - caps.preparedAt >= NOTICE_CAP_INTERVAL_SECONDS) {
+    caps = { preparedAt, native: new Map(), asset: new Map() };
+    const seen = new Set(), positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+    const eokFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
+    const smallEokFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 4 });
+    const fx = positive(market.fxUsdKrw);
+    const add = record => {
+      seen.add(`${record.exchange}:${record.symbol}`);
+      append(caps.native, record.symbol, record);
+      append(caps.asset, identity?.symbol(record, record.exchange) || record.symbol, record);
+    };
+    for (const [exchange, , quote] of [['upbit', '', 'KRW'], ['bithumb', '', 'KRW'], ...NOTICE_SPOT_EXCHANGES]) {
+      for (const row of Array.isArray(market.boards[exchange]) ? market.boards[exchange] : []) {
+        if (!noticeSymbol(row?.symbol) || row.pair !== `${row.symbol}/${quote}` || row.exchange && row.exchange !== exchange
+          || row.contractId || row.contractType || row.tradingEnabled === false || row.assetIdentityConflict || row.marketIdentityVerified === false || row.supplyIdentityVerified === false
+          || typeof row.capSource !== 'string' || !row.capSource || /missing|failed|futures|fdv|fully.diluted|estimate/i.test(row.capSource)) continue;
+        const degraded = Boolean(row.capStale || row.priceStale || market.refreshIssues?.[exchange] || market.refreshIssues?.[`${exchange}_spot`]);
+        if (degraded && row.capUpdatedAt == null) continue;
+        const observedAt = row.capUpdatedAt == null ? preparedAt : Number(row.capUpdatedAt);
+        if (!(observedAt > 0 && observedAt <= preparedAt + 60) || preparedAt - observedAt > NOTICE_CAP_MAX_AGE_SECONDS) continue;
+        const usd = positive(row.marketCapUsd), krw = positive(row.marketCapKrw);
+        const valueKrw = krw || (usd && fx ? positive(usd * fx) : null);
+        if (!valueKrw) continue;
+        const eok = valueKrw / 100000000;
+        const label = eok < 0.0001 ? '<0.0001' : (eok < 1 ? smallEokFormat : eokFormat).format(eok);
+        add({ ...compact(row, market.coinInfo?.[row.symbol], exchange), exchange, valueKrw, observedAt,
+          display: `시총 약 ${label}억원${row.capSource === 'spot_coinmarketcap_reported' ? ' (참고)' : ''}`,
+          previous: degraded });
+      }
+    }
+    // A temporary missing source may retain its old value, but never a renewed source clock.
+    for (const records of previousCaps?.native instanceof Map ? previousCaps.native.values() : []) for (const record of records) {
+      if (!seen.has(`${record.exchange}:${record.symbol}`) && record.observedAt > 0 && record.observedAt <= preparedAt + 60
+        && preparedAt - record.observedAt <= NOTICE_CAP_MAX_AGE_SECONDS) add({ ...record, previous: true });
+    }
+  }
   return { generatedAt: market.generatedAt, spotMarketStatus: market.spotMarketStatus,
-    robinhoodRefresh: { error: market.robinhoodRefresh?.error }, noticeSpotIndex: index };
+    robinhoodRefresh: { error: market.robinhoodRefresh?.error }, noticeSpotIndex: index, noticeMarketCaps: caps };
+}
+
+function noticeKoreanName(event, symbol, fallback) {
+  if (/[가-힣]/.test(fallback || '')) return fallback;
+  return String(event.title || '').match(new RegExp('([가-힣][가-힣\\s.-]{0,79})\\s*\\(' + symbol + '\\)'))?.[1]?.trim() || fallback;
+}
+
+function noticeAssetIdentity(event, symbol, index) {
+  const entry = index.canonical.get(symbol);
+  return entry ? { ...entry, koreanName: noticeKoreanName(event, symbol, entry.koreanName) } : null;
 }
 
 function noticeSpotListings(event, source, now) {
@@ -594,9 +645,7 @@ function noticeSpotListings(event, source, now) {
   const identity = globalThis.BlockscopeComparisonIdentity, result = {};
   const index = market.noticeSpotIndex;
   for (const symbol of event.symbols) {
-    const entry = index.canonical.get(symbol);
-    const canonical = entry ? { ...entry,
-      koreanName: entry.koreanName || String(event.title || '').match(new RegExp('([가-힣][가-힣\\s.-]{0,79})\\s*\\(' + symbol + '\\)'))?.[1]?.trim() } : null;
+    const canonical = noticeAssetIdentity(event, symbol, index);
     const assetKey = canonical?.englishName && identity ? identity.symbol(canonical, 'upbit') : symbol;
     const labels = []; let incomplete = false;
     for (const [exchange, label, quote] of NOTICE_SPOT_EXCHANGES) {
@@ -628,6 +677,33 @@ function noticeSpotListings(event, source, now) {
   return result;
 }
 
+function noticeMarketCaps(event, market, now) {
+  const index = market?.noticeSpotIndex, caps = market?.noticeMarketCaps, identity = globalThis.BlockscopeComparisonIdentity;
+  if (!index || !caps || !identity || now / 1000 - Number(market.generatedAt) > NOTICE_CAP_MAX_AGE_SECONDS
+    || Number(market.generatedAt) > now / 1000 + 60) return {};
+  const result = {};
+  for (const symbol of event.symbols) {
+    let canonical = noticeAssetIdentity(event, symbol, index);
+    if (!canonical?.englishName) {
+      const current = NOTICE_SPOT_EXCHANGES.flatMap(([exchange]) => index.native.get(`${exchange}:${symbol}`) || []).find(row => row.englishName);
+      if (current) canonical = { ...current, symbol, koreanName: noticeKoreanName(event, symbol, current.koreanName) };
+    }
+    if (!canonical?.englishName) continue;
+    const assetKey = identity.symbol(canonical, 'upbit');
+    const candidates = [...new Set([...(caps.native.get(symbol) || []), ...(caps.asset.get(assetKey) || [])])];
+    const matched = candidates.filter(row => row.observedAt > 0 && row.observedAt <= now / 1000 + 60
+      && now / 1000 - row.observedAt <= NOTICE_CAP_MAX_AGE_SECONDS && row.valueKrw > 0 && Number.isFinite(row.valueKrw)
+      && identity.matches(canonical, { ...row, comparisonIdentity: { ...row.comparisonIdentity, officialName: true } },
+        { baseBoard: 'upbit', referenceBoard: row.exchange }));
+    matched.sort((a, b) => Number(a.previous) - Number(b.previous) || b.observedAt - a.observedAt);
+    if (matched.length) {
+      const value = matched[0];
+      result[symbol] = { ...value, text: value.display + (value.previous || now / 1000 - value.observedAt > NOTICE_CAP_INTERVAL_SECONDS ? ' (이전 확인)' : '') };
+    }
+  }
+  return result;
+}
+
 export function exchangeNoticeText(event, market = null, { now = Date.now(), multipart = false } = {}) {
   const labels = { upbit_krw_listing: "업비트 원화 신규 상장 공지", bithumb_krw_listing: "빗썸 원화 신규 상장 공지",
     binance_usdt_listing: "바이낸스 USDT 현물 신규 상장 공지", binance_monitoring_added: "바이낸스 USDT 모니터링 지정",
@@ -638,14 +714,22 @@ export function exchangeNoticeText(event, market = null, { now = Date.now(), mul
   const url = new URL(event.url);
   if (!['www.upbit.com', 'feed.bithumb.com', 'www.binance.com'].includes(url.hostname) || url.protocol !== "https:" || url.username || url.password) throw new Error("notice_event_invalid");
   const enriched = event.kind === 'upbit_krw_listing';
+  let prepared = market;
+  try { if (enriched && !market?.noticeSpotIndex) prepared = indexNoticeSpotListings(market); }
+  catch { prepared = null; }
   let listings = {};
-  try { if (enriched) listings = noticeSpotListings(event, market, now); }
+  try { if (enriched) listings = noticeSpotListings(event, prepared, now); }
   catch { /* A malformed optional catalog must not discard a verified listing notice. */ }
-  const symbols = event.symbols.map(symbol => `${symbol}/${quote}${enriched ? ` | ${listings[symbol] || '해외 현물 미확인'}` : ''}`);
+  let caps = {};
+  try { if (enriched) caps = noticeMarketCaps(event, prepared, now); }
+  catch { /* A missing optional market cap must never delay or discard the announcement. */ }
+  const symbols = event.symbols.map(symbol => `${symbol}/${quote}${enriched ? ` | ${listings[symbol] || '해외 현물 미확인'} | ${caps[symbol]?.text || '시총 미확인'}` : ''}`);
   const heading = `[거래소 알림] ${labels[event.kind]}`;
+  const capTimes = Object.values(caps).map(row => row.observedAt);
   const footer = [noticeClean(event.title).slice(0, 400),
     event.detail ? noticeClean(event.detail).slice(0, 700) : "", event.publishedAt ? `공지: ${clock(event.publishedAt)} (한국시간)` : "",
     `확인: ${clock(event.detectedAt)} (한국시간)`, enriched && Object.keys(listings).length ? `해외 현물 기준: 홈페이지 자료 ${clock(market.generatedAt * 1000)} (한국시간)` : '',
+    capTimes.length ? `시총 수집 기준: ${clock(Math.min(...capTimes) * 1000)} (한국시간) · 3시간 주기 사전 자료 · 실시간 아님` : '',
     event.kind.includes("listing") ? "상장·종료 일정과 변경사항은 공식 공지를 확인하세요." : "", url.href].filter(Boolean).join('\n');
   if (!multipart || !enriched) return [heading, symbols.join(enriched ? '\n' : ', '), footer].join('\n').slice(0, 3500);
   const limit = 3500 - heading.length - footer.length - 2, batches = []; let lines = [], length = 0;

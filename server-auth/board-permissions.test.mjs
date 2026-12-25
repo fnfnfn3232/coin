@@ -148,7 +148,7 @@ test('listing Telegram enrichment uses only the prepared in-memory index and nev
     url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: now, publishedAt: now };
   try {
     await f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify({ generatedAt: now / 1000, boards: {
-      binance: [{ symbol: 'DIA', pair: 'DIA/USDT' }], coinbase: [{ symbol: 'DIA', pair: 'DIA/USD' }],
+      binance: [{ symbol: 'DIA', pair: 'DIA/USDT', englishName: 'DIA', koreanName: '디아', marketCapKrw: 36800000000, capSource: 'binance_exact' }], coinbase: [{ symbol: 'DIA', pair: 'DIA/USD' }],
     } }) }));
     f.store.readMarketData = async () => { reads++; throw new Error('must not read the snapshot for an alert'); };
     const get = f.storage.get;
@@ -158,6 +158,7 @@ test('listing Telegram enrichment uses only the prepared in-memory index and nev
         const parts = f.store.formatExchangeNotice(event, now);
         assert.ok(Array.isArray(parts), 'formatting finishes synchronously from the prepared index');
         assert.match(parts[0], /DIA\/KRW \| 바이낸스\(USDT\) · 코인베이스\(USD\)/);
+        assert.match(parts[0], /시총 약 368억원/);
       }
       f.store.noticeSpotCatalog = null;
       assert.match(f.store.formatExchangeNotice(event, now)[0], /DIA\/KRW \| 해외 현물 미확인/);
@@ -191,6 +192,23 @@ test('startup warms the listing index in the background, and only successful cur
   const updated = f.store.formatExchangeNotice(event, now * 1000)[0];
   assert.match(updated, /코인베이스\(USD\)/);
   assert.doesNotMatch(updated, /바이낸스\(/);
+});
+
+test('normal market publications update listing indexes while holding precomputed KRW caps for three hours', async () => {
+  const f = await fixture(), now = Math.floor(Date.now() / 1000);
+  const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: now * 1000, publishedAt: now * 1000 };
+  const publish = (elapsed, value) => f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST',
+    body: JSON.stringify({ generatedAt: now + elapsed, boards: { binance: [{ symbol: 'DIA', pair: 'DIA/USDT', englishName: 'DIA',
+      koreanName: '디아', marketCapKrw: value, capSource: 'binance_exact', capUpdatedAt: now + elapsed }] } }) }));
+  await publish(0, 36800000000);
+  const capCache = f.store.noticeSpotCatalog.noticeMarketCaps;
+  await publish(3600, 73600000000);
+  assert.equal(f.store.noticeSpotCatalog.noticeMarketCaps, capCache);
+  assert.match(f.store.formatExchangeNotice(event, (now + 3600) * 1000)[0], /시총 약 368억원/);
+  await publish(10800, 73600000000);
+  assert.notEqual(f.store.noticeSpotCatalog.noticeMarketCaps, capCache);
+  assert.match(f.store.formatExchangeNotice(event, (now + 10800) * 1000)[0], /시총 약 736억원/);
 });
 
 test('listing source coalesces bounded official reads, caches them, and cannot be invoked with a user session', async () => {

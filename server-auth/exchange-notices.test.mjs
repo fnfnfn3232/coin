@@ -288,10 +288,12 @@ test('large multi-coin listings retain every asset and the source URL in bounded
   const event = { kind: 'upbit_krw_listing', symbols, title: '여러 코인 원화 추가', detail: '일정'.repeat(350),
     url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
   const market = { generatedAt: at / 1000, boards: Object.fromEntries(['binance', 'coinbase', 'robinhood', 'bybit', 'bitget', 'gateio'].map(exchange =>
-    [exchange, symbols.map(symbol => ({ symbol, pair: `${symbol}/${['coinbase', 'robinhood'].includes(exchange) ? 'USD' : 'USDT'}` }))])) };
+    [exchange, symbols.map(symbol => ({ symbol, englishName: 'Asset ' + symbol, marketCapKrw: 36800000000, capSource: 'binance_exact',
+      pair: `${symbol}/${['coinbase', 'robinhood'].includes(exchange) ? 'USD' : 'USDT'}` }))])) };
   const parts = exchangeNoticeText(event, market, { now: at, multipart: true });
   assert.ok(parts.length > 1);
   assert.ok(parts.every(text => text.length <= 3500 && text.includes(event.url)));
+  assert.equal(parts.flatMap(text => text.split('\n')).filter(line => line.includes('시총 약 368억원')).length, 100);
   for (const symbol of symbols) assert.equal(parts.flatMap(text => text.split('\n')).filter(line => line.startsWith(`${symbol}/KRW | `)).length, 1);
 });
 
@@ -320,6 +322,74 @@ test('prepared spot indexes retain identity and delisting guards without scannin
   const mismatch = indexNoticeSpotListings({ generatedAt: at / 1000, boards: { upbit: [{ symbol: 'DIA', englishName: 'DIA',
     comparisonIdentity: { contracts: [['ethereum', '0x' + '2'.repeat(40)]] } }], binance: [candidate] } });
   assert.match(exchangeNoticeText(event, mismatch, { now: at }), /DIA\/KRW \| 해외 현물 미확인/);
+});
+
+test('listing market caps are preformatted in KRW eok, not dollars, FDV or total-supply estimates', () => {
+  const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
+  const base = { symbol: 'DIA', pair: 'DIA/USDT', englishName: 'DIA', koreanName: '디아', capSource: 'binance_exact', capUpdatedAt: at / 1000 };
+  const make = patch => ({ generatedAt: at / 1000, fxUsdKrw: 1350, boards: { binance: [{ ...base, ...patch }] } });
+  const render = market => exchangeNoticeText(event, indexNoticeSpotListings(market), { now: at });
+  const krw = render(make({ marketCapKrw: 36800000000, marketCapUsd: 36800000000 / 1350, fdvKrw: 999000000000 }));
+  assert.match(krw, /DIA\/KRW.*시총 약 368억원/);
+  assert.match(krw, /시총 수집 기준:.*3시간 주기 사전 자료 · 실시간 아님/);
+  assert.doesNotMatch(krw, /\$|9990억원|시총.*달러/);
+  assert.match(render(make({ marketCapKrw: 123450000000 })), /시총 약 1,234\.5억원/);
+  assert.match(render(make({ marketCapUsd: 1000000 })), /시총 약 13\.5억원/);
+  assert.match(render(make({ marketCapKrw: 570000000 })), /시총 약 5\.7억원/);
+  assert.match(render(make({ marketCapKrw: 1000000 })), /시총 약 0\.01억원/);
+  assert.match(render(make({ marketCapKrw: 36800000000, koreanName: 'DIA' })), /시총 약 368억원/);
+  for (const patch of [{ fdvKrw: 36800000000 }, { priceUsd: 1, totalSupply: 1000000 }, { marketCapKrw: -1 },
+    { marketCapKrw: Infinity }, { marketCapKrw: true }, { marketCapKrw: 36800000000, capSource: 'spot_launch_supply_estimate' },
+    { marketCapKrw: 36800000000, capSource: 'futures_underlying_binance' }, { marketCapKrw: 36800000000, capUpdatedAt: at / 1000 + 61 },
+    { marketCapKrw: 36800000000, capUpdatedAt: at / 1000 - 21601 }, { marketCapKrw: 36800000000, marketIdentityVerified: false }]) {
+    const text = render(make(patch));
+    assert.match(text, /DIA\/KRW.*시총 미확인/, JSON.stringify(patch));
+    assert.match(text, /notice\?id=999/);
+  }
+  assert.match(render({ ...make({ marketCapUsd: 1000000 }), fxUsdKrw: null }), /시총 미확인/);
+});
+
+test('cap values refresh every three source hours independently of the current listing catalog and preserve old source clocks', () => {
+  const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
+  const source = (elapsed, cap, name = 'DIA') => ({ generatedAt: at / 1000 + elapsed,
+    coinInfo: { DIA: { englishName: name, koreanName: '디아' } }, boards: { binance: [{ symbol: 'DIA', pair: 'DIA/USDT', englishName: name,
+      marketCapKrw: cap, capSource: 'binance_exact', capUpdatedAt: at / 1000 + elapsed }] } });
+  const first = indexNoticeSpotListings(source(0, 36800000000));
+  const early = indexNoticeSpotListings(source(3600, 73600000000), { previousCaps: first.noticeMarketCaps });
+  assert.equal(early.noticeMarketCaps, first.noticeMarketCaps);
+  assert.match(exchangeNoticeText(event, early, { now: at + 3600000 }), /시총 약 368억원/);
+  const renewed = indexNoticeSpotListings(source(10800, 73600000000), { previousCaps: early.noticeMarketCaps });
+  assert.notEqual(renewed.noticeMarketCaps, first.noticeMarketCaps);
+  assert.match(exchangeNoticeText(event, renewed, { now: at + 10800000 }), /시총 약 736억원/);
+  const missing = indexNoticeSpotListings(source(10800, null), { previousCaps: first.noticeMarketCaps });
+  assert.equal(missing.noticeMarketCaps.native.get('DIA')[0].observedAt, at / 1000);
+  assert.match(exchangeNoticeText(event, missing, { now: at + 10800000 }), /시총 약 368억원 \(이전 확인\)/);
+  const failedFeed = source(10800, 73600000000);
+  delete failedFeed.boards.binance[0].capUpdatedAt;
+  failedFeed.refreshIssues = { binance: 'temporary source failure' };
+  const retained = indexNoticeSpotListings(failedFeed, { previousCaps: first.noticeMarketCaps });
+  assert.equal(retained.noticeMarketCaps.native.get('DIA')[0].observedAt, at / 1000);
+  assert.match(exchangeNoticeText(event, retained, { now: at + 10800000 }), /시총 약 368억원 \(이전 확인\)/);
+  const expired = indexNoticeSpotListings(source(21601, null), { previousCaps: missing.noticeMarketCaps });
+  assert.match(exchangeNoticeText(event, expired, { now: at + 21601000 }), /시총 미확인/);
+  const recycled = indexNoticeSpotListings(source(3600, 73600000000, 'Different Project'), { previousCaps: first.noticeMarketCaps });
+  assert.match(exchangeNoticeText(event, recycled, { now: at + 3600000 }), /시총 미확인/);
+  const expiryOnly = { ...first, generatedAt: at / 1000 + 21601 };
+  assert.match(exchangeNoticeText(event, expiryOnly, { now: at + 21601000 }), /시총 미확인/);
+});
+
+test('market caps keep the shared native ticker aliases and contract collision checks', () => {
+  const event = { kind: 'upbit_krw_listing', symbols: ['BEAM'], title: '빔(BEAM) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
+  const make = contract => ({ generatedAt: at / 1000, boards: {
+    upbit: [{ symbol: 'BEAM', pair: 'BEAM/KRW', englishName: 'Beam', comparisonIdentity: { contracts: [['ethereum', '0x' + '1'.repeat(40)]] } }],
+    binance: [{ symbol: 'BEAMX', pair: 'BEAMX/USDT', englishName: 'Beam', capSource: 'binance_exact', marketCapKrw: 36800000000,
+      comparisonIdentity: { contracts: [['ethereum', '0x' + contract.repeat(40)]] } }],
+  } });
+  assert.match(exchangeNoticeText(event, indexNoticeSpotListings(make('1')), { now: at }), /BEAM\/KRW.*시총 약 368억원/);
+  assert.match(exchangeNoticeText(event, indexNoticeSpotListings(make('2')), { now: at }), /BEAM\/KRW.*시총 미확인/);
 });
 
 function feeds() {
