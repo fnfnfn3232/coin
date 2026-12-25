@@ -15,3 +15,12 @@ __pycache__/
 /upbit-audit-*.json
 /bithumb_coinmarketcap.json
 upbit-listing-source.json
+
+# Native Android build outputs and local Firebase/signing credentials.
+/android-alerts/.gradle/
+/android-alerts/local.properties
+/android-alerts/**/build/
+google-services.json
+*-firebase-adminsdk-*.json
+*.jks
+*.p12

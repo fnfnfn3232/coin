@@ -1,0 +1,19 @@
+<resources>
+    <style name="Theme.Blockscope" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#087F8C</item>
+        <item name="colorPrimaryVariant">#00616C</item>
+        <item name="colorSecondary">#087F8C</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
+    <color name="surface">#F7F9FA</color>
+    <color name="panel">#FFFFFF</color>
+    <color name="ink">#172327</color>
+    <color name="muted">#5A6A70</color>
+    <color name="line">#DEE5E8</color>
+    <color name="accent">#087F8C</color>
+    <color name="danger">#BE3546</color>
+</resources>

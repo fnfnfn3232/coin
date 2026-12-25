@@ -1,0 +1,49 @@
+package live.blockscope.alerts;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import org.json.JSONObject;
+
+final class AlertPrefs {
+    private final SharedPreferences prefs;
+    AlertPrefs(Context context) { prefs = context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE); }
+    private SecretKey key() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore"); store.load(null);
+        if (store.containsAlias("blockscope-device-v1")) return (SecretKey) store.getKey("blockscope-device-v1", null);
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder("blockscope-device-v1", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+        return generator.generateKey();
+    }
+    synchronized void pair(JSONObject result) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key());
+        cipher.updateAAD(BuildConfig.APPLICATION_ID.getBytes(StandardCharsets.UTF_8));
+        JSONObject encrypted = new JSONObject().put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
+            .put("value", Base64.encodeToString(cipher.doFinal(result.getString("token").getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP));
+        prefs.edit().putString("secret", encrypted.toString()).putString("firebase", result.getJSONObject("firebase").toString()).commit();
+    }
+    synchronized String token() {
+        try {
+            JSONObject encrypted = new JSONObject(prefs.getString("secret", ""));
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(encrypted.getString("iv"), Base64.NO_WRAP)));
+            cipher.updateAAD(BuildConfig.APPLICATION_ID.getBytes(StandardCharsets.UTF_8));
+            return new String(cipher.doFinal(Base64.decode(encrypted.getString("value"), Base64.NO_WRAP)), StandardCharsets.UTF_8);
+        } catch (Exception ignored) { return ""; }
+    }
+    JSONObject firebase() { try { return new JSONObject(prefs.getString("firebase", "")); } catch (Exception ignored) { return null; } }
+    boolean enabled(String kind) { return prefs.getBoolean(kind, true); }
+    void enabled(String kind, boolean value) { prefs.edit().putBoolean(kind, value).apply(); }
+    long lastSync() { return prefs.getLong("lastSync", 0); }
+    void synced() { prefs.edit().putLong("lastSync", System.currentTimeMillis()).apply(); }
+    void clear() { prefs.edit().clear().commit(); }
+}

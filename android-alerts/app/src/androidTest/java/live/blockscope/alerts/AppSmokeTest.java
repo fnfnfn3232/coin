@@ -1,0 +1,54 @@
+package live.blockscope.alerts;
+
+import android.app.NotificationManager;
+import android.content.Context;
+import android.graphics.Bitmap;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.UUID;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.scrollTo;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
+import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class AppSmokeTest {
+    private void screenshot(String name) throws Exception {
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        Bitmap bitmap = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+        assertNotNull(bitmap); assertTrue(bitmap.getWidth() >= 320); assertTrue(bitmap.getHeight() >= 600);
+        int changed = 0, first = bitmap.getPixel(0, 0);
+        for (int x = 0; x < bitmap.getWidth(); x += 9) for (int y = 0; y < bitmap.getHeight(); y += 9) if (bitmap.getPixel(x, y) != first) changed++;
+        assertTrue("Native screen must render actual content", changed > 100);
+        File directory = new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getExternalFilesDir(null), "screenshots");
+        assertTrue(directory.isDirectory() || directory.mkdirs());
+        try (FileOutputStream file = new FileOutputStream(new File(directory, name + ".png"))) { bitmap.compress(Bitmap.CompressFormat.PNG, 100, file); }
+    }
+    @Test public void allViewsRenderOfflineAndNotificationsDeduplicate() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        new AlertPrefs(context).clear(); context.deleteDatabase("alerts.db");
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            onView(withText("알림 내역")).check(matches(isDisplayed())); screenshot("alerts-empty");
+            onView(withId(102)).perform(click()); onView(withText("서버 연결")).check(matches(isDisplayed())); screenshot("status-unpaired");
+            onView(withId(103)).perform(click()); onView(withText("알림 설정")).check(matches(isDisplayed())); screenshot("settings");
+            onView(withText("기기 연결")).perform(scrollTo(), click()); onView(withText("취소")).perform(click());
+            String id = UUID.randomUUID().toString();
+            try (AlertStore store = new AlertStore(context)) {
+                AlertStore.Row row = new AlertStore.Row(id, "listing", "[테스트] GUN/KRW | 시총 약 100억원\n실제 상장 공지가 아닙니다.", System.currentTimeMillis());
+                assertTrue(store.save(row)); assertFalse(store.save(row)); assertEquals(1, store.rows("").size());
+            }
+            onView(withId(101)).perform(click()); onView(withText("1건")).check(matches(isDisplayed())); screenshot("alerts-record");
+            assertEquals(NotificationManager.IMPORTANCE_HIGH, context.getSystemService(NotificationManager.class).getNotificationChannel(AlertNotifications.LISTINGS).getImportance());
+            assertEquals(NotificationManager.IMPORTANCE_HIGH, context.getSystemService(NotificationManager.class).getNotificationChannel(AlertNotifications.CHAINS).getImportance());
+        }
+    }
+}

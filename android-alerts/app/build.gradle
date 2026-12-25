@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'live.blockscope.alerts'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'live.blockscope.alerts'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        buildConfigField 'String', 'SERVER_URL', '"https://coin-board-auth.dlatl20000.workers.dev"'
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            if (System.getenv('COIN_ALERTS_KEYSTORE_PATH')) {
+                storeFile file(System.getenv('COIN_ALERTS_KEYSTORE_PATH'))
+                storePassword System.getenv('COIN_ALERTS_KEYSTORE_PASSWORD')
+                keyAlias 'blockscope'
+                keyPassword System.getenv('COIN_ALERTS_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes { release { if (System.getenv('COIN_ALERTS_KEYSTORE_PATH')) signingConfig signingConfigs.release; minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    testOptions { animationsDisabled true }
+    lint { abortOnError true; disable 'OldTargetApi' }
+}
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.work:work-runtime:2.10.1'
+    implementation 'com.google.firebase:firebase-messaging:24.1.2'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:rules:1.6.1'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
+}

@@ -1,0 +1,235 @@
+package live.blockscope.alerts;
+
+import android.Manifest;
+import android.app.NotificationManager;
+import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.work.WorkManager;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.google.firebase.messaging.FirebaseMessaging;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class MainActivity extends AppCompatActivity {
+    private static final int ALERTS = 101, STATUS = 102, SETTINGS = 103, REFRESH = 104;
+    private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private LinearLayout content; private TextView feedback; private ProgressBar progress; private AlertPrefs prefs;
+    private int selected = ALERTS; private String filter = ""; private boolean busy; private JSONObject serverStatus;
+    private long lastRefresh; private String openedAlert;
+    private int color(int id) { return ContextCompat.getColor(this, id); }
+    private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private String time(long value) { return value <= 0 ? "아직 없음" : new SimpleDateFormat("MM.dd HH:mm:ss", Locale.KOREA).format(new Date(value)); }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state); prefs = new AlertPrefs(this);
+        if (state != null) { selected = state.getInt("selected", ALERTS); filter = state.getString("filter", ""); }
+        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(color(R.color.surface));
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> { Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets; });
+        MaterialToolbar toolbar = new MaterialToolbar(this); toolbar.setTitle(R.string.app_name); toolbar.setTitleTextColor(color(R.color.ink)); toolbar.setBackgroundColor(color(R.color.panel));
+        toolbar.getMenu().add(Menu.NONE, REFRESH, Menu.NONE, "새로고침").setIcon(android.R.drawable.ic_popup_sync).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        toolbar.setOnMenuItemClickListener(item -> { refresh(); return true; }); root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(60)));
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); progress.setVisibility(View.GONE); root.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
+        feedback = text("", 13, R.color.muted, false); feedback.setPadding(dp(20), dp(8), dp(20), dp(8)); feedback.setVisibility(View.GONE); feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(feedback);
+        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
+        content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(20), dp(20), dp(20), dp(24)); scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        BottomNavigationView navigation = new BottomNavigationView(this); navigation.setBackgroundColor(color(R.color.panel));
+        navigation.getMenu().add(Menu.NONE, ALERTS, 0, R.string.nav_alerts).setIcon(R.drawable.ic_notification);
+        navigation.getMenu().add(Menu.NONE, STATUS, 1, R.string.nav_status).setIcon(android.R.drawable.ic_dialog_info);
+        navigation.getMenu().add(Menu.NONE, SETTINGS, 2, R.string.nav_settings).setIcon(android.R.drawable.ic_menu_preferences);
+        navigation.setSelectedItemId(selected); navigation.setOnItemSelectedListener(item -> { selected = item.getItemId(); render(); return true; }); root.addView(navigation);
+        setContentView(root); render(); openIntent(getIntent());
+    }
+    @Override protected void onResume() { super.onResume(); render(); if (!prefs.token().isEmpty() && System.currentTimeMillis() - lastRefresh > 30000) refresh(); }
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); openIntent(intent); }
+    @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); super.onSaveInstanceState(state); }
+    @Override protected void onDestroy() { network.shutdown(); super.onDestroy(); }
+    private void openIntent(Intent intent) {
+        String id = intent.getStringExtra("alertId");
+        if (id != null && !id.equals(openedAlert)) try (AlertStore store = new AlertStore(this)) { AlertStore.Row row = store.find(id); if (row != null) { openedAlert = id; detail(row); } }
+    }
+    private TextView text(String value, int size, int tint, boolean strong) {
+        TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color(tint)); view.setLetterSpacing(0); view.setLineSpacing(dp(2), 1);
+        if (strong) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD); return view;
+    }
+    private void heading(String value) { TextView view = text(value, 20, R.color.ink, true); view.setPadding(0, dp(8), 0, dp(16)); content.addView(view); }
+    private void label(String name, String value) {
+        TextView title = text(name, 12, R.color.muted, false); title.setPadding(0, dp(14), 0, dp(4)); content.addView(title);
+        TextView detail = text(value, 16, R.color.ink, false); detail.setTextIsSelectable(true); content.addView(detail);
+        View line = new View(this); line.setBackgroundColor(color(R.color.line)); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1)); params.topMargin = dp(14); content.addView(line, params);
+    }
+    private MaterialButton command(String title, int icon, Runnable click) {
+        MaterialButton button = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle); button.setText(title); button.setAllCaps(false); button.setCornerRadius(dp(6));
+        button.setIconResource(icon); button.setMinHeight(dp(48)); button.setOnClickListener(view -> click.run()); return button;
+    }
+    private void addCommand(String title, int icon, Runnable click) { MaterialButton button = command(title, icon, click); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(14); content.addView(button, params); }
+    private void render() {
+        if (content == null || isFinishing()) return;
+        content.removeAllViews();
+        if (selected == SETTINGS) renderSettings(); else if (selected == STATUS) renderStatus(); else renderAlerts();
+    }
+    private void renderAlerts() {
+        heading("알림 내역");
+        ChipGroup group = new ChipGroup(this); group.setSingleSelection(true); group.setSelectionRequired(true);
+        String[] labels = {"전체", "상장", "체인 중단"}, values = {"", "listing", "chain"};
+        for (int i = 0; i < labels.length; i++) { final String value = values[i]; Chip chip = new Chip(this); chip.setId(View.generateViewId()); chip.setText(labels[i]); chip.setCheckable(true); chip.setChecked(filter.equals(value)); chip.setEnsureMinTouchTargetSize(true); chip.setOnClickListener(view -> { filter = value; render(); }); group.addView(chip); }
+        content.addView(group);
+        List<AlertStore.Row> rows; try (AlertStore store = new AlertStore(this)) { rows = store.rows(filter); }
+        TextView count = text(rows.size() + "건", 12, R.color.muted, false); count.setPadding(0, dp(10), 0, dp(14)); content.addView(count);
+        if (rows.isEmpty()) {
+            ImageView icon = new ImageView(this); icon.setImageResource(R.drawable.app_icon); icon.setContentDescription(getString(R.string.app_name));
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(64), dp(64)); iconParams.topMargin = dp(32); content.addView(icon, iconParams);
+            TextView empty = text("아직 알림이 없습니다.", 18, R.color.ink, true); empty.setPadding(0, dp(16), 0, dp(8)); content.addView(empty);
+            if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
+            else content.addView(text("새 알림이 도착하면 여기에 표시됩니다.", 14, R.color.muted, false));
+            return;
+        }
+        for (AlertStore.Row row : rows) {
+            LinearLayout item = new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL); item.setPadding(dp(16), dp(14), dp(16), dp(14));
+            GradientDrawable background = new GradientDrawable(); background.setColor(color(R.color.panel)); background.setCornerRadius(dp(6)); background.setStroke(dp(1), color(R.color.line)); item.setBackground(background);
+            item.addView(text(row.title() + " · " + time(row.at), 12, row.kind.equals("listing") ? R.color.accent : R.color.danger, true));
+            TextView summary = text(row.text, 15, R.color.ink, false); summary.setMaxLines(4); summary.setEllipsize(android.text.TextUtils.TruncateAt.END); summary.setPadding(0, dp(8), 0, 0); item.addView(summary);
+            item.setOnClickListener(view -> detail(row)); item.setFocusable(true); item.setContentDescription(row.title() + ", " + time(row.at) + ", 상세 보기");
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(10); content.addView(item, params);
+        }
+    }
+    private void renderStatus() {
+        heading("연결 상태");
+        label("기기", Build.MANUFACTURER + " " + Build.MODEL);
+        label("서버 연결", prefs.token().isEmpty() ? "연결 안 됨" : serverStatus == null ? "등록 확인 필요" : serverStatus.optBoolean("connected") ? "푸시 토큰 등록됨" : "푸시 토큰 등록 대기");
+        label("휴대폰 알림", AlertNotifications.allowed(this) ? "허용됨" : "알림 허용 필요");
+        label("상장 알림", prefs.enabled("listings") ? "수신" : "중지"); label("체인 중단 알림", prefs.enabled("chains") ? "수신" : "중지");
+        label("마지막 자료 동기화", time(prefs.lastSync()));
+        if (serverStatus != null && !serverStatus.optString("error").isEmpty()) label("푸시 상태", errorText(serverStatus.optString("error")));
+        addCommand("연결 다시 확인", android.R.drawable.ic_popup_sync, this::refresh);
+        if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
+    }
+    private void toggle(String title, String key, boolean remote) {
+        SwitchMaterial control = new SwitchMaterial(this); control.setText(title); control.setTextColor(color(R.color.ink)); control.setTextSize(15); control.setMinHeight(dp(56)); control.setChecked(prefs.enabled(key));
+        control.setOnCheckedChangeListener((button, checked) -> { prefs.enabled(key, checked); if (remote) RegistrationWorker.enqueue(this); }); content.addView(control);
+    }
+    private void renderSettings() {
+        heading("알림 설정"); toggle("업비트 원화 상장", "listings", true); toggle("체인 중단 감지", "chains", true); toggle("잠금 화면에 내용 표시", "preview", false);
+        addCommand("휴대폰 알림 허용", R.drawable.ic_notification, this::notificationPermission);
+        addCommand("상장 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.LISTINGS));
+        addCommand("체인 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.CHAINS));
+        addCommand("휴대폰 테스트 알림", R.drawable.ic_notification, this::localTest);
+        if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
+        else addCommand("기기 연결 해제", android.R.drawable.ic_menu_close_clear_cancel, this::unlink);
+        addCommand("저장된 알림 지우기", android.R.drawable.ic_menu_delete, () -> new MaterialAlertDialogBuilder(this).setTitle("알림 내역을 지울까요?").setMessage("휴대폰에 저장된 내역만 지워집니다.").setNegativeButton("취소", null).setPositiveButton("지우기", (dialog, which) -> { try (AlertStore store = new AlertStore(this)) { store.clear(); } render(); }).show());
+        label("앱 버전", BuildConfig.VERSION_NAME);
+    }
+    private void channelSettings(String channel) { startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, channel)); }
+    private void notificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 70);
+        else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+    }
+    @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] results) { super.onRequestPermissionsResult(requestCode, permissions, results); render(); }
+    private void localTest() {
+        if (!AlertNotifications.allowed(this)) { notificationPermission(); return; }
+        AlertStore.Row row = new AlertStore.Row(UUID.randomUUID().toString(), "listing", "[테스트] 휴대폰 알림 표시 확인용입니다. 서버 푸시 수신 시험이나 실제 상장 공지가 아닙니다.", System.currentTimeMillis());
+        try (AlertStore store = new AlertStore(this)) { store.save(row); }
+        AlertNotifications.show(this, row, System.currentTimeMillis() + 600000); feedback("휴대폰 테스트 알림을 표시했습니다.", false);
+    }
+    private void pairDialog() {
+        if (busy) return;
+        EditText input = new EditText(this); input.setSingleLine(true); input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS); input.setHint("관리창의 일회용 연결 코드"); input.setTypeface(Typeface.MONOSPACE); input.setPadding(dp(20), dp(16), dp(20), dp(16)); input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle("기기 연결").setView(input).setNegativeButton("취소", null).setPositiveButton("연결", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(-1).setOnClickListener(view -> {
+            String code = input.getText().toString().trim().toLowerCase(Locale.ROOT);
+            if (!code.matches("[a-f0-9]{32}")) { input.setError("32자리 연결 코드를 확인해 주세요."); return; }
+            input.setText(""); dialog.dismiss(); busy(true);
+            network.execute(() -> {
+                try {
+                    JSONObject result = new AlertApi(this).request("pair", new JSONObject().put("code", code).put("name", Build.MANUFACTURER + " " + Build.MODEL), false);
+                    prefs.pair(result);
+                    boolean initialized = ((AlertApplication) getApplication()).initializeFirebase();
+                    runOnUiThread(() -> { busy(false); if (initialized) { RegistrationWorker.enqueue(this); feedback("기기가 연결됐습니다. 푸시 등록 중입니다.", false); notificationPermission(); } else feedback("Firebase 설정을 확인해 주세요.", true); render(); });
+                } catch (Exception error) { runOnUiThread(() -> { busy(false); feedback(errorText(error.getMessage()), true); }); }
+            });
+        })); dialog.show();
+    }
+    private void refresh() {
+        if (busy) return;
+        if (prefs.token().isEmpty()) { selected = STATUS; render(); feedback("사이트 관리창에서 연결 코드를 발급해 주세요.", false); return; }
+        busy(true); lastRefresh = System.currentTimeMillis(); RegistrationWorker.enqueue(this);
+        network.execute(() -> {
+            try {
+                JSONObject status = new AlertApi(this).request("status", null, true), history = new AlertApi(this).request("history", null, true);
+                JSONArray rows = history.getJSONArray("alerts");
+                try (AlertStore store = new AlertStore(this)) { for (int i = 0; i < rows.length(); i++) { JSONObject row = rows.getJSONObject(i); store.save(new AlertStore.Row(row.getString("id"), row.getString("kind"), row.getString("text"), row.getLong("at"))); } }
+                prefs.synced(); runOnUiThread(() -> { serverStatus = status; busy(false); feedback("", false); render(); });
+            } catch (Exception error) { runOnUiThread(() -> { busy(false); feedback(errorText(error.getMessage()), true); }); }
+        });
+    }
+    private void unlink() {
+        new MaterialAlertDialogBuilder(this).setTitle("이 기기의 연결을 해제할까요?").setNegativeButton("취소", null).setPositiveButton("연결 해제", (dialog, which) -> {
+            if (busy) return; busy(true);
+            network.execute(() -> {
+                try {
+                    new AlertApi(this).request("unlink", new JSONObject(), true);
+                    WorkManager.getInstance(this).cancelUniqueWork("native-push-registration");
+                    if (prefs.firebase() != null) FirebaseMessaging.getInstance().deleteToken();
+                    prefs.clear(); serverStatus = null;
+                    runOnUiThread(() -> { busy(false); feedback("기기 연결을 해제했습니다.", false); render(); });
+                } catch (Exception error) { runOnUiThread(() -> { busy(false); feedback(errorText(error.getMessage()), true); }); }
+            });
+        }).show();
+    }
+    private void detail(AlertStore.Row row) {
+        BottomSheetDialog dialog = new BottomSheetDialog(this); ScrollView scroll = new ScrollView(this);
+        LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(24), dp(24), dp(24), dp(32));
+        body.addView(text(row.title(), 20, R.color.ink, true)); TextView stamp = text(time(row.at), 12, R.color.muted, false); stamp.setPadding(0, dp(8), 0, dp(20)); body.addView(stamp);
+        TextView full = text(row.text, 16, R.color.ink, false); full.setTextIsSelectable(true); body.addView(full);
+        MaterialButton website = command("사이트 열기", android.R.drawable.ic_menu_view, () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://fnfnfn3232.github.io/coin/")))); body.addView(website);
+        scroll.addView(body); dialog.setContentView(scroll); dialog.show();
+    }
+    private void busy(boolean value) { if (isFinishing() || isDestroyed()) return; busy = value; progress.setVisibility(value ? View.VISIBLE : View.GONE); }
+    private void feedback(String message, boolean error) { if (isFinishing() || isDestroyed()) return; feedback.setText(message); feedback.setTextColor(color(error ? R.color.danger : R.color.muted)); feedback.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE); }
+    private String errorText(String code) {
+        if ("native_pair_expired".equals(code)) return "연결 코드가 만료됐거나 이미 사용됐습니다.";
+        if ("native_not_configured".equals(code)) return "사이트 관리창에서 Firebase 연결이 필요합니다.";
+        if ("native_unauthorized".equals(code)) return "기기 연결이 해제됐습니다. 다시 연결해 주세요.";
+        if ("native_device_limit".equals(code)) return "연결 가능한 기기 수를 초과했습니다.";
+        if ("native_google_auth_failed".equals(code)) return "서버의 Firebase 발송 권한을 확인해 주세요.";
+        if ("native_token_expired".equals(code)) return "푸시 토큰 재등록이 필요합니다. 다시 확인해 주세요.";
+        return "연결을 확인하지 못했습니다. 저장된 알림은 유지됩니다.";
+    }
+}
