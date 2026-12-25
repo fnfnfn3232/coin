@@ -67,7 +67,12 @@ jobs:
             android-alerts/app/build/outputs/apk/release/*.apk
             android-alerts/app/build/outputs/apk/release/output-metadata.json
             android-alerts/app/build/outputs/apk/release/certificate.sha256
-            android-alerts/app/build/outputs/apk/release/release-runtime.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-runtime-dependencies
+          path: android-alerts/app/build/reports/dependencies/release-runtime.json
           if-no-files-found: error
           retention-days: 30
   device-tests:

@@ -45,7 +45,7 @@ tasks.register('dependencyInventory') {
             .findAll { it.moduleVersion != null && it.moduleVersion.group && it.moduleVersion.version != 'unspecified' }
             .collect { [group: it.moduleVersion.group, name: it.moduleVersion.name, version: it.moduleVersion.version] }
             .unique().sort { a, b -> "${a.group}:${a.name}" <=> "${b.group}:${b.name}" }
-        def output = layout.buildDirectory.file('outputs/apk/release/release-runtime.json').get().asFile
+        def output = layout.buildDirectory.file('reports/dependencies/release-runtime.json').get().asFile
         output.parentFile.mkdirs()
         output.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(modules))
     }
