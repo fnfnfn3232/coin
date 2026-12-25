@@ -33,7 +33,7 @@ jobs:
       - name: Verify board permissions and security
         run: |
           node .github/scripts/verify-commit-privacy.cjs
-          node --test server-auth/chain-monitor.test.mjs server-auth/chain-alerts.test.mjs server-auth/exchange-notices.test.mjs server-auth/fast-notices.test.mjs
+          node --test server-auth/chain-monitor.test.mjs server-auth/chain-alerts.test.mjs server-auth/exchange-notices.test.mjs server-auth/fast-notices.test.mjs server-auth/native-alerts.test.mjs
           node --test test_comparison_health.cjs comparison-identity.test.cjs server-auth/board-permissions.test.mjs server-auth/security-regression.test.mjs server-auth/backup-regression.test.mjs
 
       - name: Write Worker config

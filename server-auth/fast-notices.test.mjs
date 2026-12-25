@@ -64,6 +64,15 @@ async function fastFixture({ pollBithumb = true } = {}) {
     payload: value => { payload = value; }, fail: value => { failure = value; }, gate: value => { gate = value; } };
 }
 
+test('an app-only subscriber keeps the existing fast Upbit feed active without a Telegram recipient', async () => {
+  const f = await fastFixture({ pollBithumb: false });
+  await f.storage.put('chain-alert-config-v1', { id: 'native-only', since: f.now() - 60000, enabled: false, nativeEnabled: true, chatId: '' });
+  await f.monitor.sync(); await f.flush();
+  assert.equal(f.upbitRequests.length, 1); assert.equal(f.requests.length, 0); assert.ok(f.storage.alarm > f.now());
+  await f.storage.put('chain-alert-config-v1', { id: 'native-only', since: f.now() - 60000, enabled: false, nativeEnabled: false, chatId: '' });
+  await f.monitor.sync(); assert.equal(f.storage.alarm, null);
+});
+
 test("Upbit credentials are separately encrypted and JWTs use HS512, a unique nonce and announcement-only claims", async () => {
   const storage = new FastMemory(), env = { SESSION_SECRET: "synthetic-key-encryption" };
   await assert.rejects(() => manageUpbitNoticeKey(storage, env, "upbit-key", { accessKey: "invalid", secretKey: secret }), /upbit_key_invalid/);

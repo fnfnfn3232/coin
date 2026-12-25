@@ -4,12 +4,14 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
+  .replace('import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts } from "./native-alerts.js";', await readFile(new URL('./native-alerts.js', import.meta.url), 'utf8'))
   .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', (await readFile(new URL("./chain-alerts.js", import.meta.url), "utf8")).replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
   .replace('import { collectExchangeNotices, exchangeNoticeText, indexNoticeSpotListings, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";', await readFile(new URL("./exchange-notices.js", import.meta.url), "utf8"))
   .replace('import { WorkerEntrypoint } from "cloudflare:workers";', 'class WorkerEntrypoint {}')
   .replace('import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";', (await readFile(new URL("./fast-notices.js", import.meta.url), "utf8")).replace('import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, noticeRetryDelay, createUpbitNoticeFetcher } from "./exchange-notices.js";', ''))
   .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', await readFile(new URL("./chain-monitor.js", import.meta.url), "utf8"))
   .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', await readFile(new URL("./bithumb-audit.js", import.meta.url), "utf8"))
+  .replace('import { captureNativeAlert, cancelNativeGroup, pendingNativeChains } from "./native-alerts.js";', '')
   .replace('import "../comparison-identity.js";', await readFile(new URL("../comparison-identity.js", import.meta.url), "utf8"));
 const {
   default: worker,
@@ -141,6 +143,19 @@ async function fixture({ read = true, write = false } = {}) {
   });
   return { store, storage, member, request, rawRequest, post, adminToken, memberToken, adminPassword, env };
 }
+
+test('native app management requires an active session and fresh administrator password; device bearer credentials do not replace site authentication', async () => {
+  const f = await fixture();
+  for (const action of ['status', 'configure', 'pair', 'test', 'revoke']) {
+    assert.equal((await f.request('/api/admin/native-alerts/' + action, 'POST', {}, '')).status, 401);
+    assert.equal((await f.request('/api/admin/native-alerts/' + action, 'POST', {}, f.adminToken)).status, 401);
+    assert.equal((await f.request('/api/admin/native-alerts/' + action, 'POST', { adminPassword: 'wrong' }, f.adminToken)).status, 401);
+  }
+  const status = await f.request('/api/admin/native-alerts/status', 'POST', { adminPassword: f.adminPassword }, f.adminToken);
+  assert.equal(status.status, 200); assert.equal((await status.json()).configured, false);
+  assert.equal((await f.rawRequest('/api/native-alerts/status', 'GET', undefined, f.adminToken)).status, 401);
+  assert.equal((await f.request('/api/market-data', 'GET', undefined, 'native_' + 'a'.repeat(32) + '_' + 'b'.repeat(64))).status, 401);
+});
 
 test('listing Telegram enrichment uses only the prepared in-memory index and never waits for storage or upstream APIs', async () => {
   const f = await fixture(), original = globalThis.fetch, now = Date.now(); let reads = 0;

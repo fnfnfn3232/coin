@@ -100,7 +100,7 @@ export class FastExchangeNotices {
 
   async syncOnce() {
     const config = await this.state.storage.get("chain-alert-config-v1");
-    if (!config?.enabled || !config.chatId) {
+    if (!config?.nativeEnabled && (!config?.enabled || !config.chatId)) {
       if (this.active) this.stop();
       if (await this.state.storage.getAlarm() !== null) await this.state.storage.deleteAlarm();
       if (this.session) { this.session = null; await this.persist(true); }

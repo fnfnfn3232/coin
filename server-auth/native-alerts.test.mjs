@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { manageNativeAlerts, handleNativeDevice, captureNativeAlert, flushNativeAlerts, cancelNativeGroup, pendingNativeChains, nativeAdminStatus, ensureNativeTables } from './native-alerts.js';
+
+class Storage {
+  constructor() {
+    this.db = new DatabaseSync(':memory:'); this.data = new Map(); this.pending = Promise.resolve();
+    this.sql = { exec: (sql, ...args) => { const stmt = this.db.prepare(sql); const rows = stmt.columns().length ? stmt.all(...args) : (stmt.run(...args), []); return { toArray: () => rows }; } };
+  }
+  async get(key) { return structuredClone(this.data.get(key)); }
+  async put(key, value) { this.data.set(key, structuredClone(value)); }
+  async delete(key) { this.data.delete(key); }
+  transaction(callback) {
+    const next = this.pending.then(async () => {
+      const saved = structuredClone(this.data); this.db.exec('SAVEPOINT native_test');
+      try { const result = await callback(this); this.db.exec('RELEASE native_test'); return result; }
+      catch (error) { this.db.exec('ROLLBACK TO native_test; RELEASE native_test'); this.data = saved; throw error; }
+    });
+    this.pending = next.catch(() => {}); return next;
+  }
+}
+const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const pem = '-----BEGIN PRIVATE KEY-----\n' + Buffer.from(await crypto.subtle.exportKey('pkcs8', keys.privateKey)).toString('base64') + '\n-----END PRIVATE KEY-----\n';
+const firebase = { project_info: { project_id: 'test-alerts', project_number: '123456789' }, client: [{ client_info: { android_client_info: { package_name: 'live.blockscope.alerts' }, mobilesdk_app_id: '1:123456789:android:123abc' }, api_key: [{ current_key: 'AIza' + 'x'.repeat(35) }] }] };
+const account = { type: 'service_account', project_id: 'test-alerts', client_email: 'test@test-alerts.iam.gserviceaccount.com', private_key: pem, token_uri: 'https://oauth2.googleapis.com/token' };
+async function fixture() {
+  const storage = new Storage(), env = { SESSION_SECRET: 'synthetic-native-session-secret' }, now = Date.now();
+  await manageNativeAlerts(storage, env, 'configure', { googleServices: firebase, serviceAccount: account }, now);
+  const request = (action, body, token = '', at = now) => handleNativeDevice(storage, env, new Request('https://worker.example/api/native-alerts/' + action, {
+    method: body === undefined ? 'GET' : 'POST', headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), 'Content-Type': 'application/json', 'X-Login-Client-IP': 'synthetic-device' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }), at);
+  const pair = async () => {
+    const code = await manageNativeAlerts(storage, env, 'pair', {}, now);
+    const response = await request('pair', { code: code.pairCode, name: 'Galaxy S23' }); assert.equal(response.status, 200); return response.json();
+  };
+  const register = async () => {
+    const device = await pair();
+    assert.equal((await request('device', { fcmToken: 'synthetic-device-token-1234567890', listings: true, chains: true }, device.token)).status, 200);
+    return device;
+  };
+  return { storage, env, now, request, pair, register };
+}
+
+test('Firebase credentials stay encrypted; mismatched projects, packages and arbitrary token endpoints are rejected', async () => {
+  const f = await fixture();
+  const stored = JSON.stringify([...f.storage.data.values()]);
+  assert.equal(stored.includes(pem), false); assert.equal(stored.includes(account.client_email), false);
+  const status = await nativeAdminStatus(f.storage);
+  assert.equal(status.configured, true); assert.equal(status.packageName, 'live.blockscope.alerts');
+  assert.equal(JSON.stringify(status).includes('private_key'), false);
+  await assert.rejects(() => manageNativeAlerts(f.storage, f.env, 'configure', { googleServices: firebase, serviceAccount: { ...account, token_uri: 'https://attacker.example/token' } }), /native_configuration_invalid/);
+  await assert.rejects(() => manageNativeAlerts(f.storage, f.env, 'configure', { googleServices: firebase, serviceAccount: { ...account, project_id: 'other-project' } }), /native_configuration_invalid/);
+});
+
+test('one-time pairing is atomic, device credentials are hashed and revoked devices lose every native endpoint', async () => {
+  const f = await fixture(), code = await manageNativeAlerts(f.storage, f.env, 'pair', {}, f.now);
+  const results = await Promise.all([f.request('pair', { code: code.pairCode, name: 'S23' }), f.request('pair', { code: code.pairCode, name: 'Duplicate' })]);
+  assert.deepEqual(results.map(row => row.status).sort(), [200, 400]);
+  const device = await results.find(row => row.status === 200).json();
+  assert.ok(device.token.startsWith('native_')); assert.equal(device.firebase.projectId, 'test-alerts');
+  assert.equal(JSON.stringify([...f.storage.data.values()]).includes(code.pairCode), false);
+  assert.equal(JSON.stringify(f.storage.sql.exec('SELECT * FROM native_devices_v1').toArray()).includes(device.token.split('_').at(-1)), false);
+  assert.equal((await f.request('status')).status, 401);
+  assert.equal((await f.request('status', undefined, device.token)).status, 200);
+  await manageNativeAlerts(f.storage, f.env, 'revoke', { deviceId: device.deviceId }, f.now);
+  for (const action of ['status', 'history']) assert.equal((await f.request(action, undefined, device.token)).status, 401);
+});
+
+test('pairing expires and failed guesses share an atomic short cooldown without recording raw IPs', async () => {
+  const f = await fixture(), code = await manageNativeAlerts(f.storage, f.env, 'pair', {}, f.now);
+  assert.equal((await f.request('pair', { code: code.pairCode, name: 'S23' }, '', f.now + 600001)).status, 400);
+  const responses = await Promise.all(Array.from({ length: 12 }, () => f.request('pair', { code: 'a'.repeat(32), name: 'S23' }, '', f.now + 700000)));
+  assert.equal(responses.filter(row => row.status === 429).length, 4);
+  assert.equal(JSON.stringify([...f.storage.data.keys()]).includes('synthetic-device'), false);
+});
+
+test('capture only targets paired subscribed devices, preserves the exact prepared text and deduplicates every message', async () => {
+  const f = await fixture(), device = await f.register();
+  const row = { sourceId: 'actual-prepared-notice', sourceGroup: 'upbit-listings', kind: 'listing', text: 'GUN/KRW | 바이낸스(USDT) | 시총 약 100억원', at: f.now, expiresAt: f.now + 600000 };
+  captureNativeAlert(f.storage, row); captureNativeAlert(f.storage, row);
+  let history = await (await f.request('history', undefined, device.token)).json();
+  assert.equal(history.alerts.length, 1); assert.equal(history.alerts[0].text, row.text);
+  assert.equal(JSON.stringify(history).includes('source_id'), false);
+  await f.request('device', { fcmToken: 'synthetic-device-token-1234567890', listings: false, chains: true }, device.token);
+  captureNativeAlert(f.storage, { ...row, sourceId: 'not-subscribed' });
+  history = await (await f.request('history', undefined, device.token)).json(); assert.equal(history.alerts.length, 1);
+  assert.equal(JSON.stringify(f.storage.sql.exec('SELECT fcm_json FROM native_devices_v1').toArray()).includes('synthetic-device-token'), false);
+});
+
+test('FCM delivery authenticates only with Google, targets the registered package, caches OAuth and concurrent flushes cannot send a row twice', async () => {
+  const f = await fixture(); await f.register(); let oauth = 0, sends = 0;
+  const fetcher = async (url, options) => {
+    assert.equal(options.redirect, 'manual');
+    if (url === 'https://oauth2.googleapis.com/token') {
+      oauth++; const form = new URLSearchParams(options.body), parts = form.get('assertion').split('.');
+      const claims = JSON.parse(Buffer.from(parts[1], 'base64url')); assert.equal(claims.aud, url); assert.equal(claims.scope, 'https://www.googleapis.com/auth/firebase.messaging');
+      assert.equal(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', keys.publicKey, Buffer.from(parts[2], 'base64url'), new TextEncoder().encode(parts[0] + '.' + parts[1])), true);
+      return Response.json({ access_token: 'synthetic-google-token', expires_in: 3600 });
+    }
+    assert.equal(url, 'https://fcm.googleapis.com/v1/projects/test-alerts/messages:send'); sends++;
+    const message = JSON.parse(options.body).message;
+    assert.equal(message.token, 'synthetic-device-token-1234567890'); assert.equal(message.android.priority, 'high'); assert.equal(message.android.restricted_package_name, 'live.blockscope.alerts');
+    assert.equal(message.data.text, 'prepared text'); assert.ok(message.data.id);
+    return Response.json({ name: 'projects/test-alerts/messages/synthetic' });
+  };
+  captureNativeAlert(f.storage, { sourceId: 'one', sourceGroup: 'upbit-listings', kind: 'listing', text: 'prepared text', at: f.now, expiresAt: f.now + 600000 });
+  await Promise.all([flushNativeAlerts(f.storage, f.env, fetcher, f.now), flushNativeAlerts(f.storage, f.env, fetcher, f.now)]);
+  assert.equal(sends, 1);
+  const previousOauth = oauth;
+  captureNativeAlert(f.storage, { sourceId: 'two', sourceGroup: 'upbit-listings', kind: 'listing', text: 'prepared text', at: f.now, expiresAt: f.now + 600000 });
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now);
+  assert.equal(sends, 2); assert.equal(oauth, previousOauth);
+});
+
+test('transient push failure retries independently; expired or recovered incidents never become late alerts', async () => {
+  const f = await fixture(); await f.register(); let sends = 0;
+  const fetcher = async url => url === 'https://oauth2.googleapis.com/token' ? Response.json({ access_token: 'synthetic', expires_in: 3600 })
+    : (sends++, Response.json({ error: {} }, { status: 503, headers: { 'Retry-After': '120' } }));
+  captureNativeAlert(f.storage, { sourceId: 'halt', sourceGroup: 'config:ethereum', kind: 'chain', text: 'halt', at: f.now, expiresAt: f.now + 3600000 });
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now); assert.equal(sends, 1);
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now + 60000); assert.equal(sends, 1);
+  assert.deepEqual(pendingNativeChains(f.storage, 'config'), ['ethereum']); cancelNativeGroup(f.storage, 'config:ethereum');
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now + 120001); assert.equal(sends, 1);
+  captureNativeAlert(f.storage, { sourceId: 'expired', sourceGroup: 'upbit-listings', kind: 'listing', text: 'expired', at: f.now, expiresAt: f.now - 1 });
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now); assert.equal(sends, 1);
+});
+
+test('a rolled-back derived schema can be recreated without restarting the main monitoring instance', async () => {
+  const f = new Storage();
+  await assert.rejects(() => f.transaction(async () => { ensureNativeTables(f); throw new Error('rollback'); }), /rollback/);
+  assert.deepEqual(await nativeAdminStatus(f), { configured: false, packageName: 'live.blockscope.alerts', projectId: '', devices: [], pending: 0 });
+});

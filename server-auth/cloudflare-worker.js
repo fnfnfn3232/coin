@@ -5,6 +5,7 @@ import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMo
 import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";
 import { collectExchangeNotices, exchangeNoticeText, indexNoticeSpotListings, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";
 import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";
+import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts } from "./native-alerts.js";
 
 const COINNESS_NEWS_ENDPOINT = "https://api.coinness.com/feed/v1/breaking-news";
 const COOKIE_NAME = "coin_board_session";
@@ -3210,11 +3211,17 @@ export class BoardStore {
     this.exchangeAlertPromise = null;
     this.fastNotices = new FastExchangeNotices(state, env, (source, rows, now, transport) => deliverExchangeAlerts(state.storage, env,
       previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now, this.fastNotices.fetcher)
-        : collectFastExchangeNotice(previous, source, rows, now), event => this.formatExchangeNotice(event, now), this.fastNotices.fetcher, now), { pollBithumb: false });
+        : collectFastExchangeNotice(previous, source, rows, now), event => this.formatExchangeNotice(event, now), this.fastNotices.fetcher, now, () => this.scheduleNativeDelivery()), { pollBithumb: false });
     if (state.waitUntil) state.waitUntil(this.readMarketData().catch(() => {}));
   }
 
   async alarm() { await this.fastNotices.sync({ background: true }); }
+
+  scheduleNativeDelivery() {
+    if (!this.nativeDeliveryPromise) this.nativeDeliveryPromise = flushNativeAlerts(this.state.storage, this.env)
+      .catch(() => { console.error('native_delivery_failed'); }).finally(() => { this.nativeDeliveryPromise = null; });
+    if (this.state.waitUntil) this.state.waitUntil(this.nativeDeliveryPromise);
+  }
 
   readNoticeSpotInventory() {
     if (this.noticeSpotInventory) return this.noticeSpotInventory;
@@ -3291,7 +3298,7 @@ export class BoardStore {
       async (sources, fetcher, now) => {
         const skip = this.fastNotices.skipMinutePolls(now);
         return collectExchangeNotices(sources, fetcher, now, {}, [...skip, "bithumb", "binance_spot", "binance_futures", "binance_tags"]);
-      }, event => this.formatExchangeNotice(event)))
+      }, event => this.formatExchangeNotice(event), fetch, Date.now(), () => this.scheduleNativeDelivery()))
       .finally(() => { this.exchangeAlertPromise = null; });
     return this.exchangeAlertPromise;
   }
@@ -3308,7 +3315,7 @@ export class BoardStore {
       }
     }).then(async value => {
       this.chainMonitorView = this.chainMonitorViewPromise = null;
-      if (!this.chainAlertDeliveryPromise) this.chainAlertDeliveryPromise = deliverChainAlerts(this.state.storage, this.env, value, fetch, Date.now(), targets => this.readChainAlertExposure(targets))
+      if (!this.chainAlertDeliveryPromise) this.chainAlertDeliveryPromise = deliverChainAlerts(this.state.storage, this.env, value, fetch, Date.now(), targets => this.readChainAlertExposure(targets), () => this.scheduleNativeDelivery())
         .catch(() => { console.error("chain_alert_delivery_failed"); }).finally(() => { this.chainAlertDeliveryPromise = null; });
       if (this.state.waitUntil) this.state.waitUntil(this.chainAlertDeliveryPromise);
       else await this.chainAlertDeliveryPromise;
@@ -6468,6 +6475,28 @@ export class BoardStore {
 
   async handleRequest(request) {
     const url = new URL(request.url);
+    if (/^\/api\/native-alerts\/(pair|device|status|history|unlink)$/.test(url.pathname)) {
+      const response = await handleNativeDevice(this.state.storage, this.env, request);
+      if (request.method === 'POST' && response.ok) {
+        const sync = this.fastNotices.sync({ background: true }).catch(() => {});
+        if (this.state.waitUntil) this.state.waitUntil(sync);
+      }
+      return response;
+    }
+    if (request.method === 'POST' && /^\/api\/admin\/native-alerts\/(status|configure|pair|revoke|test)$/.test(url.pathname)) {
+      const access = await this.requireActiveAuth(request);
+      if (access) return access;
+      const body = await parseJsonBody(request);
+      if (typeof body?.adminPassword !== 'string' || !body.adminPassword) return jsonResponse({ error: 'auth_required' }, 401, this.env);
+      const denied = await this.checkAdminPassword(request, body.adminPassword);
+      if (denied) return denied;
+      try {
+        const result = await manageNativeAlerts(this.state.storage, this.env, url.pathname.split('/').at(-1), body);
+        if (url.pathname.endsWith('/revoke')) { const sync = this.fastNotices.sync({ background: true }).catch(() => {}); if (this.state.waitUntil) this.state.waitUntil(sync); }
+        if (url.pathname.endsWith('/test')) this.scheduleNativeDelivery();
+        return jsonResponse(result, 200, this.env);
+      } catch (error) { return jsonResponse({ error: error.native ? error.message : 'native_configuration_invalid' }, 400, this.env); }
+    }
     const postId = decodeURIComponent(url.pathname.replace(/^\/api\/board\/posts\/?/, ""));
 
     if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/coin-news-warm") {
@@ -6490,6 +6519,7 @@ export class BoardStore {
       return jsonResponse({ ok: true, checkedAt: value.checkedAt, errors: value.errors }, 200, this.env);
     }
     if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/exchange-alerts-warm") {
+      this.scheduleNativeDelivery();
       await this.refreshExchangeAlerts();
       return jsonResponse({ ok: true }, 200, this.env);
     }
@@ -7036,6 +7066,17 @@ const workerHandlers = {
     if (request.method === "OPTIONS") return optionsResponse(request, env);
 
     const url = new URL(request.url);
+    if (/^\/api\/native-alerts\/(pair|device|status|history|unlink)$/.test(url.pathname)) {
+      if (request.headers.has('Origin') && !isAllowedOrigin(request, env)) return originNotAllowedResponse(env);
+      if (!env.BOARD_STORE) return jsonResponse({ error: 'auth_storage_unavailable' }, 503, env);
+      const headers = new Headers(request.headers); headers.set('X-Login-Client-IP', getClientIp(request));
+      let body;
+      if (!['GET', 'HEAD'].includes(request.method)) {
+        try { body = await readBoundedRequestBody(request, API_BODY_MAX_BYTES); } catch { return jsonResponse({ error: 'invalid_request_body' }, 400, env); }
+        if (!body) return jsonResponse({ error: 'request_too_large' }, 413, env);
+      }
+      return env.BOARD_STORE.get(env.BOARD_STORE.idFromName('free-board')).fetch(new Request(request.url, { method: request.method, headers, ...(body ? { body } : {}) }));
+    }
     if (
       url.pathname === "/api/market-data"
       && ["GET", "POST"].includes(request.method)
@@ -7181,6 +7222,10 @@ const workerHandlers = {
     if (url.pathname === "/api/admin/verify" && request.method === "POST") {
       if (!env.BOARD_STORE) return jsonResponse({ error: "auth_storage_unavailable" }, 503, env);
       return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
+    }
+    if (request.method === 'POST' && /^\/api\/admin\/native-alerts\/(status|configure|pair|revoke|test)$/.test(url.pathname)) {
+      if (!env.BOARD_STORE) return jsonResponse({ error: 'auth_storage_unavailable' }, 503, env);
+      return env.BOARD_STORE.get(env.BOARD_STORE.idFromName('free-board')).fetch(request);
     }
     if (url.pathname === "/api/usage/stats" && request.method === "POST") {
       if (!env.BOARD_STORE) return jsonResponse({ error: "usage_storage_not_configured" }, 500, env);

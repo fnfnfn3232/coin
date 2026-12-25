@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-cpa9oDu+Ew7AOvPKHSUpAiYaCaR9DWEwGmXem/UwI6U='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-yO2hi1bzn+QC4CYh7LXJJiTjuFJ8R0xO9Cm6+4shJWg='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -428,6 +428,12 @@
     #adminChainAlerts .admin-actions label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
     #chainAlertEnabled { width: 16px; height: 16px; margin: 0; flex: none; }
     #chainAlertAdminStatus { overflow-wrap: anywhere; }
+    #adminNativeAlerts label { display: grid; gap: 6px; min-width: 0; }
+    #adminNativeAlerts input { min-width: 0; max-width: 100%; }
+    #nativePairCode { font-family: monospace; width: 100%; box-sizing: border-box; }
+    #nativeDeviceList { display: grid; gap: 10px; margin-top: 12px; }
+    .native-device-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+    .native-device-row span { flex: 1 1 180px; overflow-wrap: anywhere; }
     #upbitNoticeSetupForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 10px; }
     #upbitNoticeSetupForm label { display: grid; gap: 6px; min-width: 0; }
     #upbitNoticeSetupForm input { min-width: 0; width: 100%; }
@@ -7536,6 +7542,27 @@
             </form>
             <div class="admin-actions"><button type="button" id="upbitNoticeClearBtn" disabled>업비트 연결 해제</button></div>
           </section>
+          <section class="admin-section" id="adminNativeAlerts">
+            <h3 class="admin-section-title">코인서버감시 Android 앱</h3>
+            <p class="admin-desc">live.blockscope.alerts</p>
+            <form id="nativeAlertSetupForm" class="admin-form">
+              <label>Firebase Android 설정<input id="nativeGoogleServices" type="file" accept=".json,application/json" required /></label>
+              <label>Firebase 서비스 계정 키<input id="nativeServiceAccount" type="file" accept=".json,application/json" required /></label>
+              <button type="submit">Firebase 연결</button>
+            </form>
+            <div class="admin-actions">
+              <button type="button" id="nativeStatusBtn">상태 확인</button>
+              <button type="button" id="nativePairBtn" disabled>기기 연결 코드 발급</button>
+              <button type="button" id="nativeTestBtn" disabled>앱 테스트 발송</button>
+            </div>
+            <div id="nativePairPanel" hidden>
+              <label for="nativePairCode">일회용 연결 코드<input id="nativePairCode" readonly autocomplete="off" spellcheck="false" /></label>
+              <div class="admin-actions"><button type="button" id="nativePairCopyBtn">코드 복사</button></div>
+              <p id="nativePairExpiry" class="admin-desc"></p>
+            </div>
+            <p id="nativeAlertStatus" class="admin-desc" role="status">Firebase 연결 안 됨</p>
+            <div id="nativeDeviceList"></div>
+          </section>
           <section class="admin-section admin-data-diagnostics" id="adminDataDiagnostics">
             <h3 class="admin-section-title">데이터 상태·출처</h3>
             <div class="auto-strip" id="autoStrip">
@@ -9724,6 +9751,7 @@
       const RESOURCE_SEARCH_SELECTOR = '#rankingSearchForm input[name="rankingQuery"], #futuresSearchForm input[name="futuresQuery"], #auditSearchForm input[name="auditQuery"], #bithumbAuditSearchForm input[name="query"], #l2FeesSearchForm input[name="query"], #chainMonitorSearch input[name="query"]';
       let adminServerPassword = "";
       let chainAlertAdminGeneration = 0, chainAlertAdminPending = false, chainAlertAdminStatus = null;
+      let nativeAdminGeneration = 0, nativeAdminPending = false, nativePairTimer;
       let serverUsageStats = null;
       let serverUsageError = "";
       let adminTrafficRange = "hours";
@@ -14803,9 +14831,11 @@
           });
         fetchAdminMembers(adminServerPassword).catch((error) => console.error(error));
         requestChainAlertAdmin("status");
+        requestNativeAdmin("status");
       }
 
       function resetChainAlertAdmin() {
+        resetNativeAdmin();
         chainAlertAdminGeneration++;
         chainAlertAdminPending = false;
         chainAlertAdminStatus = null;
@@ -14819,6 +14849,72 @@
         document.getElementById("chainAlertAdminStatus").textContent = "연결 안 됨";
         renderChainAlertAdmin();
       }
+
+      function resetNativeAdmin() {
+        nativeAdminGeneration++; nativeAdminPending = false; clearTimeout(nativePairTimer);
+        document.getElementById("nativeGoogleServices").value = "";
+        document.getElementById("nativeServiceAccount").value = "";
+        document.getElementById("nativePairCode").value = "";
+        document.getElementById("nativePairPanel").hidden = true;
+        document.getElementById("nativeDeviceList").replaceChildren();
+        document.getElementById("nativeAlertStatus").textContent = "Firebase 연결 안 됨";
+        document.querySelectorAll("#adminNativeAlerts button, #adminNativeAlerts input").forEach(control => { control.disabled = false; });
+        document.getElementById("nativePairBtn").disabled = true; document.getElementById("nativeTestBtn").disabled = true;
+        delete document.getElementById("nativePairBtn").dataset.ready; delete document.getElementById("nativeTestBtn").dataset.ready;
+      }
+      async function requestNativeAdmin(action, fields = {}) {
+        if (nativeAdminPending || !adminServerPassword || adminModal.classList.contains("hidden") || adminDashboard.hidden || isSiteLocked()) return;
+        const generation = nativeAdminGeneration;
+        nativeAdminPending = true;
+        document.querySelectorAll("#adminNativeAlerts button, #adminNativeAlerts input").forEach(control => { control.disabled = true; });
+        const label = document.getElementById("nativeAlertStatus"); label.textContent = "확인 중...";
+        try {
+          const status = await fetchServerAuth(`/api/admin/native-alerts/${action}`, { method: "POST", timeoutMs: 25000,
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...fields, adminPassword: adminServerPassword }) });
+          if (generation !== nativeAdminGeneration || !adminServerPassword || isSiteLocked()) return;
+          label.textContent = `${status.configured ? `Firebase 연결됨 · ${status.projectId}` : "Firebase 연결 안 됨"} · 연결 기기 ${(status.devices || []).filter(row => row.active).length}대 · 발송 대기 ${Number(status.pending) || 0}건${action === "test" ? " · 테스트 발송 요청됨" : ""}`;
+          document.getElementById("nativeDeviceList").innerHTML = (status.devices || []).filter(row => /^[a-f0-9]{32}$/.test(row.id)).map(row =>
+            `<div class="native-device-row"><span>${escapeHtml(row.name)} · ${row.active ? "연결됨" : "해제됨"}${row.error ? " · 푸시 확인 필요" : ""}</span>${row.active ? `<button type="button" data-native-revoke="${row.id}">연결 해제</button>` : ""}</div>`).join("");
+          if (status.pairCode && /^[a-f0-9]{32}$/.test(status.pairCode) && status.pairUntil > Date.now()) {
+            clearTimeout(nativePairTimer);
+            document.getElementById("nativePairCode").value = status.pairCode; document.getElementById("nativePairPanel").hidden = false;
+            document.getElementById("nativePairExpiry").textContent = `만료 ${monitorTime(status.pairUntil)}`;
+            nativePairTimer = setTimeout(() => { document.getElementById("nativePairCode").value = ""; document.getElementById("nativePairPanel").hidden = true; }, Math.min(600000, status.pairUntil - Date.now()));
+          }
+          document.getElementById("nativePairBtn").dataset.ready = status.configured ? "1" : "";
+          document.getElementById("nativeTestBtn").dataset.ready = (status.devices || []).some(row => row.active) ? "1" : "";
+        } catch (error) {
+          if (generation === nativeAdminGeneration && adminServerPassword && !isSiteLocked()) label.textContent = ({ native_configuration_invalid: "Firebase 설정 파일과 패키지 이름을 확인해 주세요.", native_not_configured: "Firebase 연결이 필요합니다.", native_no_registered_device: "앱에서 기기 연결을 먼저 완료해 주세요.", native_device_limit: "기기는 최대 5대까지 연결할 수 있습니다.", native_test_cooldown: "테스트 발송 후 1분 뒤 다시 시도해 주세요.", native_revoke_devices_first: "프로젝트 변경 전 연결 기기를 해제해 주세요.", auth_required: "관리자 인증이 필요합니다." })[error.message] || "앱 알림 설정을 확인하지 못했습니다.";
+        } finally {
+          if (generation === nativeAdminGeneration) {
+            nativeAdminPending = false;
+            document.querySelectorAll("#adminNativeAlerts button, #adminNativeAlerts input").forEach(control => { control.disabled = false; });
+            document.getElementById("nativePairBtn").disabled = document.getElementById("nativePairBtn").dataset.ready !== "1";
+            document.getElementById("nativeTestBtn").disabled = document.getElementById("nativeTestBtn").dataset.ready !== "1";
+          }
+        }
+      }
+      document.getElementById("nativeAlertSetupForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        if (nativeAdminPending || !adminServerPassword) return;
+        const generation = nativeAdminGeneration, google = document.getElementById("nativeGoogleServices").files[0], account = document.getElementById("nativeServiceAccount").files[0];
+        if (!google || !account || google.size > 100000 || account.size > 100000) return;
+        try {
+          const [googleServices, serviceAccount] = await Promise.all([google.text(), account.text()]);
+          document.getElementById("nativeGoogleServices").value = ""; document.getElementById("nativeServiceAccount").value = "";
+          if (generation === nativeAdminGeneration) await requestNativeAdmin("configure", { googleServices, serviceAccount });
+        } catch { if (generation === nativeAdminGeneration) document.getElementById("nativeAlertStatus").textContent = "선택한 JSON 파일을 읽지 못했습니다."; }
+      });
+      document.getElementById("nativeStatusBtn").addEventListener("click", () => requestNativeAdmin("status"));
+      document.getElementById("nativePairBtn").addEventListener("click", () => requestNativeAdmin("pair"));
+      document.getElementById("nativeTestBtn").addEventListener("click", () => requestNativeAdmin("test"));
+      document.getElementById("nativePairCopyBtn").addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(document.getElementById("nativePairCode").value); } catch { document.getElementById("nativePairCode").select(); }
+      });
+      document.getElementById("nativeDeviceList").addEventListener("click", event => {
+        const button = event.target.closest("[data-native-revoke]");
+        if (button && confirm("이 기기의 앱 알림 연결을 해제할까요?")) requestNativeAdmin("revoke", { deviceId: button.dataset.nativeRevoke });
+      });
 
       function chainAlertErrorMessage(code) {
         if (code === "upbit_key_invalid") return "업비트 API Key 형식을 확인해 주세요.";

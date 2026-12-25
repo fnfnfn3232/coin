@@ -7,6 +7,7 @@ async function main() {
   const root = __dirname, html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), snapshot = require('./test_market_fixture.cjs')();
   const token = '12345678:' + 'x'.repeat(35), password = 'TestAdministrator1', errors = [], calls = [], accessKey = 'A'.repeat(40), secretKey = 'S'.repeat(40);
   let status = { configured: false, connected: false, enabled: false }, ready = false, delayed = false, release;
+  let nativeStatus = { configured: false, devices: [], pending: 0 }, nativeCalls = [], nativeDelayed = false, releaseNative;
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH || process.env.CHROME_PATH });
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -22,6 +23,20 @@ async function main() {
       if (url.pathname === '/api/session') return route.fulfill({ json: { authenticated: true, role: 'admin', subject: 'alert-test', boardReadApproved: true, expiresAt: Date.now() + 86400000, token: 'synthetic-session' } });
       if (url.pathname === '/api/market-data') return route.fulfill({ json: snapshot });
       if (url.pathname === '/api/chain-monitor') return route.fulfill({ json: { version: 2, checkedAt: Date.now(), rows: [], events: [] } });
+      if (url.pathname.startsWith('/api/admin/native-alerts/')) {
+        const action = url.pathname.split('/').at(-1), body = route.request().postDataJSON();
+        assert.equal(body.adminPassword, password); nativeCalls.push(action);
+        if (action === 'configure') {
+          assert.equal(JSON.parse(body.googleServices).project, 'synthetic'); assert.equal(JSON.parse(body.serviceAccount).private_key, 'synthetic-private-key-not-production');
+          nativeStatus = { configured: true, projectId: 'synthetic-project', devices: [], pending: 0 };
+        }
+        if (action === 'pair') {
+          if (nativeDelayed) await new Promise(resolve => { releaseNative = resolve; });
+          return route.fulfill({ json: { ...nativeStatus, pairCode: 'a'.repeat(32), pairUntil: Date.now() + 600000 } });
+        }
+        if (action === 'revoke') nativeStatus.devices = nativeStatus.devices.map(row => ({ ...row, active: row.id !== body.deviceId }));
+        return route.fulfill({ json: nativeStatus });
+      }
       if (url.pathname.startsWith('/api/admin/chain-alerts/')) {
         const action = url.pathname.split('/').at(-1), body = route.request().postDataJSON();
         assert.equal(body.adminPassword, password); calls.push(action);
@@ -53,8 +68,31 @@ async function main() {
     await page.waitForFunction(() => siteAuthConfirmed);
     await page.locator('#resourcesMenuBtn').click(); await page.locator('[data-resource-view="chainmonitor"]').click();
     await page.locator('[data-monitor-alert-settings]').click();
+    await page.evaluate(() => requestNativeAdmin('test'));
+    assert.equal(nativeCalls.length, 0, 'native configuration is not fetched before fresh administrator verification');
     await page.locator('#adminPasswordInput').fill(password); await page.locator('#adminForm button[type="submit"]').click();
     await page.waitForFunction(() => !chainAlertAdminPending && !document.getElementById('adminDashboard').hidden);
+    await page.waitForFunction(() => !nativeAdminPending);
+    assert.equal(await page.locator('#nativePairBtn').isDisabled(), true);
+    await page.locator('#nativeGoogleServices').setInputFiles({ name: 'google-services.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ project: 'synthetic' })) });
+    await page.locator('#nativeServiceAccount').setInputFiles({ name: 'account.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ private_key: 'synthetic-private-key-not-production' })) });
+    await page.locator('#nativeAlertSetupForm button').click(); await page.waitForFunction(() => !nativeAdminPending);
+    assert.equal(await page.locator('#nativeGoogleServices').inputValue(), ''); assert.equal(await page.locator('#nativeServiceAccount').inputValue(), '');
+    assert.equal(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }).includes('synthetic-private-key-not-production')), false);
+    await page.locator('#nativePairBtn').click(); await page.waitForFunction(() => !nativeAdminPending);
+    assert.equal(await page.locator('#nativePairCode').inputValue(), 'a'.repeat(32));
+    nativeStatus.devices = [{ id: 'b'.repeat(32), name: '<img src=x onerror=window.nativeXss=1>', active: true }];
+    await page.locator('#nativeStatusBtn').click(); await page.waitForFunction(() => !nativeAdminPending);
+    assert.equal(await page.locator('#nativeDeviceList img').count(), 0); assert.equal(await page.evaluate(() => window.nativeXss), undefined);
+    await page.locator('#nativeTestBtn').click(); await page.waitForFunction(() => !nativeAdminPending); assert.ok(nativeCalls.includes('test'));
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 }); await page.locator('#adminNativeAlerts').scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      assert.ok(await page.locator('#nativeAlertSetupForm').evaluate(form => form.scrollWidth <= form.clientWidth + 1));
+      await page.screenshot({ path: path.join(process.env.MONITOR_QA_DIR || require('node:os').tmpdir(), `native-alert-settings-${width}.png`) });
+    }
+    page.once('dialog', dialog => dialog.accept()); await page.locator('[data-native-revoke]').click(); await page.waitForFunction(() => !nativeAdminPending);
+    assert.equal(await page.locator('[data-native-revoke]').count(), 0);
     assert.equal(await page.locator('#chainAlertBotToken').getAttribute('type'), 'password');
     assert.equal(await page.locator('#chainAlertTestBtn').isDisabled(), true);
     await page.locator('#chainAlertBotToken').fill(token); await page.locator('#chainAlertSetupForm button').click();
@@ -108,8 +146,10 @@ async function main() {
     await page.waitForTimeout(50);
     assert.equal(await page.locator('#chainAlertBotLink').getAttribute('href'), null, 'a late response must not restore a private pairing link');
     assert.equal(await page.evaluate(() => chainAlertAdminStatus), null);
+    assert.equal(await page.locator('#nativePairCode').inputValue(), '');
+    assert.equal(await page.locator('#nativePairPanel').isVisible(), false);
     assert.ok(calls.includes('test')); assert.deepEqual(errors, []);
-    console.log('PASS: administrator Telegram setup, token secrecy, pairing, test, enable/disable, disconnect, stale responses and desktop/mobile layouts');
+    console.log('PASS: administrator Telegram and native-app setup, secret file cleanup, one-time pairing, device revocation, notification tests, stale responses and desktop/mobile layouts');
   } finally { await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

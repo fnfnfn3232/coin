@@ -1,4 +1,5 @@
 import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";
+import { captureNativeAlert, cancelNativeGroup, pendingNativeChains } from "./native-alerts.js";
 
 const ALERT_CONFIG = "chain-alert-config-v1";
 const ALERT_CURSOR = "chain-alert-cursor-v1";
@@ -43,6 +44,7 @@ const BLOCK_ALERTS = new Set(["halt_suspected"]);
 const LABELS = { halt_suspected: "장기 블록 진행 중단 의심" };
 const tokenValid = token => typeof token === "string" && /^\d{5,20}:[A-Za-z0-9_-]{20,120}$/.test(token);
 const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map(value => value.toString(16).padStart(2, "0")).join("");
+const alertSourceEnabled = config => Boolean(config?.nativeEnabled || config?.enabled && config?.chatId);
 
 async function tokenKey(env) {
   if (!env.SESSION_SECRET) throw new Error("alert_secret_unavailable");
@@ -112,7 +114,7 @@ export async function chainAlertStatus(storage, now = Date.now()) {
   const fast = await storage.get("chain-alert-fast-status-v1");
   alertTable(storage);
   const pending = config ? storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0 : 0;
-  return { configured: Boolean(config), enabled: config?.enabled === true, connected: Boolean(config?.chatId), botUsername: config?.username || "",
+  return { configured: Boolean(config?.secret && config?.username), enabled: config?.enabled === true, connected: Boolean(config?.chatId), botUsername: config?.username || "",
     alertFormatVersion: ALERT_FORMAT_VERSION, blockAlertExchanges: Object.keys(ALERT_VALUE_LIMIT_KRW),
     minimumHaltMinutes: Math.min(...HALT_MINUTES.values()), confirmations: 2, recoveryNotifications: false,
     upbitKeyConfigured: Boolean(await storage.get("chain-alert-upbit-key-v1")), fastNotices: fast || null,
@@ -138,11 +140,17 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
     if (me?.is_bot !== true || !/^[A-Za-z0-9_]{5,32}$/.test(me.username || "")) throw failure("telegram_invalid_token");
     const webhook = await telegram(token, "getWebhookInfo", {}, fetcher);
     if (typeof webhook?.url !== "string" || webhook.url) throw failure("telegram_bot_in_use");
-    const id = nonce();
-    const config = { id, secret: await sealToken(token, env, id), username: me.username, enabled: false, chatId: "", pairNonce: nonce(),
-      pairAt: now, pairUntil: now + 10 * 60000, seed: true, since: now, lastSentAt: 0, lastError: "", alertFormatVersion: ALERT_FORMAT_VERSION };
-    await storage.transaction(async tx => { await tx.put(ALERT_CONFIG, config); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); await clearExchangeState(tx); });
-    alertTable(storage); storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id <> ?", id);
+    const config = await storage.transaction(async tx => {
+      const old = await tx.get(ALERT_CONFIG), nativeEnabled = old?.nativeEnabled === true, id = nativeEnabled ? old.id : nonce();
+      const next = { id, secret: await sealToken(token, env, id), username: me.username, enabled: false, chatId: '', pairNonce: nonce(),
+        pairAt: now, pairUntil: now + 10 * 60000, seed: nativeEnabled ? old.seed : true, since: nativeEnabled ? old.since : now, lastSentAt: 0, lastError: '', alertFormatVersion: ALERT_FORMAT_VERSION,
+        ...(nativeEnabled ? { nativeEnabled: true } : {}) };
+      await tx.put(ALERT_CONFIG, next);
+      if (!nativeEnabled) { await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); await clearExchangeState(tx); }
+      return next;
+    });
+    alertTable(storage); storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id <> ?", config.id);
+    if (config.nativeEnabled) storage.sql.exec('DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0', config.id);
     return chainAlertStatus(storage, now);
   }
   const config = await storage.get(ALERT_CONFIG);
@@ -165,7 +173,11 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
       pending: (await chainAlertStatus(storage, now)).pending, checkedAt: now };
   }
   if (action === "clear") {
-    await storage.transaction(async tx => { await tx.delete(ALERT_CONFIG); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); await clearExchangeState(tx); });
+    await storage.transaction(async tx => {
+      const current = await tx.get(ALERT_CONFIG);
+      if (current?.nativeEnabled) await tx.put(ALERT_CONFIG, { id: current.id, nativeEnabled: true, enabled: false, chatId: '', since: current.since, seed: current.seed, alertFormatVersion: ALERT_FORMAT_VERSION });
+      else { await tx.delete(ALERT_CONFIG); await tx.delete(ALERT_CURSOR); await tx.delete(ALERT_HALT_STATE); await clearExchangeState(tx); }
+    });
     alertTable(storage); storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ?", config.id);
     return chainAlertStatus(storage, now);
   }
@@ -182,7 +194,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
     await storage.transaction(async tx => {
       const current = await tx.get(ALERT_CONFIG);
       if (current?.id !== config.id) throw failure("telegram_settings_changed");
-      await tx.put(ALERT_CONFIG, { ...current, chatId: String(message.chat.id), enabled: true, pairNonce: "", pairUntil: 0, since: now, seed: true, lastError: "", lastSentAt: now });
+      await tx.put(ALERT_CONFIG, { ...current, chatId: String(message.chat.id), enabled: true, pairNonce: "", pairUntil: 0, ...(current.nativeEnabled ? {} : { since: now, seed: true }), lastError: "", lastSentAt: now });
     });
     return chainAlertStatus(storage, now);
   }
@@ -195,7 +207,7 @@ export async function manageChainAlerts(storage, env, action, body = {}, fetcher
     const current = await tx.get(ALERT_CONFIG);
     if (current?.id !== config.id) throw failure("telegram_settings_changed");
     await tx.put(ALERT_CONFIG, { ...current, ...(action === "test" ? { lastSentAt: now, lastError: "" }
-      : { enabled: body.enabled, ...(body.enabled && !current.enabled ? { seed: true, since: now, lastError: "" } : {}) }) });
+      : { enabled: body.enabled, ...(body.enabled && !current.enabled && !current.nativeEnabled ? { seed: true, since: now, lastError: "" } : {}) }) });
   });
   return chainAlertStatus(storage, now);
 }
@@ -297,7 +309,7 @@ function alertText(event, exposure = {}) {
 async function confirmedHaltEvents(storage, config, value, snapshot, targets, now) {
   return storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG);
-    if (current?.id !== config.id || !current.enabled) return [];
+    if (current?.id !== config.id || !alertSourceEnabled(current)) return [];
     const saved = await tx.get(ALERT_HALT_STATE), before = saved?.configId === config.id ? saved.chains || {} : {};
     const cursor = await tx.get(ALERT_CURSOR) || {};
     const next = {}, events = [];
@@ -327,13 +339,13 @@ async function confirmedHaltEvents(storage, config, value, snapshot, targets, no
   });
 }
 
-export async function deliverChainAlerts(storage, env, value, fetcher = fetch, now = Date.now(), readExposure = async () => ({})) {
+export async function deliverChainAlerts(storage, env, value, fetcher = fetch, now = Date.now(), readExposure = async () => ({}), afterEnqueue = () => {}) {
   let config = await storage.get(ALERT_CONFIG);
-  if (!config?.enabled || !config.chatId) return;
+  if (!alertSourceEnabled(config)) return;
   alertTable(storage);
   if (config.alertFormatVersion !== ALERT_FORMAT_VERSION) config = await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG);
-    if (!current?.enabled || !current.chatId || current.alertFormatVersion === ALERT_FORMAT_VERSION) return current;
+    if (!alertSourceEnabled(current) || current.alertFormatVersion === ALERT_FORMAT_VERSION) return current;
     if (current.alertFormatVersion === 6) {
       const cursor = await tx.get(ALERT_CURSOR) || {};
       // Keep sent and pending Upbit alerts deduplicated; recheck incidents that qualified for neither.
@@ -359,7 +371,7 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
     const updated = { ...current, alertFormatVersion: ALERT_FORMAT_VERSION, seed: true };
     await tx.put(ALERT_CONFIG, updated); return updated;
   });
-  if (!config?.enabled || !config.chatId) return;
+  if (!alertSourceEnabled(config)) return;
   const snapshot = publicChainMonitor(value, now);
   const rows = snapshot.rows.filter(row => row.scope === "supported" && validTarget(row));
   const targets = new Map();
@@ -380,15 +392,23 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
   finally { clearTimeout(timeout); }
   await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG);
-    if (current?.id !== config.id || !current.enabled) return;
+    if (current?.id !== config.id || !alertSourceEnabled(current)) return;
     const cursor = await tx.get(ALERT_CURSOR) || {};
     const pendingChains = storage.sql.exec("SELECT DISTINCT chain_id FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray();
-    for (const { chain_id: chain } of pendingChains) if (chain !== ALERT_EXCHANGE_QUEUE && !targets.has(chain))
+    try {
+      for (const chain of pendingNativeChains(storage, config.id)) if (!pendingChains.some(row => row.chain_id === chain)) pendingChains.push({ chain_id: chain });
+    } catch { console.error('native_capture_failed'); }
+    for (const { chain_id: chain } of pendingChains) if (chain !== ALERT_EXCHANGE_QUEUE && !targets.has(chain)) {
       storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, chain);
+      try { cancelNativeGroup(storage, `${config.id}:${chain}`); } catch { console.error('native_capture_failed'); }
+    }
     const recovered = pendingChains.map(row => row.chain_id).filter(chain => !snapshot.stale && value.chains?.[chain]?.state === "normal" && value.probes?.[chain]?.proposed === "normal"
       && value.probes[chain].checkedAt === value.checkedAt && value.probes[chain].providers?.some(row => row.status === "fresh"
         && row.progressAt > 0 && row.progressAt >= (cursor[chain]?.at || 0)));
-    for (const chain of recovered) storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, chain);
+    for (const chain of recovered) {
+      storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, chain);
+      try { cancelNativeGroup(storage, `${config.id}:${chain}`); } catch { console.error('native_capture_failed'); }
+    }
     const count = Number(storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0);
     let queued = count, overflow = false;
     for (const event of events) {
@@ -397,20 +417,24 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
       if (event.recovered && !old?.incident) { cursor[event.chain] = { at: event.at, id: event.id, incident: false }; continue; }
       const parts = alertText({ ...event, targets: targets.get(event.chain) }, exposure);
       if (queued + parts.length > 4096) { overflow = true; break; }
-      for (let part = 0; part < parts.length; part++) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      if (current.enabled && current.chatId) for (let part = 0; part < parts.length; part++) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
         `${config.id}:${event.id}${part ? `:part:${String(part).padStart(5, "0")}` : ""}`, config.id, parts[part], event.at, now, part ? 1 : 0, event.chain);
+      for (let part = 0; part < parts.length; part++) try {
+        captureNativeAlert(storage, { sourceId: `${config.id}:${event.id}:${part}`, sourceGroup: `${config.id}:${event.chain}`, kind: 'chain', text: parts[part], at: event.at, expiresAt: now + 3600000 });
+      } catch { console.error('native_capture_failed'); }
       cursor[event.chain] = { at: event.at, id: event.id, signature: event.signature, incident: parts.length > 0 && BLOCK_ALERTS.has(event.state) };
       queued += parts.length;
     }
     await tx.put(ALERT_CURSOR, cursor);
     if (overflow || current.seed && !snapshot.stale) await tx.put(ALERT_CONFIG, { ...current, seed: overflow, ...(overflow ? { lastError: "telegram_queue_full" } : {}) });
   });
+  try { afterEnqueue(); } catch { console.error('native_schedule_failed'); }
   await flushAlertQueue(storage, env, config, events.map(event => event.chain), fetcher, now);
 }
 
-export async function deliverExchangeAlerts(storage, env, collectNotices, formatNotice, fetcher = fetch, now = Date.now()) {
+export async function deliverExchangeAlerts(storage, env, collectNotices, formatNotice, fetcher = fetch, now = Date.now(), afterEnqueue = () => {}) {
   const config = await storage.get(ALERT_CONFIG);
-  if (!config?.enabled || !config.chatId) return;
+  if (!alertSourceEnabled(config)) return;
   alertTable(storage);
   const previous = await readExchangeState(storage);
   const reusable = previous?.configId === config.id && previous.since === config.since;
@@ -423,7 +447,7 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
   }));
   await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG), latest = await readExchangeState(tx, true);
-    if (current?.id !== config.id || !current.enabled || current.since !== config.since) return;
+    if (current?.id !== config.id || !alertSourceEnabled(current) || current.since !== config.since) return;
     if (latest && (latest.configId !== config.id || latest.since !== config.since)) storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, ALERT_EXCHANGE_QUEUE);
     storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ? AND id NOT GLOB ?", config.id, ALERT_EXCHANGE_QUEUE, UPBIT_NOTICE_GLOB);
     const count = Number(storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0);
@@ -432,17 +456,22 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
     const nextUpbit = result.sources.upbit;
     const accepted = nextUpbit && (nextUpbit.checkedAt || 0) >= (latestUpbit?.checkedAt || 0)
       && (nextUpbit.attemptedAt || 0) >= (latestUpbit?.attemptedAt || 0);
-    if (accepted) for (const { event, parts } of messages) for (let part = 0; part < parts.length; part++) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    if (accepted && current.enabled && current.chatId) for (const { event, parts } of messages) for (let part = 0; part < parts.length; part++) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
       `${config.id}:exchange:${event.id}${part ? `:part:${String(part).padStart(5, '0')}` : ''}`, config.id, parts[part], event.publishedAt, now, 0, ALERT_EXCHANGE_QUEUE);
+    if (accepted) for (const { event, parts } of messages) for (let part = 0; part < parts.length; part++) try {
+      captureNativeAlert(storage, { sourceId: `${config.id}:exchange:${event.id}:${part}`, sourceGroup: 'upbit-listings', kind: 'listing', text: parts[part], at: event.publishedAt, expiresAt: event.publishedAt + 10 * 60000 });
+    } catch { console.error('native_capture_failed'); }
     const upbit = accepted ? nextUpbit : latestUpbit;
     await writeExchangeState(tx, { configId: config.id, since: config.since, checkedAt: Math.max(now, latest?.checkedAt || 0),
       sources: upbit ? { upbit } : {} });
   });
+  if (messages.length) try { afterEnqueue(); } catch { console.error('native_schedule_failed'); }
   await flushAlertQueue(storage, env, config, [ALERT_EXCHANGE_QUEUE], fetcher, now);
   return { pending: result.pending === true, retryMs: result.retryMs || 0 };
 }
 
 async function flushAlertQueue(storage, env, config, active, fetcher, now) {
+  if (!config.enabled || !config.chatId) return;
   let token;
   try { token = await openToken(config, env); }
   catch {

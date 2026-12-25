@@ -3,6 +3,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { buildChainAlertExposure, formatChainAlertKrw, manageChainAlerts, chainAlertStatus, deliverExchangeAlerts, deliverChainAlerts as deliverAlerts } from "./chain-alerts.js";
 import { exchangeNoticeText } from "./exchange-notices.js";
+import { ensureNativeTables, pendingNativeChains } from './native-alerts.js';
 
 // Ordinary delivery fixtures have a verified small valuation; explicit callbacks exercise missing and excluded values.
 const fixtureExposure = async targets => Object.fromEntries(targets.map(target => [`${target.exchange}:${target.symbol}`,
@@ -141,6 +142,19 @@ test("one chain alert covers all current KRW coins; seed, repeated samples and r
   await deliverChainAlerts(f.storage, f.env, healthy, f.fetcher, f.now());
   assert.equal(f.calls.filter(call => call.method === "sendMessage").length, 1, "recovery is history-only, never a Telegram notification");
   assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
+});
+
+test('native pending chain messages are canceled on recovery even after Telegram already sent its copy', async () => {
+  const f = fixture(); await f.connect(); ensureNativeTables(f.storage);
+  f.storage.sql.exec('INSERT INTO native_devices_v1(id, secret_hash, name, fcm_json, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)', 'a'.repeat(32), 'synthetic', 'S23', 'synthetic-encrypted-token-not-read', f.now(), f.now());
+  const config = await f.storage.get('chain-alert-config-v1');
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
+  assert.deepEqual(pendingNativeChains(f.storage, config.id), ['ethereum']);
+  assert.equal(f.storage.sql.exec('SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE sent_at = 0').toArray()[0].count, 0);
+  f.advance(60000); const recovered = monitor(f.now(), 'normal');
+  for (const provider of recovered.probes.ethereum.providers) provider.progressAt = f.now();
+  await deliverChainAlerts(f.storage, f.env, recovered, f.fetcher, f.now());
+  assert.deepEqual(pendingNativeChains(f.storage, config.id), []);
 });
 
 test("normal, stale, wallet-only and failed-query states do not create chain halt notifications", async () => {
@@ -452,6 +466,23 @@ test("queued halt alerts pause on unknown status, resume without duplicates afte
 
 const exchangeEvent = at => ({ id: "upbit:1:upbit_krw_listing", source: "upbit", kind: "upbit_krw_listing", symbols: ["NEW"],
   title: "신규(NEW) KRW 마켓 디지털 자산 추가", url: "https://www.upbit.com/service_center/notice?id=1", detectedAt: at, publishedAt: at });
+
+test('native-only monitoring keeps both prepared listing and halt delivery when Telegram is disabled or disconnected', async () => {
+  const f = fixture(); await f.connect(); ensureNativeTables(f.storage);
+  f.storage.sql.exec('INSERT INTO native_devices_v1(id, secret_hash, name, fcm_json, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)', 'a'.repeat(32), 'synthetic', 'S23', 'not-read-in-capture-test', f.now(), f.now());
+  const config = await f.storage.get('chain-alert-config-v1');
+  await f.storage.put('chain-alert-config-v1', { ...config, enabled: false, nativeEnabled: true });
+  const since = config.since;
+  const status = await f.run('clear'); assert.equal(status.configured, false); assert.equal(status.connected, false);
+  const source = await f.storage.get('chain-alert-config-v1'); assert.equal(source.id, config.id); assert.equal(source.since, since); assert.equal(source.nativeEnabled, true);
+  f.calls.length = 0;
+  const noTelegram = async () => { throw new Error('native monitoring must not call Telegram'); };
+  await deliverExchangeAlerts(f.storage, f.env, async () => ({ sources: { upbit: { checkedAt: f.now() } }, events: [exchangeEvent(f.now())] }), () => 'prepared listing', noTelegram, f.now());
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now()), noTelegram, f.now());
+  assert.equal(f.storage.sql.exec('SELECT COUNT(*) AS count FROM native_alerts_v1').toArray()[0].count, 2);
+  assert.equal(f.storage.sql.exec('SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE sent_at = 0').toArray()[0].count, 0);
+  assert.equal(f.calls.length, 0);
+});
 
 test("long-running notice history is atomically chunked below the value limit without resetting deduplication", async () => {
   const f = fixture(); await f.connect();
