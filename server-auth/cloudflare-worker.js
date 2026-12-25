@@ -3210,17 +3210,24 @@ export class BoardStore {
     this.exchangeAlertPromise = null;
     this.fastNotices = new FastExchangeNotices(state, env, (source, rows, now, transport) => deliverExchangeAlerts(state.storage, env,
       previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now, this.fastNotices.fetcher)
-        : collectFastExchangeNotice(previous, source, rows, now), exchangeNoticeText, this.fastNotices.fetcher, now), { pollBithumb: false });
+        : collectFastExchangeNotice(previous, source, rows, now), event => this.formatExchangeNotice(event, now), this.fastNotices.fetcher, now), { pollBithumb: false });
   }
 
   async alarm() { await this.fastNotices.sync({ background: true }); }
+
+  async formatExchangeNotice(event, now = Date.now()) {
+    let market = null;
+    try { market = await this.readMarketData(); }
+    catch { /* Metadata failure must not suppress the time-critical listing alert. */ }
+    return exchangeNoticeText(event, market, { now, multipart: true });
+  }
 
   async refreshExchangeAlerts() {
     if (!this.exchangeAlertPromise) this.exchangeAlertPromise = this.fastNotices.sync().then(() => deliverExchangeAlerts(this.state.storage, this.env,
       async (sources, fetcher, now) => {
         const skip = this.fastNotices.skipMinutePolls(now);
         return collectExchangeNotices(sources, fetcher, now, {}, [...skip, "bithumb", "binance_spot", "binance_futures", "binance_tags"]);
-      }, exchangeNoticeText))
+      }, event => this.formatExchangeNotice(event)))
       .finally(() => { this.exchangeAlertPromise = null; });
     return this.exchangeAlertPromise;
   }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import '../comparison-identity.js';
 import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, parseExchangeNotice, exchangeNoticeLines, exchangeNoticeText, buildBinanceNoticeRelay, normalizeBinanceNoticeRelay, collectUpbitListingSource, createUpbitNoticeFetcher } from "./exchange-notices.js";
 
 const at = Date.parse("2026-12-15T10:00:00Z");
@@ -232,6 +233,66 @@ test("official HTML and CMS trees become plain text, and notification links cann
   assert.match(text, /AAA\/KRW/); assert.match(text, /한국시간/); assert.match(text, /https:\/\/feed.bithumb.com\/notice\/1/);
   assert.throws(() => exchangeNoticeText({ ...event, url: "https://www.binance.com.evil.example/" }), /notice_event_invalid/);
   assert.throws(() => exchangeNoticeText({ ...event, symbols: ["AAA\nspoof"] }), /notice_event_invalid/);
+});
+
+test('Upbit listing messages use the six homepage spot boards with USDT and USD quote policies', () => {
+  const event = { id: 'upbit:999:upbit_krw_listing', source: 'upbit', kind: 'upbit_krw_listing', symbols: ['DIA', 'BBB', 'NONE'],
+    title: '디아(DIA), 베타(BBB), 신규(NONE) 신규 거래지원 안내 (KRW 마켓)',
+    url: 'https://www.upbit.com/service_center/notice?id=999', publishedAt: at, detectedAt: at };
+  const row = (exchange, symbol, quote, patch = {}) => ({ exchange, symbol, pair: `${symbol}/${quote}`, englishName: symbol, ...patch });
+  const market = { generatedAt: at / 1000, boards: {
+    binance: [row('binance', 'DIA', 'USDT'), row('binance', 'BBB', 'BTC')],
+    coinbase: [row('coinbase', 'DIA', 'USD'), row('coinbase', 'BBB', 'USDC')],
+    robinhood: [row('robinhood', 'DIA', 'USD')], bybit: [row('bybit', 'BBB', 'USDT')],
+    bitget: [row('bitget', 'DIA', 'USDT', { contractType: 'PERPETUAL' }), row('bitget', 'BBB', 'USDT', { spotTradingEndAt: at / 1000 - 1 })],
+    gateio: [row('gateio', 'DIA', 'USDT'), row('gateio', 'BBB', 'USDT', { spotListingDate: '2099-01-01' })],
+    kucoin: [row('kucoin', 'DIA', 'USDT')], bithumb: [row('bithumb', 'DIA', 'KRW')],
+  }, futures: { bitget: [row('bitget', 'DIA', 'USDT')] } };
+  const parts = exchangeNoticeText(event, market, { now: at, multipart: true });
+  assert.equal(parts.length, 1);
+  assert.match(parts[0], /DIA\/KRW \| 바이낸스\(USDT\) · 코인베이스\(USD\) · 로빈후드\(USD\) · 게이트아이오\(USDT\)/);
+  assert.match(parts[0], /BBB\/KRW \| 바이비트\(USDT\)/);
+  assert.match(parts[0], /NONE\/KRW \| 해외 현물 미확인/);
+  assert.doesNotMatch(parts[0], /비트겟\(|쿠코인|빗썸\(/);
+  assert.match(parts[0], /해외 현물 기준: 홈페이지 자료/);
+  const branded = exchangeNoticeText(event, { ...market, coinInfo: { DIA: { englishName: 'DIA', koreanName: '디아' } } }, { now: at });
+  assert.match(branded, /DIA\/KRW \| 바이낸스\(USDT\) · 코인베이스\(USD\)/);
+  for (const patch of [null, { ...market, generatedAt: at / 1000 - 21601 }, { ...market, generatedAt: at / 1000 + 61 },
+    { ...market, boards: { ...market.boards, upbit: {} } }]) {
+    const text = exchangeNoticeText(event, patch, { now: at });
+    assert.match(text, /DIA\/KRW \| 해외 현물 미확인/);
+    assert.match(text, /notice\?id=999/);
+    assert.doesNotMatch(text, /미상장/);
+  }
+  const degraded = exchangeNoticeText(event, { ...market, spotMarketStatus: { binance: { usePublicFeed: true } }, boards: { ...market.boards, bybit: [] } }, { now: at });
+  assert.match(degraded, /바이낸스\(USDT·이전 확인\)/);
+  assert.match(degraded, /일부 미확인/);
+});
+
+test('listing identity rejects ticker collisions and supports the existing reviewed native ticker aliases', () => {
+  const event = { kind: 'upbit_krw_listing', symbols: ['AAA', 'BEAM'], title: '알파(AAA), 빔(BEAM) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
+  const market = { generatedAt: at / 1000, boards: {
+    upbit: [{ symbol: 'AAA', englishName: 'Alpha' }, { symbol: 'BEAM', englishName: 'Beam' }],
+    binance: [{ symbol: 'AAA', englishName: 'Different Project', pair: 'AAA/USDT' }, { symbol: 'BEAMX', englishName: 'Beam', pair: 'BEAMX/USDT' }],
+    gateio: [{ symbol: 'BEAM', englishName: 'Beam', pair: 'BEAM/USDT' }],
+  } };
+  const text = exchangeNoticeText(event, market, { now: at });
+  assert.match(text, /AAA\/KRW \| 해외 현물 미확인/);
+  assert.match(text, /BEAM\/KRW \| 바이낸스\(USDT\)/);
+  assert.doesNotMatch(text, /게이트아이오\(/);
+});
+
+test('large multi-coin listings retain every asset and the source URL in bounded Telegram parts', () => {
+  const symbols = Array.from({ length: 100 }, (_, i) => `COIN${i}`);
+  const event = { kind: 'upbit_krw_listing', symbols, title: '여러 코인 원화 추가', detail: '일정'.repeat(350),
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
+  const market = { generatedAt: at / 1000, boards: Object.fromEntries(['binance', 'coinbase', 'robinhood', 'bybit', 'bitget', 'gateio'].map(exchange =>
+    [exchange, symbols.map(symbol => ({ symbol, pair: `${symbol}/${['coinbase', 'robinhood'].includes(exchange) ? 'USD' : 'USDT'}` }))])) };
+  const parts = exchangeNoticeText(event, market, { now: at, multipart: true });
+  assert.ok(parts.length > 1);
+  assert.ok(parts.every(text => text.length <= 3500 && text.includes(event.url)));
+  for (const symbol of symbols) assert.equal(parts.flatMap(text => text.split('\n')).filter(line => line.startsWith(`${symbol}/KRW | `)).length, 1);
 });
 
 function feeds() {

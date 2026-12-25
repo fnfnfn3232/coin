@@ -141,6 +141,23 @@ async function fixture({ read = true, write = false } = {}) {
   return { store, storage, member, request, rawRequest, post, adminToken, memberToken, adminPassword, env };
 }
 
+test('listing Telegram enrichment reuses the stored market snapshot and cannot fail the announcement when metadata is unavailable', async () => {
+  const f = await fixture(), original = globalThis.fetch, now = Date.now(); let reads = 0;
+  globalThis.fetch = async () => { throw new Error('listing enrichment must not make an upstream request'); };
+  const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: now, publishedAt: now };
+  try {
+    f.store.readMarketData = async () => { reads++; return { generatedAt: now / 1000, boards: {
+      binance: [{ symbol: 'DIA', pair: 'DIA/USDT' }], coinbase: [{ symbol: 'DIA', pair: 'DIA/USD' }],
+    } }; };
+    const parts = await f.store.formatExchangeNotice(event, now);
+    assert.equal(reads, 1);
+    assert.match(parts[0], /DIA\/KRW \| 바이낸스\(USDT\) · 코인베이스\(USD\)/);
+    f.store.readMarketData = async () => { throw new Error('snapshot unavailable'); };
+    assert.match((await f.store.formatExchangeNotice(event, now))[0], /DIA\/KRW \| 해외 현물 미확인/);
+  } finally { globalThis.fetch = original; }
+});
+
 test('listing source coalesces bounded official reads, caches them, and cannot be invoked with a user session', async () => {
   const f = await fixture(), original = globalThis.fetch;
   f.store.fastNotices.status = () => ({ upbitPoll: { source: "api_manager" } });

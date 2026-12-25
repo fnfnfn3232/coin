@@ -415,19 +415,24 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
   const reusable = previous?.configId === config.id && previous.since === config.since;
   const result = await collectNotices(reusable && previous.sources?.upbit ? { upbit: previous.sources.upbit } : {}, fetcher, now);
   const events = result.events.filter(event => event.source === "upbit" && event.kind === "upbit_krw_listing" && event.id.startsWith("upbit:"));
+  const messages = await Promise.all(events.map(async event => {
+    const formatted = await formatNotice(event), parts = Array.isArray(formatted) ? formatted : [formatted];
+    if (!parts.length || parts.length > 100 || parts.some(text => typeof text !== 'string' || !text || text.length > 3500)) throw failure('notice_message_invalid');
+    return { event, parts };
+  }));
   await storage.transaction(async tx => {
     const current = await tx.get(ALERT_CONFIG), latest = await readExchangeState(tx, true);
     if (current?.id !== config.id || !current.enabled || current.since !== config.since) return;
     if (latest && (latest.configId !== config.id || latest.since !== config.since)) storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, ALERT_EXCHANGE_QUEUE);
     storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ? AND id NOT GLOB ?", config.id, ALERT_EXCHANGE_QUEUE, UPBIT_NOTICE_GLOB);
     const count = Number(storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0);
-    if (count + events.length > 4096) throw failure("telegram_queue_full");
+    if (count + messages.reduce((sum, message) => sum + message.parts.length, 0) > 4096) throw failure("telegram_queue_full");
     const latestUpbit = latest?.configId === config.id && latest.since === config.since ? latest.sources?.upbit : null;
     const nextUpbit = result.sources.upbit;
     const accepted = nextUpbit && (nextUpbit.checkedAt || 0) >= (latestUpbit?.checkedAt || 0)
       && (nextUpbit.attemptedAt || 0) >= (latestUpbit?.attemptedAt || 0);
-    if (accepted) for (const event of events) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      `${config.id}:exchange:${event.id}`, config.id, formatNotice(event), event.publishedAt, now, 0, ALERT_EXCHANGE_QUEUE);
+    if (accepted) for (const { event, parts } of messages) for (let part = 0; part < parts.length; part++) storage.sql.exec("INSERT OR IGNORE INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, priority, chain_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      `${config.id}:exchange:${event.id}${part ? `:part:${String(part).padStart(5, '0')}` : ''}`, config.id, parts[part], event.publishedAt, now, 0, ALERT_EXCHANGE_QUEUE);
     const upbit = accepted ? nextUpbit : latestUpbit;
     await writeExchangeState(tx, { configId: config.id, since: config.since, checkedAt: Math.max(now, latest?.checkedAt || 0),
       sources: upbit ? { upbit } : {} });

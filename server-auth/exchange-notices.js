@@ -546,7 +546,47 @@ function noticeListForSource(payload, source) {
   if (payload?.code !== "000000" || !Array.isArray(payload.data) || !payload.data.length) throw new Error("notice_tags_invalid");
 }
 
-export function exchangeNoticeText(event) {
+function noticeSpotListings(event, market, now) {
+  const exchanges = [['binance', '바이낸스', 'USDT'], ['coinbase', '코인베이스', 'USD'], ['robinhood', '로빈후드', 'USD'],
+    ['bybit', '바이비트', 'USDT'], ['bitget', '비트겟', 'USDT'], ['gateio', '게이트아이오', 'USDT']];
+  const age = now - Number(market?.generatedAt) * 1000;
+  if (!Number.isFinite(age) || age < -60000 || age > 6 * 3600000) return {};
+  const identity = globalThis.BlockscopeComparisonIdentity, result = {};
+  for (const symbol of event.symbols) {
+    const domestic = market.boards?.upbit?.find(row => row.symbol === symbol);
+    const info = market.coinInfo?.[symbol];
+    const canonical = (domestic || info?.englishName) ? { ...info, ...domestic, symbol,
+      koreanName: domestic?.koreanName || info?.koreanName || String(event.title || '').match(new RegExp('([가-힣][가-힣\\s.-]{0,79})\\s*\\(' + symbol + '\\)'))?.[1]?.trim() } : null;
+    const assetKey = canonical?.englishName && identity ? identity.symbol(canonical, 'upbit') : symbol;
+    const labels = []; let incomplete = false;
+    for (const [exchange, label, quote] of exchanges) {
+      const rows = market.boards?.[exchange], status = market.spotMarketStatus?.[exchange];
+      const previous = age > 30 * 60000 || status?.usePublicFeed || status?.listingsError
+        || (exchange === 'robinhood' && market.robinhoodRefresh?.error?.startsWith('robinhood_listings_failed'));
+      if (!Array.isArray(rows) || !rows.length) { incomplete = true; continue; }
+      if (previous) incomplete = true;
+      const matches = rows.filter(row => {
+        if (!row || row.exchange && row.exchange !== exchange || row.pair !== `${row.symbol}/${quote}`
+          || row.contractId || row.contractType || row.assetIdentityConflict || row.tradingEnabled === false) return false;
+        if (row.symbol !== symbol && !(canonical?.englishName && identity && identity.symbol(row, exchange) === assetKey)) return false;
+        const end = Number(row.spotTradingEndAt || market.spotTradingEnds?.[exchange]?.[row.pair]?.at);
+        if (end > 0 && end * 1000 <= now) return false;
+        if (Number(row.spotTradingStartAt) * 1000 > now || /^\d{4}-\d{2}-\d{2}$/.test(row.spotListingDate || '')
+          && row.spotListingDate > new Date(now + 9 * 3600000).toISOString().slice(0, 10)) return false;
+        if (canonical?.englishName && row.englishName && identity) return identity.matches(canonical,
+          { ...row, comparisonIdentity: { ...row.comparisonIdentity, officialName: true } },
+          { baseBoard: 'upbit', referenceBoard: exchange, info, referenceInfo: market.coinInfo?.[row.symbol] });
+        return row.symbol === symbol;
+      });
+      if (matches.length === 1) labels.push(`${label}(${quote}${previous ? '·이전 확인' : ''})`);
+      else if (matches.length > 1) incomplete = true;
+    }
+    result[symbol] = labels.length ? labels.join(' · ') + (incomplete ? ' · 일부 미확인' : '') : '해외 현물 미확인';
+  }
+  return result;
+}
+
+export function exchangeNoticeText(event, market = null, { now = Date.now(), multipart = false } = {}) {
   const labels = { upbit_krw_listing: "업비트 원화 신규 상장 공지", bithumb_krw_listing: "빗썸 원화 신규 상장 공지",
     binance_usdt_listing: "바이낸스 USDT 현물 신규 상장 공지", binance_monitoring_added: "바이낸스 USDT 모니터링 지정",
     binance_monitoring_removed: "바이낸스 USDT 모니터링 해제", binance_usdt_futures_delisting: "바이낸스 USDT 선물 상장폐지 예정" };
@@ -555,7 +595,22 @@ export function exchangeNoticeText(event) {
   const clock = at => new Date(at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", hour12: false });
   const url = new URL(event.url);
   if (!['www.upbit.com', 'feed.bithumb.com', 'www.binance.com'].includes(url.hostname) || url.protocol !== "https:" || url.username || url.password) throw new Error("notice_event_invalid");
-  return [`[거래소 알림] ${labels[event.kind]}`, event.symbols.map(symbol => `${symbol}/${quote}`).join(", "), noticeClean(event.title).slice(0, 400),
+  const enriched = event.kind === 'upbit_krw_listing';
+  let listings = {};
+  try { if (enriched) listings = noticeSpotListings(event, market, now); }
+  catch { /* A malformed optional catalog must not discard a verified listing notice. */ }
+  const symbols = event.symbols.map(symbol => `${symbol}/${quote}${enriched ? ` | ${listings[symbol] || '해외 현물 미확인'}` : ''}`);
+  const heading = `[거래소 알림] ${labels[event.kind]}`;
+  const footer = [noticeClean(event.title).slice(0, 400),
     event.detail ? noticeClean(event.detail).slice(0, 700) : "", event.publishedAt ? `공지: ${clock(event.publishedAt)} (한국시간)` : "",
-    `확인: ${clock(event.detectedAt)} (한국시간)`, event.kind.includes("listing") ? "상장·종료 일정과 변경사항은 공식 공지를 확인하세요." : "", url.href].filter(Boolean).join("\n").slice(0, 3500);
+    `확인: ${clock(event.detectedAt)} (한국시간)`, enriched && Object.keys(listings).length ? `해외 현물 기준: 홈페이지 자료 ${clock(market.generatedAt * 1000)} (한국시간)` : '',
+    event.kind.includes("listing") ? "상장·종료 일정과 변경사항은 공식 공지를 확인하세요." : "", url.href].filter(Boolean).join('\n');
+  if (!multipart || !enriched) return [heading, symbols.join(enriched ? '\n' : ', '), footer].join('\n').slice(0, 3500);
+  const limit = 3500 - heading.length - footer.length - 2, batches = []; let lines = [], length = 0;
+  for (const line of symbols) {
+    if (lines.length && length + line.length + 1 > limit) { batches.push(lines.join('\n')); lines = []; length = 0; }
+    lines.push(line); length += line.length + 1;
+  }
+  if (lines.length) batches.push(lines.join('\n'));
+  return batches.map(lines => [heading, lines, footer].join('\n'));
 }

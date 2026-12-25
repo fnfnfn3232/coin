@@ -478,6 +478,21 @@ test("rate-limited exchange notices survive chain cleanup and retry independentl
   assert.equal(f.calls.length, 2); assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
 });
 
+test('async listing enrichment runs only for real events and multipart messages are durably queued without duplicates', async () => {
+  const f = fixture(); await f.connect(); let formatted = 0;
+  const format = async () => { formatted++; return Array.from({ length: 6 }, (_, i) => `listing part ${i}`); };
+  const collect = async () => ({ sources: { upbit: { checkedAt: f.now() } }, events: [exchangeEvent(f.now())] });
+  await deliverExchangeAlerts(f.storage, f.env, async () => ({ sources: {}, events: [] }), format, f.fetcher, f.now());
+  assert.equal(formatted, 0);
+  await deliverExchangeAlerts(f.storage, f.env, collect, format, f.fetcher, f.now());
+  assert.equal(f.calls.length, 4);
+  assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 2);
+  await deliverExchangeAlerts(f.storage, f.env, collect, format, f.fetcher, f.now());
+  assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 0);
+  assert.deepEqual(f.calls.map(call => call.body.text), Array.from({ length: 6 }, (_, i) => `listing part ${i}`));
+  await assert.rejects(() => deliverExchangeAlerts(f.storage, f.env, collect, async () => ['x'.repeat(3501)], f.fetcher, f.now()), /notice_message_invalid/);
+});
+
 test("a domestic listing delayed past ten minutes is retired without a Telegram replay", async () => {
   const f = fixture(); await f.connect(); f.fail(429);
   const event = exchangeEvent(f.now());
