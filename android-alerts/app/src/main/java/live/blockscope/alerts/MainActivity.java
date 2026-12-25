@@ -255,7 +255,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void detail(AlertStore.Row row) {
         if (alertDialog != null) alertDialog.dismiss(); openedAlert = row.id;
-        AppCompatDialog dialog = new AppCompatDialog(this, R.style.Theme_Blockscope); dialog.supportRequestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        AppCompatDialog dialog = new AppCompatDialog(this, R.style.Theme_Blockscope_AlertDialog); dialog.supportRequestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         AlertDetailLayout body = new AlertDetailLayout(this, row, false, 0, 1, dialog::dismiss, () -> {}, () -> {},
             () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://fnfnfn3232.github.io/coin/"))));
         ViewCompat.setOnApplyWindowInsetsListener(body, (view, insets) -> { Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets; });

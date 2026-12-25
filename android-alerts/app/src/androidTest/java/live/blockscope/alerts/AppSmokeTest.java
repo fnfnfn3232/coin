@@ -25,6 +25,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static androidx.test.espresso.matcher.ViewMatchers.withTagValue;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static org.hamcrest.Matchers.is;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
@@ -107,15 +108,15 @@ public class AppSmokeTest {
         try (AlertStore store = new AlertStore(context)) { store.save(new AlertStore.Row(id, "listing", raw, System.currentTimeMillis())); }
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
             activity.onActivity(screen -> screen.onNewIntent(new android.content.Intent(screen, MainActivity.class).putExtra("alertId", id)));
-            onView(withTagValue(is((Object) "listing-name-DIA"))).check((view, error) -> {
+            onView(withTagValue(is((Object) "listing-name-DIA"))).inRoot(isDialog()).check((view, error) -> {
                 assertNull(error); android.widget.TextView text = (android.widget.TextView) view;
                 assertTrue(text.getTypeface().isBold()); assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 29);
             });
-            onView(withTagValue(is((Object) "listing-cap-DIA"))).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertTrue(text.getTypeface().isBold()); assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 25); });
-            onView(withTagValue(is((Object) "listing-exchanges-DIA"))).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertTrue(text.getTypeface().isBold()); assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 21); });
-            onView(withTagValue(is((Object) "alert-full-text"))).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertEquals(raw, text.getText().toString()); assertNull(text.getEllipsize()); assertTrue(text.getMaxLines() > 1000); });
+            onView(withTagValue(is((Object) "listing-cap-DIA"))).inRoot(isDialog()).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertTrue(text.getTypeface().isBold()); assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 25); });
+            onView(withTagValue(is((Object) "listing-exchanges-DIA"))).inRoot(isDialog()).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertTrue(text.getTypeface().isBold()); assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 21); });
+            onView(withTagValue(is((Object) "alert-full-text"))).inRoot(isDialog()).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertEquals(raw, text.getText().toString()); assertNull(text.getEllipsize()); assertTrue(text.getMaxLines() > 1000); });
             screenshot("large-alert-detail");
-            onView(withContentDescription("큰 팝업 닫기")).perform(click());
+            onView(withContentDescription("큰 팝업 닫기")).inRoot(isDialog()).perform(click());
         }
     }
     private void shell(String command) throws Exception {

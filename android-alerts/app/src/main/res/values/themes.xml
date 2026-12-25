@@ -9,6 +9,15 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">@color/surface</item>
     </style>
+    <style name="Theme.Blockscope.AlertDialog" parent="Theme.MaterialComponents.DayNight.Dialog">
+        <item name="colorPrimary">#087F8C</item>
+        <item name="colorSecondary">#087F8C</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowMinWidthMajor">100%</item>
+        <item name="android:windowMinWidthMinor">100%</item>
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
     <color name="surface">#F7F9FA</color>
     <color name="panel">#FFFFFF</color>
     <color name="ink">#172327</color>
