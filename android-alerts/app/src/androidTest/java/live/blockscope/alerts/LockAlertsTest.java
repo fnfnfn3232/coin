@@ -78,6 +78,21 @@ public class LockAlertsTest {
         android.net.Uri uri = context().getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values); assertNotNull(uri);
         try (java.io.OutputStream stream = context().getContentResolver().openOutputStream(uri)) { image.compress(Bitmap.CompressFormat.PNG, 100, stream); }
     }
+    private void unlockSyntheticPin() throws Exception {
+        shell("input keyevent KEYCODE_WAKEUP");
+        shell("wm dismiss-keyguard");
+        shell("input keyevent KEYCODE_MENU");
+        shell("input swipe 540 1800 540 400 300");
+        waitUntil(() -> {
+            android.view.accessibility.AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation().getUiAutomation().getRootInActiveWindow();
+            if (root == null) return false;
+            try { return !root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/pinEntry").isEmpty(); }
+            finally { root.recycle(); }
+        });
+        shell("input text 2468"); shell("input keyevent KEYCODE_ENTER");
+        waitUntil(() -> !context().getSystemService(KeyguardManager.class).isDeviceLocked()
+            && !context().getSystemService(KeyguardManager.class).isKeyguardLocked());
+    }
     @Test public void optInIsRequiredAndInvalidOrExpiredIntentsCannotShow() throws Exception {
         prepare(); AlertPrefs prefs = new AlertPrefs(context()); AlertStore.Row row = row();
         assertFalse("An upgrade cannot silently expose lock-screen content", prefs.lockPopupEnabled());
@@ -119,7 +134,11 @@ public class LockAlertsTest {
             assertTrue(keyguard.isDeviceLocked());
         } finally {
             closeWindow(); prefs.clear(); context().getSystemService(NotificationManager.class).cancel(row.id, 0);
-            if (pin) shell("locksettings clear --old 2468");
+            if (pin) {
+                try { unlockSyntheticPin(); }
+                catch (AssertionError error) { screenshot("synthetic-pin-cleanup-failure"); throw error; }
+                finally { shell("locksettings clear --old 2468"); }
+            }
             shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard");
         }
     }
