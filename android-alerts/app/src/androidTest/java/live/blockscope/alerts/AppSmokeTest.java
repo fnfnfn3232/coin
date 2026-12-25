@@ -122,8 +122,8 @@ public class AppSmokeTest {
         String raw = "[테스트] 가상 예시 · 실제 상장이 아닙니다.\nDIA/KRW | 바이낸스(USDT) · 게이트아이오(USDT) · 코인베이스(USD) | 시총 약 368억원\n디아(DIA) 원화 상장 화면 예시\n" + "긴 원문도 생략하지 않습니다.\n".repeat(30) + "원문 마지막 문장까지 보존됨";
         String id = UUID.randomUUID().toString();
         try (AlertStore store = new AlertStore(context)) { store.save(new AlertStore.Row(id, "listing", raw, System.currentTimeMillis())); }
-        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
-            activity.onActivity(screen -> screen.onNewIntent(new android.content.Intent(screen, MainActivity.class).putExtra("alertId", id)));
+        android.content.Intent notification = new android.content.Intent(context, MainActivity.class).putExtra("alertId", id);
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(notification)) {
             onView(withTagValue(is((Object) "listing-name-DIA"))).inRoot(isDialog()).check((view, error) -> {
                 assertNull(error); android.widget.TextView text = (android.widget.TextView) view;
                 assertTrue(text.getTypeface().isBold()); assertTrue(text.getTextSize() / text.getResources().getDisplayMetrics().scaledDensity >= 29);
@@ -133,7 +133,7 @@ public class AppSmokeTest {
             onView(withTagValue(is((Object) "alert-full-text"))).inRoot(isDialog()).check((view, error) -> { assertNull(error); android.widget.TextView text = (android.widget.TextView) view; assertEquals(raw, text.getText().toString()); assertNull(text.getEllipsize()); assertTrue(text.getMaxLines() > 1000); });
             screenshot("large-alert-detail");
             onView(withContentDescription("큰 팝업 닫기")).inRoot(isDialog()).perform(click());
-            activity.onActivity(screen -> screen.onNewIntent(new android.content.Intent(screen, MainActivity.class).putExtra("alertId", id)));
+            activity.onActivity(screen -> screen.onNewIntent(new android.content.Intent(screen.getIntent())));
             onView(withTagValue(is((Object) "listing-name-DIA"))).inRoot(isDialog()).check(matches(isDisplayed()));
             onView(withContentDescription("큰 팝업 닫기")).inRoot(isDialog()).perform(click());
         }
@@ -160,8 +160,8 @@ public class AppSmokeTest {
             assertTrue(android.provider.Settings.canDrawOverlays(context));
             activity.onActivity(screen -> assertTrue(AlertOverlayService.request(screen, id, System.currentTimeMillis() + 600000)));
             waitForOverlay(true);
-            context.startActivity(new android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-            android.os.SystemClock.sleep(700); screenshot("large-alert-overlay-settings");
+            shell("am start -W -a android.settings.SETTINGS");
+            android.os.SystemClock.sleep(1500); screenshot("large-alert-overlay-settings");
             assertTrue(AlertOverlayService.isShowing());
             context.stopService(new android.content.Intent(context, AlertOverlayService.class)); waitForOverlay(false);
             assertFalse(AlertOverlayService.request(context, id, System.currentTimeMillis() - 1));
