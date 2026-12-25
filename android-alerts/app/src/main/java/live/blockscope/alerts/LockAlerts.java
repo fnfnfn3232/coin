@@ -17,7 +17,7 @@ final class LockAlerts {
     }
     static boolean permitted(Context context, String kind) {
         AlertPrefs prefs = new AlertPrefs(context);
-        if (!prefs.lockPopupEnabled() || !systemAllowed(context) || !AlertNotifications.allowed(context)) return false;
+        if (!prefs.lockPopupEnabled() || !prefs.enabled("preview") || !systemAllowed(context) || !AlertNotifications.allowed(context)) return false;
         if (!"listing".equals(kind) && !"chain".equals(kind)) return false;
         if (!prefs.enabled("listing".equals(kind) ? "listings" : "chains")) return false;
         NotificationChannel channel = context.getSystemService(NotificationManager.class).getNotificationChannel("listing".equals(kind) ? AlertNotifications.LISTINGS : AlertNotifications.CHAINS);
@@ -39,8 +39,10 @@ final class LockAlerts {
     }
     static String status(Context context) {
         if (!new AlertPrefs(context).lockPopupEnabled()) return "꺼짐";
+        if (!new AlertPrefs(context).enabled("preview")) return "잠금 화면에 내용 표시를 켜 주세요.";
         if (!AlertNotifications.allowed(context)) return "휴대폰 알림 허용 필요";
         if (!systemAllowed(context)) return "전체화면 알림 권한 허용 필요";
+        if (!new AlertPrefs(context).enabled("listings") || !new AlertPrefs(context).enabled("chains")) return "중지한 알림 유형은 전체화면에도 표시하지 않습니다.";
         if (!permitted(context, "listing") || !permitted(context, "chain")) return "상장·체인 알림 채널의 중요도 높음 확인 필요";
         return "허용됨 · 최종 화면 표시는 휴대폰 설정에 따릅니다.";
     }

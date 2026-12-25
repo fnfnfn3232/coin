@@ -78,6 +78,8 @@ public class LockAlertsTest {
         waitUntil(() -> context().getSystemService(NotificationManager.class).getActiveNotifications().length > 0);
         assertFalse(windowShowing());
         prefs.lockPopupEnabled(true); assertTrue(LockAlerts.permitted(context(), "listing"));
+        prefs.enabled("preview", false); assertFalse("Lock-screen privacy must also gate full-screen details", LockAlerts.permitted(context(), "listing"));
+        prefs.enabled("preview", true);
         assertNull("Do not interrupt an already unlocked screen", LockAlerts.fullScreen(context(), row, System.currentTimeMillis() + 60000));
         assertNull(LockAlerts.fullScreen(context(), row, System.currentTimeMillis() - 1));
         try (ActivityScenario<LockAlertActivity> ignored = ActivityScenario.launch(LockAlerts.intent(context(), row.id, System.currentTimeMillis() - 1))) { assertFalse(windowShowing()); }
