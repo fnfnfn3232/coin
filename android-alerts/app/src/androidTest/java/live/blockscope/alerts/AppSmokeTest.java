@@ -150,7 +150,7 @@ public class AppSmokeTest {
         while (AlertOverlayService.isShowing() != expected && android.os.SystemClock.elapsedRealtime() < until) android.os.SystemClock.sleep(50);
         assertEquals(expected, AlertOverlayService.isShowing());
     }
-    @Test public void optionalOverlayShowsOverAnotherAppAndAlwaysStops() throws Exception {
+    @Test public void optionalOverlayShowsOverLauncherAndAlwaysStops() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext(); AlertPrefs prefs = new AlertPrefs(context);
         String id = UUID.randomUUID().toString();
         try (AlertStore store = new AlertStore(context)) { store.save(new AlertStore.Row(id, "listing", "[테스트] 가상 화면 예시\nDIA/KRW | 바이낸스(USDT) · 게이트아이오(USDT) · 코인베이스(USD) | 시총 약 368억원\n디아(DIA) 원화 상장 예시\n실제 공지가 아닙니다.", System.currentTimeMillis())); }
@@ -161,8 +161,8 @@ public class AppSmokeTest {
             assertTrue(android.provider.Settings.canDrawOverlays(context));
             activity.onActivity(screen -> assertTrue(AlertOverlayService.request(screen, id, System.currentTimeMillis() + 600000)));
             waitForOverlay(true);
-            shell("am start -W -a android.settings.SETTINGS");
-            android.os.SystemClock.sleep(1500); screenshot("large-alert-overlay-settings");
+            shell("input keyevent KEYCODE_HOME");
+            android.os.SystemClock.sleep(1500); screenshot("large-alert-overlay-home");
             assertTrue(AlertOverlayService.isShowing());
             context.stopService(new android.content.Intent(context, AlertOverlayService.class)); waitForOverlay(false);
             assertFalse(AlertOverlayService.request(context, id, System.currentTimeMillis() - 1));
