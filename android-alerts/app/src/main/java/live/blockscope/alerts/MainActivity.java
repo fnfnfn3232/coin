@@ -68,6 +68,7 @@ public final class MainActivity extends AppCompatActivity {
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> { Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets; });
         MaterialToolbar toolbar = new MaterialToolbar(this); toolbar.setTitle(R.string.app_name); toolbar.setTitleTextColor(color(R.color.ink)); toolbar.setBackgroundColor(color(R.color.panel));
         toolbar.getMenu().add(Menu.NONE, REFRESH, Menu.NONE, "새로고침").setIcon(android.R.drawable.ic_popup_sync).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        toolbar.getMenu().findItem(REFRESH).getIcon().mutate().setTint(color(R.color.ink));
         toolbar.setOnMenuItemClickListener(item -> { refresh(); return true; }); root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(60)));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); progress.setVisibility(View.GONE); root.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
         feedback = text("", 13, R.color.muted, false); feedback.setPadding(dp(20), dp(8), dp(20), dp(8)); feedback.setVisibility(View.GONE); feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(feedback);
@@ -102,7 +103,7 @@ public final class MainActivity extends AppCompatActivity {
         View line = new View(this); line.setBackgroundColor(color(R.color.line)); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1)); params.topMargin = dp(14); content.addView(line, params);
     }
     private MaterialButton command(String title, int icon, Runnable click) {
-        MaterialButton button = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle); button.setText(title); button.setAllCaps(false); button.setCornerRadius(dp(6));
+        MaterialButton button = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle); button.setText(title); button.setAllCaps(false); button.setLetterSpacing(0); button.setCornerRadius(dp(6));
         button.setIconResource(icon); button.setMinHeight(dp(48)); button.setOnClickListener(view -> click.run()); return button;
     }
     private void addCommand(String title, int icon, Runnable click) { MaterialButton button = command(title, icon, click); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(14); content.addView(button, params); }
