@@ -29,7 +29,11 @@ import org.json.JSONObject;
 public final class UpdateWorker extends Worker {
     static final String ACTION = BuildConfig.APPLICATION_ID + ".UPDATE_STATE";
     static final String CHECK = "native-app-update-check";
-    private static final String PERIODIC = "native-app-update-periodic", CHANNEL = "app-updates-v1", REQUEST_TAG = "update-request-";
+    private static final String PERIODIC = "native-app-update-periodic", CHANNEL = "app-updates-v1";
+    private static synchronized long nextOrder(Context context) {
+        android.content.SharedPreferences prefs = context.getSharedPreferences("native-update-scheduler", Context.MODE_PRIVATE);
+        long next = Math.max(System.currentTimeMillis(), prefs.getLong("order", 0) + 1); prefs.edit().putLong("order", next).apply(); return next;
+    }
     public UpdateWorker(@NonNull Context context, @NonNull WorkerParameters parameters) { super(context, parameters); }
     private static Constraints network() { return new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(); }
     static void schedule(Context context) {
@@ -38,20 +42,19 @@ public final class UpdateWorker extends Worker {
         if (!prefs.enabled("updates")) { WorkManager.getInstance(context).cancelUniqueWork(PERIODIC); return; }
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
             new PeriodicWorkRequest.Builder(UpdateWorker.class, 6, TimeUnit.HOURS).addTag("native-periodic-trigger").setInitialDelay(6, TimeUnit.HOURS).setConstraints(network()).build());
-        if (System.currentTimeMillis() - prefs.updateCheckedAt() >= 3600000) check(context);
+        if (UpdateTiming.due(System.currentTimeMillis(), prefs.updateCheckedAt(), 3600000)) check(context);
     }
     static Operation check(Context context) { return check(context, false); }
     static Operation check(Context context, boolean retryPending) {
         if (new AlertPrefs(context).token().isEmpty()) return null;
         return WorkManager.getInstance(context).enqueueUniqueWork(CHECK, retryPending ? ExistingWorkPolicy.REPLACE : ExistingWorkPolicy.KEEP,
-            new OneTimeWorkRequest.Builder(UpdateWorker.class).addTag(REQUEST_TAG + System.currentTimeMillis()).setConstraints(network()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build());
+            new OneTimeWorkRequest.Builder(UpdateWorker.class).addTag(UpdateTiming.ORDER + nextOrder(context)).setConstraints(network()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build());
     }
     static WorkInfo latest(List<WorkInfo> rows) {
-        WorkInfo latest = null; long newest = -1;
+        WorkInfo latest = null;
         for (WorkInfo row : rows) {
-            long at = 0;
-            for (String tag : row.getTags()) if (tag.startsWith(REQUEST_TAG)) try { at = Long.parseLong(tag.substring(REQUEST_TAG.length())); } catch (NumberFormatException ignored) { }
-            if (at > newest) { newest = at; latest = row; }
+            if (latest == null || latest.getState().isFinished() && !row.getState().isFinished()
+                || latest.getState().isFinished() == row.getState().isFinished() && UpdateTiming.compare(row.getTags(), latest.getTags()) > 0) latest = row;
         }
         return latest;
     }

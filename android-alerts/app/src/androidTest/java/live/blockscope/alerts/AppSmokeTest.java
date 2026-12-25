@@ -266,7 +266,8 @@ public class AppSmokeTest {
             shell("input keyevent KEYCODE_HOME");
             android.os.SystemClock.sleep(1500); screenshot("large-alert-overlay-home");
             assertTrue(AlertOverlayService.isShowing());
-            context.stopService(new android.content.Intent(context, AlertOverlayService.class)); waitForOverlay(false);
+            shell("input keyevent KEYCODE_SLEEP"); waitForOverlay(false);
+            shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard");
             assertFalse(AlertOverlayService.request(context, id, System.currentTimeMillis() - 1));
             assertFalse(context.getPackageManager().getServiceInfo(new android.content.ComponentName(context, AlertOverlayService.class), 0).exported);
         } finally {

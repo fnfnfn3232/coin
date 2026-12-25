@@ -108,8 +108,53 @@ jobs:
             android-alerts/app/build/reports/androidTests
             android-screenshots
           retention-days: 14
+  upgrade-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 8fa59bd78159aef3c0c165d5bcc3d8f8e2f0bc22
+          path: upgrade-baseline
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+        with: { packages: 'platform-tools' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.13' }
+      - name: Install compile SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Build previous and current debug packages with the same CI debug identity
+        run: |
+          gradle --no-daemon -p android-alerts :app:assembleDebug :app:assembleDebugAndroidTest
+          gradle --no-daemon -p upgrade-baseline/android-alerts :app:assembleDebug
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          working-directory: android-alerts
+          disable-animations: true
+          script: bash ci-upgrade-tests.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-upgrade-api-${{ matrix.api }}
+          path: upgrade-evidence
+          retention-days: 14
   publish:
-    needs: [apk, device-tests]
+    needs: [apk, device-tests, upgrade-compatibility]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:

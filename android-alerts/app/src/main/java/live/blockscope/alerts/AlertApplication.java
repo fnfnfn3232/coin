@@ -11,6 +11,7 @@ public final class AlertApplication extends Application {
         super.onCreate();
         AlertNotifications.channels(this);
         initializeFirebase();
+        RegistrationWorker.reconcile(this);
     }
     public synchronized boolean initializeFirebase() {
         try {

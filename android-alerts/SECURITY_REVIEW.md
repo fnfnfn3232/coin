@@ -1,8 +1,13 @@
-# App Review: 1.0.7
+# App Review: 1.0.8
 
 Scope: Android app source, manifest, update publication boundary and resolved runtime dependency inventory. This is a code review and regression check, not a guarantee of absence of vulnerabilities or a penetration test of the owner's phone.
 
 ## Fixes
+
+- An install click no longer gets silently ignored because background synchronization is busy. File verification is isolated from potentially slow network work and does not launch an installer after the activity leaves the foreground.
+- Pairing/clear/registration acknowledgment are guarded atomically. A pending unacknowledged registration is reconciled after process restart without resetting user settings.
+- Old verification failures cannot erase the metadata of a newer ready APK. Update request ordering and completion prompts no longer depend on wall-clock direction. Identical WorkInfo emissions do not repeatedly rebuild the UI.
+- Actual FCM receipt is distinguished from Android notification posting. Channel-blocked, permission-blocked and expired notifications are not reported as posted. OS posting does not prove visible display or user attention.
 
 - Serialized registration requests no longer discard a preference or token change arriving during an active request. Acknowledged revisions coalesce queued requests without hiding a newer change. Session checks prevent a previous device pairing from acknowledging a new pairing.
 - Unauthorized registration and update downloads stop retrying as ordinary network failures.
@@ -24,3 +29,5 @@ Scope: Android app source, manifest, update publication boundary and resolved ru
 - Emulator tests cover real/test styling, text contrast in both themes, update prompts and inline controls, false APK metadata rejection, credential storage, registration revisions, non-exported services, backup/cleartext settings, overlays and existing history migration.
 - Server regression tests cover native authentication, private release access, signer pinning, rollback/race protection and push isolation.
 - The signed build emits `release-runtime.json`. Advisory checks of this inventory are point-in-time checks; absence of a published match is not proof that a dependency is vulnerability-free.
+- A separate upgrade matrix installs the pinned 1.0.7 debug app, seeds synthetic state, overwrites it with the current app without uninstalling, reboots, and checks credentials, settings, history and duplicate suppression on Android API 26 and 35. CI debug signing is not confused with the production signing identity; the latter is pinned and checked independently.
+- Physical Galaxy S23 push delivery under Doze, force-stop behavior, OEM battery settings and long-duration power use are not established by these emulator tests. No live production alert sends or production fault injection are performed.

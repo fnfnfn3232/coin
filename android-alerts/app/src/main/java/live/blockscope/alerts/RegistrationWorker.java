@@ -21,6 +21,13 @@ public final class RegistrationWorker extends Worker {
         AlertPrefs prefs = new AlertPrefs(context);
         if (prefs.token().isEmpty()) return;
         prefs.requestRegistration();
+        enqueuePending(context);
+    }
+    static void reconcile(Context context) {
+        AlertPrefs prefs = new AlertPrefs(context);
+        if (!prefs.token().isEmpty() && prefs.registrationRequested() != prefs.registrationAck()) enqueuePending(context);
+    }
+    private static void enqueuePending(Context context) {
         WorkManager.getInstance(context).enqueueUniqueWork("native-push-registration", ExistingWorkPolicy.APPEND_OR_REPLACE,
             new OneTimeWorkRequest.Builder(RegistrationWorker.class).setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build());
@@ -35,7 +42,7 @@ public final class RegistrationWorker extends Worker {
         try {
             String token = Tasks.await(FirebaseMessaging.getInstance().getToken(), 25, TimeUnit.SECONDS);
             new AlertApi(context).request("device", new JSONObject().put("fcmToken", token).put("listings", prefs.enabled("listings")).put("chains", prefs.enabled("chains")), true);
-            if (device.equals(prefs.token())) prefs.registrationAck(revision);
+            prefs.acknowledgeRegistration(revision, device);
             return Result.success();
         } catch (Exception error) { return "native_unauthorized".equals(error.getMessage()) || getRunAttemptCount() >= 8 ? Result.failure() : Result.retry(); }
     }

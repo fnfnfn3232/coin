@@ -32,8 +32,27 @@ final class AlertNotifications {
         return (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
             && context.getSystemService(NotificationManager.class).areNotificationsEnabled();
     }
-    static void show(Context context, AlertStore.Row row, long expiresAt) {
-        if (!allowed(context) || expiresAt <= System.currentTimeMillis()) return;
+    static String blockedReason(Context context, String kind, long expiresAt) {
+        if (expiresAt <= System.currentTimeMillis()) return "expired";
+        if (!allowed(context)) return "permission_blocked";
+        return channelBlocked(context, "listing".equals(kind) ? LISTINGS : CHAINS) ? "channel_blocked" : "";
+    }
+    static boolean channelBlocked(Context context, String id) {
+        NotificationChannel channel = context.getSystemService(NotificationManager.class).getNotificationChannel(id);
+        return channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
+    }
+    static String outcomeText(String result) {
+        if ("posted".equals(result)) return "안드로이드에 알림 게시됨 · 화면 노출 여부와는 다릅니다.";
+        if ("permission_blocked".equals(result)) return "앱 알림 권한 또는 전체 알림이 꺼져 있습니다.";
+        if ("channel_blocked".equals(result)) return "해당 알림 채널이 꺼져 있습니다.";
+        if ("expired".equals(result)) return "유효 시간이 지난 알림은 게시하지 않았습니다.";
+        if ("failed".equals(result)) return "안드로이드에 알림을 게시하지 못했습니다.";
+        return "아직 게시 기록이 없습니다.";
+    }
+    static String show(Context context, AlertStore.Row row, long expiresAt) {
+        String blocked = blockedReason(context, row.kind, expiresAt);
+        if (!blocked.isEmpty()) return blocked;
+        try {
         Intent intent = new Intent(context, MainActivity.class).putExtra("alertId", row.id).setData(Uri.parse("blockscope-alert://" + row.id));
         PendingIntent click = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         boolean preview = new AlertPrefs(context).enabled("preview");
@@ -56,6 +75,8 @@ final class AlertNotifications {
             .setPublicVersion(hidden.build()).setContentIntent(click).addAction(android.R.drawable.ic_menu_view, "크게 보기", click).setAutoCancel(true).setOnlyAlertOnce(true)
             .setTimeoutAfter(expiresAt - System.currentTimeMillis());
         context.getSystemService(NotificationManager.class).notify(row.id, 0, notification.build());
+        return "posted";
+        } catch (RuntimeException error) { return "failed"; }
     }
     private static void emphasize(SpannableString text, int start, int end, float scale) {
         text.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

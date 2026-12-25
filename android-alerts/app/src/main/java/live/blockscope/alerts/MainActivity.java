@@ -56,8 +56,9 @@ import org.json.JSONObject;
 public final class MainActivity extends AppCompatActivity {
     private static final int ALERTS = 101, STATUS = 102, SETTINGS = 103, REFRESH = 104;
     private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private final ExecutorService files = Executors.newSingleThreadExecutor();
     private LinearLayout content; private TextView feedback; private ProgressBar progress; private AlertPrefs prefs;
-    private int selected = ALERTS; private String filter = ""; private boolean busy; private JSONObject serverStatus;
+    private int selected = ALERTS; private String filter = ""; private boolean busy, installing; private JSONObject serverStatus;
     private long lastRefresh; private String openedAlert; private boolean resumed; private AppCompatDialog alertDialog;
     private ScrollView scroller; private WorkInfo updateWork; private boolean updateRequested;
     private boolean manualUpdatePrompt; private long manualUpdateAfter;
@@ -75,7 +76,7 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state); prefs = new AlertPrefs(this);
-        if (state != null) { selected = state.getInt("selected", ALERTS); filter = state.getString("filter", ""); manualUpdatePrompt = state.getBoolean("manualUpdatePrompt"); manualUpdateAfter = state.getLong("manualUpdateAfter"); }
+        if (state != null) { selected = state.getInt("selected", ALERTS); filter = state.getString("filter", ""); manualUpdatePrompt = state.getBoolean("manualUpdatePrompt"); manualUpdateAfter = state.getLong("manualUpdateCompletion"); }
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(color(R.color.surface));
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> { Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets; });
         MaterialToolbar toolbar = new MaterialToolbar(this); toolbar.setTitle(R.string.app_name); toolbar.setTitleTextColor(color(R.color.ink)); toolbar.setBackgroundColor(color(R.color.panel));
@@ -94,7 +95,9 @@ public final class MainActivity extends AppCompatActivity {
         navigation.setSelectedItemId(selected); navigation.setOnItemSelectedListener(item -> { selected = item.getItemId(); render(); return true; }); root.addView(navigation);
         setContentView(root); render(); openIntent(getIntent());
         WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData(UpdateWorker.CHECK).observe(this, rows -> {
-            updateWork = UpdateWorker.latest(rows); updateRequested = false; renderUpdate();
+            WorkInfo next = UpdateWorker.latest(rows);
+            if (java.util.Objects.equals(updateWork, next)) return;
+            updateWork = next; updateRequested = false; renderUpdate();
         });
     }
     @Override protected void onResume() { super.onResume(); resumed = true; render(); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && System.currentTimeMillis() - lastRefresh > 30000) refresh(); maybePromptUpdate(); }
@@ -102,8 +105,8 @@ public final class MainActivity extends AppCompatActivity {
     @Override protected void onStart() { super.onStart(); IntentFilter filter = new IntentFilter(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED"); filter.addAction(UpdateWorker.ACTION); ContextCompat.registerReceiver(this, incoming, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
     @Override protected void onStop() { unregisterReceiver(incoming); super.onStop(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); openIntent(intent); }
-    @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); state.putBoolean("manualUpdatePrompt", manualUpdatePrompt); state.putLong("manualUpdateAfter", manualUpdateAfter); super.onSaveInstanceState(state); }
-    @Override protected void onDestroy() { if (updateDialog != null) updateDialog.dismiss(); if (alertDialog != null) alertDialog.dismiss(); network.shutdown(); super.onDestroy(); }
+    @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); state.putBoolean("manualUpdatePrompt", manualUpdatePrompt); state.putLong("manualUpdateCompletion", manualUpdateAfter); super.onSaveInstanceState(state); }
+    @Override protected void onDestroy() { if (updateDialog != null) updateDialog.dismiss(); if (alertDialog != null) alertDialog.dismiss(); network.shutdown(); files.shutdown(); super.onDestroy(); }
     private void openIntent(Intent intent) {
         if (intent.getBooleanExtra("openUpdate", false)) { intent.removeExtra("openUpdate"); selected = SETTINGS; manualUpdatePrompt = true; manualUpdateAfter = 0; renderUpdate(); return; }
         String id = intent.getStringExtra("alertId");
@@ -165,9 +168,16 @@ public final class MainActivity extends AppCompatActivity {
         label("상장 알림", prefs.enabled("listings") ? "수신" : "중지"); label("체인 중단 알림", prefs.enabled("chains") ? "수신" : "중지");
         label("마지막 자료 동기화", time(prefs.lastSync()));
         label("마지막 실제 푸시 수신", time(prefs.lastPushAt()));
+        label("마지막 알림 게시", time(prefs.lastNotificationAt()));
+        label("알림 게시 상태", AlertNotifications.outcomeText(prefs.notificationOutcome()));
+        label("상장 알림 채널", channelEnabled(AlertNotifications.LISTINGS) ? "켜짐" : "꺼짐");
+        label("체인 알림 채널", channelEnabled(AlertNotifications.CHAINS) ? "켜짐" : "꺼짐");
         if (serverStatus != null && !serverStatus.optString("error").isEmpty()) label("푸시 상태", errorText(serverStatus.optString("error")));
         addCommand("연결 다시 확인", android.R.drawable.ic_popup_sync, this::refresh);
         if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
+    }
+    private boolean channelEnabled(String id) {
+        return !AlertNotifications.channelBlocked(this, id);
     }
     private void toggle(String title, String key, boolean remote) {
         SwitchMaterial control = new SwitchMaterial(this); control.setText(title); control.setTextColor(color(R.color.ink)); control.setTextSize(15); control.setMinHeight(dp(56)); control.setChecked(prefs.enabled(key));
@@ -200,7 +210,7 @@ public final class MainActivity extends AppCompatActivity {
         if (ready != null) {
             MaterialButton install = new MaterialButton(this); install.setText(ready.versionName + " 업데이트 설치"); install.setTextSize(17); install.setAllCaps(false); install.setLetterSpacing(0);
             install.setIconResource(android.R.drawable.stat_sys_download_done); install.setMinHeight(dp(56)); install.setCornerRadius(dp(6)); install.setTag("update-install");
-            install.setOnClickListener(view -> installUpdate()); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(8); content.addView(install, params);
+            install.setEnabled(!installing); install.setOnClickListener(view -> installUpdate()); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(8); content.addView(install, params);
         }
     }
     private void renderUpdate() {
@@ -212,7 +222,7 @@ public final class MainActivity extends AppCompatActivity {
     private void maybePromptUpdate() {
         if (!manualUpdatePrompt || !resumed || updateRequested || isFinishing() || isDestroyed() || updateDialog != null || alertDialog != null) return;
         if (updateWork != null && !updateWork.getState().isFinished()) return;
-        if (prefs.updateCheckedAt() <= manualUpdateAfter) return;
+        if (manualUpdateAfter > 0 ? prefs.updateCompletion() < manualUpdateAfter : prefs.updateCheckedAt() <= 0) return;
         AppUpdates.Release ready = AppUpdates.ready(this); manualUpdatePrompt = false;
         if (ready == null) return;
         View install = content.findViewWithTag("update-install");
@@ -249,10 +259,10 @@ public final class MainActivity extends AppCompatActivity {
     private void checkUpdate() {
         if (prefs.token().isEmpty()) { pairDialog(); return; }
         boolean retry = updateWork != null && updateWork.getState() == WorkInfo.State.ENQUEUED && updateWork.getRunAttemptCount() > 0;
-        manualUpdatePrompt = true; manualUpdateAfter = prefs.updateCheckedAt(); updateRequested = true; feedback("", false); renderUpdate();
+        manualUpdatePrompt = true; manualUpdateAfter = prefs.updateCompletion() + 1; updateRequested = true; feedback("", false); renderUpdate();
         Operation operation = UpdateWorker.check(this, retry);
         if (operation != null) operation.getResult().addListener(() -> {
-            try { operation.getResult().get(); }
+            try { operation.getResult().get(); updateRequested = false; renderUpdate(); }
             catch (Exception error) { manualUpdatePrompt = false; updateRequested = false; renderUpdate(); feedback("업데이트 확인을 시작하지 못했습니다. 다시 눌러 주세요.", true); }
         }, ContextCompat.getMainExecutor(this));
         else { manualUpdatePrompt = false; updateRequested = false; renderUpdate(); }
@@ -320,7 +330,7 @@ public final class MainActivity extends AppCompatActivity {
                     UpdateWorker.cancel(this);
                     stopService(new Intent(this, AlertOverlayService.class));
                     if (prefs.firebase() != null) { FirebaseMessaging.getInstance().setAutoInitEnabled(false); FirebaseMessaging.getInstance().deleteToken(); }
-                    prefs.clear(); serverStatus = null;
+                    prefs.clear(); serverStatus = null; manualUpdatePrompt = false; manualUpdateAfter = 0;
                     runOnUiThread(() -> { busy(false); feedback("기기 연결을 해제했습니다.", false); render(); });
                 } catch (Exception error) { runOnUiThread(() -> { busy(false); feedback(errorText(error.getMessage()), true); }); }
             });
@@ -338,7 +348,7 @@ public final class MainActivity extends AppCompatActivity {
         dialog.setOnDismissListener(ignored -> { if (alertDialog == dialog) { alertDialog = null; openedAlert = null; if (!isFinishing() && !isDestroyed()) maybePromptUpdate(); } });
     }
     private void installUpdate() {
-        if (busy) return;
+        if (installing) return;
         AppUpdates.Release release = AppUpdates.ready(this);
         if (release == null) { checkUpdate(); return; }
         if (!getPackageManager().canRequestPackageInstalls()) {
@@ -346,23 +356,25 @@ public final class MainActivity extends AppCompatActivity {
             catch (Exception error) { feedback("휴대폰의 앱 설치 권한을 확인해 주세요.", true); }
             return;
         }
-        busy(true);
-        network.execute(() -> {
+        installing(true); feedback("설치 파일을 검증하고 있습니다.", false);
+        files.execute(() -> {
             try {
                 java.io.File file = AppUpdates.file(this, release);
                 AppUpdates.verify(this, file, release, BuildConfig.VERSION_CODE);
                 runOnUiThread(() -> {
-                    busy(false);
+                    installing(false);
+                    if (!resumed || isFinishing() || isDestroyed()) return;
                     try {
                         Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".updates", file);
                         Intent install = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         install.setClipData(android.content.ClipData.newRawUri("APK update", uri)); startActivity(install);
                     } catch (Exception error) { feedback("휴대폰의 업데이트 설치 화면을 열지 못했습니다.", true); }
                 });
-            } catch (Exception error) { runOnUiThread(() -> { busy(false); prefs.readyUpdate(null); feedback("설치 파일 검증에 실패했습니다. 업데이트를 다시 확인해 주세요.", true); render(); }); }
+            } catch (Exception error) { runOnUiThread(() -> { installing(false); prefs.clearReadyUpdate(release.sha256); feedback("설치 파일 검증에 실패했습니다. 업데이트를 다시 확인해 주세요.", true); renderUpdate(); }); }
         });
     }
-    private void busy(boolean value) { if (isFinishing() || isDestroyed()) return; busy = value; progress.setVisibility(value ? View.VISIBLE : View.GONE); }
+    private void busy(boolean value) { if (isFinishing() || isDestroyed()) return; busy = value; progress.setVisibility(busy || installing ? View.VISIBLE : View.GONE); }
+    private void installing(boolean value) { if (isFinishing() || isDestroyed()) return; installing = value; progress.setVisibility(busy || installing ? View.VISIBLE : View.GONE); }
     private void feedback(String message, boolean error) { if (isFinishing() || isDestroyed()) return; feedback.setText(message); feedback.setTextColor(color(error ? R.color.danger : R.color.muted)); feedback.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE); }
     private String errorText(String code) {
         if ("native_pair_expired".equals(code)) return "연결 코드가 만료됐거나 이미 사용됐습니다.";

@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import org.json.JSONObject;
 
 final class AlertPrefs {
-    private static final Object REGISTRATION_LOCK = new Object();
+    private static final Object STATE_LOCK = new Object();
     private final SharedPreferences prefs;
     AlertPrefs(Context context) { prefs = context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE); }
     private SecretKey key() throws Exception {
@@ -25,14 +25,14 @@ final class AlertPrefs {
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
         return generator.generateKey();
     }
-    synchronized void pair(JSONObject result) throws Exception {
+    void pair(JSONObject result) throws Exception { synchronized (STATE_LOCK) {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key());
         cipher.updateAAD(BuildConfig.APPLICATION_ID.getBytes(StandardCharsets.UTF_8));
         JSONObject encrypted = new JSONObject().put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
             .put("value", Base64.encodeToString(cipher.doFinal(result.getString("token").getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP));
         prefs.edit().putString("secret", encrypted.toString()).putString("firebase", result.getJSONObject("firebase").toString()).remove("registrationAck").commit();
-    }
-    synchronized String token() {
+    } }
+    String token() { synchronized (STATE_LOCK) {
         try {
             JSONObject encrypted = new JSONObject(prefs.getString("secret", ""));
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -40,30 +40,47 @@ final class AlertPrefs {
             cipher.updateAAD(BuildConfig.APPLICATION_ID.getBytes(StandardCharsets.UTF_8));
             return new String(cipher.doFinal(Base64.decode(encrypted.getString("value"), Base64.NO_WRAP)), StandardCharsets.UTF_8);
         } catch (Exception ignored) { return ""; }
-    }
+    } }
     JSONObject firebase() { try { return new JSONObject(prefs.getString("firebase", "")); } catch (Exception ignored) { return null; } }
     boolean enabled(String kind) { return prefs.getBoolean(kind, true); }
     boolean largePopupEnabled() { return prefs.getBoolean("largePopup", false); }
     void largePopupEnabled(boolean value) { prefs.edit().putBoolean("largePopup", value).apply(); }
     void enabled(String kind, boolean value) { prefs.edit().putBoolean(kind, value).apply(); }
-    long requestRegistration() { synchronized (REGISTRATION_LOCK) { long next = prefs.getLong("registrationRequested", 0) + 1; prefs.edit().putLong("registrationRequested", next).apply(); return next; } }
+    long requestRegistration() { synchronized (STATE_LOCK) { long next = prefs.getLong("registrationRequested", 0) + 1; prefs.edit().putLong("registrationRequested", next).apply(); return next; } }
     long registrationRequested() { return prefs.getLong("registrationRequested", 0); }
     long registrationAck() { return prefs.getLong("registrationAck", -1); }
     void registrationAck(long revision) { prefs.edit().putLong("registrationAck", revision).apply(); }
+    boolean acknowledgeRegistration(long revision, String device) { synchronized (STATE_LOCK) {
+        if (device.isEmpty() || !device.equals(token())) return false;
+        prefs.edit().putLong("registrationAck", revision).apply(); return true;
+    } }
     long lastSync() { return prefs.getLong("lastSync", 0); }
     void synced() { prefs.edit().putLong("lastSync", System.currentTimeMillis()).apply(); }
     long lastPushAt() { return prefs.getLong("lastPushAt", 0); }
     void pushReceived() { prefs.edit().putLong("lastPushAt", System.currentTimeMillis()).apply(); }
+    long lastNotificationAt() { return prefs.getLong("lastNotificationAt", 0); }
+    String notificationOutcome() { return prefs.getString("notificationOutcome", ""); }
+    void notificationAttempt(String result) {
+        SharedPreferences.Editor change = prefs.edit().putString("notificationOutcome", result);
+        if ("posted".equals(result)) change.putLong("lastNotificationAt", System.currentTimeMillis()); change.apply();
+    }
     long updateCheckedAt() { return prefs.getLong("updateCheckedAt", 0); }
     String updateError() { return prefs.getString("updateError", ""); }
     String updateResult() { return prefs.getString("updateResult", ""); }
     String updateVersion() { return prefs.getString("updateVersion", ""); }
     int updateCheckedBuild() { return prefs.getInt("updateCheckedBuild", 0); }
+    long updateCompletion() { return prefs.getLong("updateCompletion", 0); }
     JSONObject readyUpdate() { try { return new JSONObject(prefs.getString("readyUpdate", "")); } catch (Exception ignored) { return null; } }
-    void updateChecked(String result, String error, String version) {
+    void updateChecked(String result, String error, String version) { synchronized (STATE_LOCK) {
         prefs.edit().putLong("updateCheckedAt", System.currentTimeMillis()).putString("updateResult", result)
-            .putString("updateError", error).putString("updateVersion", version).putInt("updateCheckedBuild", BuildConfig.VERSION_CODE).apply();
-    }
-    void readyUpdate(JSONObject release) { prefs.edit().putString("readyUpdate", release == null ? "" : release.toString()).apply(); }
-    void clear() { prefs.edit().clear().commit(); }
+            .putString("updateError", error).putString("updateVersion", version).putInt("updateCheckedBuild", BuildConfig.VERSION_CODE)
+            .putLong("updateCompletion", updateCompletion() + 1).apply();
+    } }
+    void readyUpdate(JSONObject release) { synchronized (STATE_LOCK) { prefs.edit().putString("readyUpdate", release == null ? "" : release.toString()).apply(); } }
+    boolean clearReadyUpdate(String digest) { synchronized (STATE_LOCK) {
+        JSONObject current = readyUpdate();
+        if (current == null || !digest.equals(current.optString("sha256"))) return false;
+        prefs.edit().remove("readyUpdate").apply(); return true;
+    } }
+    void clear() { synchronized (STATE_LOCK) { prefs.edit().clear().commit(); } }
 }
