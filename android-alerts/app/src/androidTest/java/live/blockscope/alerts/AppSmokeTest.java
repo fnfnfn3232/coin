@@ -95,6 +95,41 @@ public class AppSmokeTest {
         }
         try (AlertStore store = new AlertStore(context)) { assertFalse(store.claimPush(store.find(id))); }
     }
+    @Test public void updateResultsAreVisibleBesideTheCheckButton() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext(); AlertPrefs prefs = new AlertPrefs(context); prefs.clear();
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            onView(withId(103)).perform(click());
+            onView(withText("업데이트 확인")).perform(scrollTo());
+            onView(withText("업데이트를 확인하려면 기기를 연결해 주세요.")).check(matches(isDisplayed()));
+            try {
+                prefs.pair(new JSONObject().put("token", "synthetic-update-ui-token").put("firebase", new JSONObject()));
+                prefs.enabled("updates", false);
+                prefs.updateChecked("latest", "", BuildConfig.VERSION_NAME);
+                activity.onActivity(screen -> screen.sendBroadcast(new android.content.Intent(UpdateWorker.ACTION).setPackage(context.getPackageName())));
+                waitForUpdateStatus(activity, "최신 버전입니다. (현재 " + BuildConfig.VERSION_NAME + ")");
+                onView(withText("최신 버전입니다. (현재 " + BuildConfig.VERSION_NAME + ")")).perform(scrollTo()).check(matches(isDisplayed()));
+                screenshot("updates-latest-result");
+                prefs.updateChecked("error", "native_update_verification_failed", "1.0.7");
+                activity.onActivity(screen -> screen.sendBroadcast(new android.content.Intent(UpdateWorker.ACTION).setPackage(context.getPackageName())));
+                waitForUpdateStatus(activity, "설치 파일 검증에 실패했습니다. 다시 확인해 주세요.");
+                onView(withText("설치 파일 검증에 실패했습니다. 다시 확인해 주세요.")).perform(scrollTo()).check(matches(isDisplayed()));
+                screenshot("updates-error-result");
+                onView(withText("업데이트 확인")).perform(scrollTo()).check(matches(isDisplayed()));
+            } finally { prefs.clear(); }
+        }
+    }
+    private void waitForUpdateStatus(ActivityScenario<MainActivity> activity, String expected) {
+        java.util.concurrent.atomic.AtomicBoolean matched = new java.util.concurrent.atomic.AtomicBoolean();
+        long until = android.os.SystemClock.elapsedRealtime() + 5000;
+        while (!matched.get() && android.os.SystemClock.elapsedRealtime() < until) {
+            activity.onActivity(screen -> {
+                android.widget.TextView status = screen.getWindow().getDecorView().findViewWithTag("app-update-status");
+                matched.set(status != null && expected.contentEquals(status.getText()));
+            });
+            if (!matched.get()) android.os.SystemClock.sleep(50);
+        }
+        assertTrue("Update completion must replace the pending status", matched.get());
+    }
     @Test public void updaterChecksActualPackageSignerVersionAndPrivateFileScope() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         File apk = new File(context.getApplicationInfo().sourceDir);

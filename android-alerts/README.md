@@ -24,6 +24,8 @@ Paired devices check on opening the app (at most once per hour) and in a network
 
 The first in-app installation may require enabling installation from this app in Android settings. The app never disables Play Protect or Samsung security controls, and it does not promise silent installation: the standard system installation confirmation remains under the owner's control.
 
+Version 1.0.6 observes the actual unique WorkManager check in Settings: queued/network wait, checking, downloading, verification, latest, unavailable, retry and error are distinct. The installed version, last queried server version and completion time remain visible next to the check and install buttons. A downloaded APK is explicitly not an installed update. Disabling automatic checks only cancels the periodic trigger, not a manually requested check. Failed checks can be retried without waiting for the background backoff; active downloads remain deduplicated. Old results are not presented as a fresh latest-version check after installing a different build.
+
 After both the signed build and emulator tests pass, the existing Android workflow publishes the verified release to a private R2 prefix using short-lived GitHub OIDC. Only that main-branch Android workflow can publish. Unregistered and revoked devices cannot read either the release manifest or APK. The server prevents rollback and manifest races; in-app download links are never public. Increment `versionCode` and `versionName` for each functional app release. Keep the approved signing identity unchanged.
 
 ## Notification Display

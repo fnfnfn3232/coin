@@ -14,6 +14,20 @@ import org.json.JSONObject;
 
 final class AppUpdates {
     static final long MAX_BYTES = 20L * 1024 * 1024;
+    static String activeStatus(String phase, String version) {
+        if ("downloading".equals(phase)) return version + " 설치 파일 다운로드 중입니다.";
+        if ("verifying".equals(phase)) return version + " 설치 파일을 검증하고 있습니다.";
+        return "서버에서 새 버전을 확인하고 있습니다.";
+    }
+    static String completedStatus(String result, String version, String error) {
+        if ("native_update_verification_failed".equals(error)) return "설치 파일 검증에 실패했습니다. 다시 확인해 주세요.";
+        if ("native_unauthorized".equals(error)) return "기기 연결이 해제됐습니다. 다시 연결해 주세요.";
+        if (!error.isEmpty()) return "업데이트 확인 또는 다운로드에 실패했습니다. 다시 확인해 주세요.";
+        if ("latest".equals(result)) return "최신 버전입니다. (현재 " + BuildConfig.VERSION_NAME + ")";
+        if ("ready".equals(result)) return version + " 다운로드 완료 · 아직 설치되지 않았습니다.";
+        if ("unavailable".equals(result)) return "서버에 게시된 업데이트 정보가 없습니다.";
+        return "아직 새 버전 여부를 확인하지 않았습니다.";
+    }
     static final class Release {
         final int versionCode; final long size; final String versionName, sha256, certificateSha256; final JSONObject json;
         Release(JSONObject value) throws Exception {

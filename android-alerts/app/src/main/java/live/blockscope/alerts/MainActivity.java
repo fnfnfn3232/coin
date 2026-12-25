@@ -33,6 +33,8 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.work.WorkManager;
+import androidx.work.WorkInfo;
+import androidx.work.Operation;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
@@ -57,8 +59,9 @@ public final class MainActivity extends AppCompatActivity {
     private LinearLayout content; private TextView feedback; private ProgressBar progress; private AlertPrefs prefs;
     private int selected = ALERTS; private String filter = ""; private boolean busy; private JSONObject serverStatus;
     private long lastRefresh; private String openedAlert; private boolean resumed; private AppCompatDialog alertDialog;
+    private ScrollView scroller; private WorkInfo updateWork; private boolean updateRequested;
     private final BroadcastReceiver incoming = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) {
-        render();
+        if (UpdateWorker.ACTION.equals(intent.getAction())) renderUpdate(); else render();
         String id = intent.getStringExtra("alertId");
         if (resumed && id != null && !intent.getBooleanExtra("overlayRequested", false) && intent.getLongExtra("expiresAt", 0) > System.currentTimeMillis()) {
             try (AlertStore store = new AlertStore(MainActivity.this)) { AlertStore.Row row = store.find(id); if (row != null) detail(row); }
@@ -79,7 +82,7 @@ public final class MainActivity extends AppCompatActivity {
         toolbar.setOnMenuItemClickListener(item -> { refresh(); return true; }); root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(60)));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); progress.setVisibility(View.GONE); root.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
         feedback = text("", 13, R.color.muted, false); feedback.setPadding(dp(20), dp(8), dp(20), dp(8)); feedback.setVisibility(View.GONE); feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(feedback);
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
+        ScrollView scroll = new ScrollView(this); scroller = scroll; scroll.setFillViewport(true);
         content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(20), dp(20), dp(20), dp(24)); scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         BottomNavigationView navigation = new BottomNavigationView(this); navigation.setBackgroundColor(color(R.color.panel));
@@ -88,6 +91,9 @@ public final class MainActivity extends AppCompatActivity {
         navigation.getMenu().add(Menu.NONE, SETTINGS, 2, R.string.nav_settings).setIcon(android.R.drawable.ic_menu_preferences);
         navigation.setSelectedItemId(selected); navigation.setOnItemSelectedListener(item -> { selected = item.getItemId(); render(); return true; }); root.addView(navigation);
         setContentView(root); render(); openIntent(getIntent());
+        WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData(UpdateWorker.CHECK).observe(this, rows -> {
+            updateWork = UpdateWorker.latest(rows); updateRequested = false; renderUpdate();
+        });
     }
     @Override protected void onResume() { super.onResume(); resumed = true; render(); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && System.currentTimeMillis() - lastRefresh > 30000) refresh(); }
     @Override protected void onPause() { resumed = false; super.onPause(); }
@@ -106,10 +112,11 @@ public final class MainActivity extends AppCompatActivity {
         if (strong) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD); return view;
     }
     private void heading(String value) { TextView view = text(value, 20, R.color.ink, true); view.setPadding(0, dp(8), 0, dp(16)); content.addView(view); }
-    private void label(String name, String value) {
+    private TextView label(String name, String value) {
         TextView title = text(name, 12, R.color.muted, false); title.setPadding(0, dp(14), 0, dp(4)); content.addView(title);
         TextView detail = text(value, 16, R.color.ink, false); detail.setTextIsSelectable(true); content.addView(detail);
         View line = new View(this); line.setBackgroundColor(color(R.color.line)); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1)); params.topMargin = dp(14); content.addView(line, params);
+        return detail;
     }
     private MaterialButton command(String title, int icon, Runnable click) {
         MaterialButton button = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle); button.setText(title); button.setAllCaps(false); button.setLetterSpacing(0); button.setCornerRadius(dp(6));
@@ -120,7 +127,7 @@ public final class MainActivity extends AppCompatActivity {
         if (content == null || isFinishing()) return;
         content.removeAllViews();
         AppUpdates.Release update = AppUpdates.ready(this);
-        if (update != null) { label("앱 업데이트", update.versionName + " 설치 준비됨"); addCommand("업데이트 설치", android.R.drawable.stat_sys_download_done, this::installUpdate); }
+        if (update != null && selected != SETTINGS) { label("앱 업데이트", update.versionName + " 설치 준비됨"); addCommand("업데이트 설치", android.R.drawable.stat_sys_download_done, this::installUpdate); }
         if (selected == SETTINGS) renderSettings(); else if (selected == STATUS) renderStatus(); else renderAlerts();
     }
     private void renderAlerts() {
@@ -178,11 +185,51 @@ public final class MainActivity extends AppCompatActivity {
         if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
         else addCommand("기기 연결 해제", android.R.drawable.ic_menu_close_clear_cancel, this::unlink);
         addCommand("저장된 알림 지우기", android.R.drawable.ic_menu_delete, () -> new MaterialAlertDialogBuilder(this).setTitle("알림 내역을 지울까요?").setMessage("휴대폰에 저장된 내역만 지워집니다.").setNegativeButton("취소", null).setPositiveButton("지우기", (dialog, which) -> { try (AlertStore store = new AlertStore(this)) { store.clear(); } render(); }).show());
-        label("앱 버전", BuildConfig.VERSION_NAME);
+        heading("앱 업데이트");
+        label("현재 설치 버전", BuildConfig.VERSION_NAME);
         toggle("앱 업데이트 자동 확인", "updates", false);
-        label("업데이트 확인 시각", time(prefs.updateCheckedAt()));
-        if (!prefs.updateError().isEmpty()) label("업데이트 상태", prefs.updateError().equals("native_update_verification_failed") ? "설치 파일 검증 실패" : "업데이트 연결 확인 필요");
-        addCommand("업데이트 확인", android.R.drawable.stat_sys_download, () -> { if (prefs.token().isEmpty()) { pairDialog(); return; } UpdateWorker.check(this); feedback("업데이트 확인 중입니다.", false); });
+        label("업데이트 상태", updateStatus()).setTag("app-update-status");
+        if (!prefs.updateVersion().isEmpty()) label("마지막 조회된 서버 버전", prefs.updateVersion());
+        label("마지막 확인 시각", time(prefs.updateCheckedAt()));
+        MaterialButton check = command("업데이트 확인", android.R.drawable.stat_sys_download, this::checkUpdate);
+        check.setEnabled(!updateRequested && (updateWork == null || updateWork.getState() != WorkInfo.State.RUNNING)); content.addView(check);
+        AppUpdates.Release ready = AppUpdates.ready(this);
+        if (ready != null) addCommand(ready.versionName + " 업데이트 설치", android.R.drawable.stat_sys_download_done, this::installUpdate);
+    }
+    private void renderUpdate() {
+        if (scroller == null || isFinishing() || isDestroyed()) return;
+        int position = scroller.getScrollY(); int view = selected; render();
+        scroller.post(() -> { if (selected == view && !isDestroyed()) scroller.scrollTo(0, position); });
+    }
+    private String updateStatus() {
+        if (prefs.token().isEmpty()) return "업데이트를 확인하려면 기기를 연결해 주세요.";
+        if (updateRequested) return "업데이트 확인을 요청하고 있습니다.";
+        if (updateWork != null) {
+            WorkInfo.State state = updateWork.getState();
+            if (state == WorkInfo.State.RUNNING) return AppUpdates.activeStatus(updateWork.getProgress().getString("phase"), updateWork.getProgress().getString("version") == null ? "" : updateWork.getProgress().getString("version"));
+            if (state == WorkInfo.State.ENQUEUED || state == WorkInfo.State.BLOCKED) return updateWork.getRunAttemptCount() > 0
+                ? "확인 또는 다운로드 실패 · 자동 재시도 대기 중입니다. 지금 다시 확인할 수도 있습니다."
+                : "확인 대기 중 · 네트워크 연결과 시스템 실행을 기다리고 있습니다.";
+            if (state == WorkInfo.State.CANCELLED) return "업데이트 확인이 취소됐습니다. 다시 확인해 주세요.";
+        }
+        JSONObject previous = prefs.readyUpdate();
+        if ("ready".equals(prefs.updateResult())) {
+            if (previous != null && previous.optInt("versionCode") <= BuildConfig.VERSION_CODE) return "설치 완료 · 현재 버전 " + BuildConfig.VERSION_NAME + ". 새 버전 여부는 다시 확인해 주세요.";
+            if (AppUpdates.ready(this) == null) return "다운로드한 설치 파일이 없습니다. 업데이트를 다시 확인해 주세요.";
+        }
+        if ("latest".equals(prefs.updateResult()) && prefs.updateCheckedBuild() != BuildConfig.VERSION_CODE) return "현재 버전 " + BuildConfig.VERSION_NAME + ". 새 버전 여부를 다시 확인해 주세요.";
+        return AppUpdates.completedStatus(prefs.updateResult(), prefs.updateVersion(), prefs.updateError());
+    }
+    private void checkUpdate() {
+        if (prefs.token().isEmpty()) { pairDialog(); return; }
+        boolean retry = updateWork != null && updateWork.getState() == WorkInfo.State.ENQUEUED && updateWork.getRunAttemptCount() > 0;
+        updateRequested = true; feedback("", false); renderUpdate();
+        Operation operation = UpdateWorker.check(this, retry);
+        if (operation != null) operation.getResult().addListener(() -> {
+            try { operation.getResult().get(); }
+            catch (Exception error) { updateRequested = false; renderUpdate(); feedback("업데이트 확인을 시작하지 못했습니다. 다시 눌러 주세요.", true); }
+        }, ContextCompat.getMainExecutor(this));
+        else { updateRequested = false; renderUpdate(); }
     }
     private void channelSettings(String channel) { startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID, channel)); }
     private void notificationPermission() {
@@ -267,7 +314,7 @@ public final class MainActivity extends AppCompatActivity {
     private void installUpdate() {
         if (busy) return;
         AppUpdates.Release release = AppUpdates.ready(this);
-        if (release == null) { UpdateWorker.check(this); feedback("업데이트를 다시 확인합니다.", false); return; }
+        if (release == null) { checkUpdate(); return; }
         if (!getPackageManager().canRequestPackageInstalls()) {
             try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
             catch (Exception error) { feedback("휴대폰의 앱 설치 권한을 확인해 주세요.", true); }

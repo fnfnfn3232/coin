@@ -10,35 +10,52 @@ import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
 import androidx.work.BackoffPolicy;
 import androidx.work.Constraints;
+import androidx.work.Data;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
+import androidx.work.Operation;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 import java.io.File;
 import java.util.concurrent.TimeUnit;
+import java.util.List;
+import androidx.work.WorkInfo;
 import org.json.JSONObject;
 
 public final class UpdateWorker extends Worker {
     static final String ACTION = BuildConfig.APPLICATION_ID + ".UPDATE_STATE";
-    private static final String CHECK = "native-app-update-check", PERIODIC = "native-app-update-periodic", CHANNEL = "app-updates-v1";
+    static final String CHECK = "native-app-update-check";
+    private static final String PERIODIC = "native-app-update-periodic", CHANNEL = "app-updates-v1", REQUEST_TAG = "update-request-";
     public UpdateWorker(@NonNull Context context, @NonNull WorkerParameters parameters) { super(context, parameters); }
     private static Constraints network() { return new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(); }
     static void schedule(Context context) {
         AlertPrefs prefs = new AlertPrefs(context);
-        if (prefs.token().isEmpty() || !prefs.enabled("updates")) { cancel(context); return; }
+        if (prefs.token().isEmpty()) { cancel(context); return; }
+        if (!prefs.enabled("updates")) { WorkManager.getInstance(context).cancelUniqueWork(PERIODIC); return; }
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
             new PeriodicWorkRequest.Builder(UpdateWorker.class, 6, TimeUnit.HOURS).addTag("native-periodic-trigger").setInitialDelay(6, TimeUnit.HOURS).setConstraints(network()).build());
         if (System.currentTimeMillis() - prefs.updateCheckedAt() >= 3600000) check(context);
     }
-    static void check(Context context) {
-        if (new AlertPrefs(context).token().isEmpty()) return;
-        WorkManager.getInstance(context).enqueueUniqueWork(CHECK, ExistingWorkPolicy.KEEP,
-            new OneTimeWorkRequest.Builder(UpdateWorker.class).setConstraints(network()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build());
+    static Operation check(Context context) { return check(context, false); }
+    static Operation check(Context context, boolean retryPending) {
+        if (new AlertPrefs(context).token().isEmpty()) return null;
+        return WorkManager.getInstance(context).enqueueUniqueWork(CHECK, retryPending ? ExistingWorkPolicy.REPLACE : ExistingWorkPolicy.KEEP,
+            new OneTimeWorkRequest.Builder(UpdateWorker.class).addTag(REQUEST_TAG + System.currentTimeMillis()).setConstraints(network()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build());
     }
+    static WorkInfo latest(List<WorkInfo> rows) {
+        WorkInfo latest = null; long newest = -1;
+        for (WorkInfo row : rows) {
+            long at = 0;
+            for (String tag : row.getTags()) if (tag.startsWith(REQUEST_TAG)) try { at = Long.parseLong(tag.substring(REQUEST_TAG.length())); } catch (NumberFormatException ignored) { }
+            if (at > newest) { newest = at; latest = row; }
+        }
+        return latest;
+    }
+    private void phase(String phase, String version) { setProgressAsync(new Data.Builder().putString("phase", phase).putString("version", version).build()); }
     static void cancel(Context context) { WorkManager manager = WorkManager.getInstance(context); manager.cancelUniqueWork(PERIODIC); manager.cancelUniqueWork(CHECK); }
     private void changed(Context context) { context.sendBroadcast(new Intent(ACTION).setPackage(context.getPackageName())); }
     private void notifyReady(Context context, AppUpdates.Release release) {
@@ -54,28 +71,34 @@ public final class UpdateWorker extends Worker {
         Context context = getApplicationContext(); AlertPrefs prefs = new AlertPrefs(context);
         if (prefs.token().isEmpty()) return Result.success();
         if (getTags().contains("native-periodic-trigger")) { if (prefs.enabled("updates")) check(context); return Result.success(); }
+        String version = "";
         try {
+            phase("checking", "");
             JSONObject result = new AlertApi(context).request("update", null, true);
-            if (!result.optBoolean("available")) { prefs.updateChecked(""); changed(context); return Result.success(); }
+            if (!result.optBoolean("available")) { prefs.updateChecked("unavailable", "", ""); changed(context); return Result.success(); }
             AppUpdates.Release release = new AppUpdates.Release(result);
-            if (release.versionCode <= BuildConfig.VERSION_CODE) { prefs.readyUpdate(null); AppUpdates.clean(context, null); prefs.updateChecked(""); changed(context); return Result.success(); }
+            version = release.versionName;
+            if (release.versionCode <= BuildConfig.VERSION_CODE) { prefs.readyUpdate(null); AppUpdates.clean(context, null); prefs.updateChecked("latest", "", version); changed(context); return Result.success(); }
             File ready = AppUpdates.file(context, release);
             boolean alreadyReady = AppUpdates.ready(context) != null && AppUpdates.ready(context).sha256.equals(release.sha256);
             if (!alreadyReady) {
+                phase("downloading", version);
                 File partial = new File(AppUpdates.directory(context), "download.part");
                 new AlertApi(context).downloadUpdate(release, partial);
+                phase("verifying", version);
                 AppUpdates.verify(context, partial, release, BuildConfig.VERSION_CODE);
                 if (ready.exists() && !ready.delete()) throw new Exception("native_update_download_failed");
                 if (!partial.renameTo(ready)) throw new Exception("native_update_download_failed");
             }
+            phase("verifying", version);
             AppUpdates.verify(context, ready, release, BuildConfig.VERSION_CODE);
             if (prefs.token().isEmpty() || isStopped()) { ready.delete(); return Result.success(); }
-            prefs.readyUpdate(release.json); prefs.updateChecked(""); AppUpdates.clean(context, ready);
+            prefs.readyUpdate(release.json); prefs.updateChecked("ready", "", version); AppUpdates.clean(context, ready);
             if (!alreadyReady) notifyReady(context, release);
             changed(context); return Result.success();
         } catch (Exception error) {
             boolean invalid = error instanceof org.json.JSONException || "native_update_verification_failed".equals(error.getMessage());
-            prefs.updateChecked(invalid ? "native_update_verification_failed" : "native_update_download_failed");
+            prefs.updateChecked("error", invalid ? "native_update_verification_failed" : "native_unauthorized".equals(error.getMessage()) ? "native_unauthorized" : "native_update_download_failed", version);
             changed(context);
             if (invalid || "native_unauthorized".equals(error.getMessage()) || isStopped()) return Result.failure();
             return getRunAttemptCount() < 3 ? Result.retry() : Result.failure();
