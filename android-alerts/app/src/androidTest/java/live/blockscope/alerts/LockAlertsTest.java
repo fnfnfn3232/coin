@@ -52,6 +52,13 @@ public class LockAlertsTest {
                 if (activity instanceof LockAlertActivity && !activity.isFinishing()) found.set(true);
         }); return found.get();
     }
+    private boolean contentOnScreen() {
+        android.view.accessibility.AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation().getUiAutomation().getRootInActiveWindow();
+        if (root == null) return false;
+        try { return context().getPackageName().contentEquals(root.getPackageName() == null ? "" : root.getPackageName())
+            && !root.findAccessibilityNodeInfosByText("시가총액").isEmpty(); }
+        finally { root.recycle(); }
+    }
     private void waitUntil(BooleanSupplier condition) {
         long until = SystemClock.elapsedRealtime() + 12000;
         while (!condition.getAsBoolean() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100);
@@ -104,7 +111,9 @@ public class LockAlertsTest {
             assertNotNull(LockAlerts.fullScreen(context(), row, System.currentTimeMillis() + 60000));
             assertEquals("posted", AlertNotifications.show(context(), row, System.currentTimeMillis() + 60000));
             waitUntil(() -> windowShowing() && context().getSystemService(android.os.PowerManager.class).isInteractive());
+            waitUntil(this::contentOnScreen);
             assertTrue("The device must remain authenticated-lock protected", keyguard.isDeviceLocked());
+            SystemClock.sleep(300);
             screenshot("lock-alert-screen-woken-still-pin-locked");
             shell("input keyevent KEYCODE_SLEEP"); waitUntil(() -> !windowShowing());
             assertTrue(keyguard.isDeviceLocked());
