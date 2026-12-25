@@ -4,12 +4,16 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 async function main() {
   const source = fs.readFileSync(path.join(__dirname, 'server-auth/cloudflare-worker.js'), 'utf8')
+    .replace('import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts, nativeDeliveryHealth } from "./native-alerts.js";', fs.readFileSync(path.join(__dirname, 'server-auth/native-alerts.js'), 'utf8'))
+    .replace('import { publishNativeRelease, nativeReleasePublisherAllowed, NATIVE_RELEASE_LIMIT } from "./native-updates.js";', fs.readFileSync(path.join(__dirname, 'server-auth/native-updates.js'), 'utf8'))
+    .replace("import { nativeUpdateResponse } from './native-updates.js';", '')
     .replace('import { WorkerEntrypoint } from "cloudflare:workers";', 'class WorkerEntrypoint {}')
     .replace('import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";', fs.readFileSync(path.join(__dirname, 'server-auth/chain-alerts.js'), 'utf8').replace('import { publicChainMonitor, monitorChainRegistry } from "./chain-monitor.js";', ''))
     .replace(/^import \{[^}]+\} from "\.\/exchange-notices\.js";/m, fs.readFileSync(path.join(__dirname, 'server-auth/exchange-notices.js'), 'utf8'))
     .replace('import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";', fs.readFileSync(path.join(__dirname, 'server-auth/fast-notices.js'), 'utf8').replace(/^import \{[^}]+\} from "\.\/exchange-notices\.js";/m, ''))
     .replace('import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";', fs.readFileSync(path.join(__dirname, 'server-auth/chain-monitor.js'), 'utf8'))
     .replace('import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";', fs.readFileSync(path.join(__dirname, 'server-auth/bithumb-audit.js'), 'utf8'))
+    .replace('import { captureNativeAlert, cancelNativeGroup, pendingNativeChains } from "./native-alerts.js";', '')
     .replace('import "../comparison-identity.js";', fs.readFileSync(path.join(__dirname, 'comparison-identity.js'), 'utf8'));
   const { marketDataForScope } = await import('data:text/javascript;base64,' + Buffer.from(source + '\nexport { marketDataForScope };').toString('base64'));
   const fixture = require('./test_market_fixture.cjs')();
