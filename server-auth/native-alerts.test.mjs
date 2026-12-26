@@ -125,6 +125,19 @@ test('Google acceptance cannot make a recovered chain eligible for history recov
   assert.equal(history.alerts.length, 1); assert.equal(history.alerts[0].expiresAt, f.now);
 });
 
+test('a rejected Google access token is evicted before the bounded delivery retry', async () => {
+  const f = await fixture(); await f.register(); let oauth = 0, sends = 0;
+  captureNativeAlert(f.storage, { sourceId: 'auth-repair', sourceGroup: 'upbit-listings', kind: 'listing', text: 'GUN/KRW', at: f.now, expiresAt: f.now + 600000 });
+  const fetcher = async (url, options) => {
+    if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'google-' + (++oauth), expires_in: 3600 });
+    sends++; assert.equal(options.headers.Authorization, 'Bearer google-' + oauth);
+    return sends === 1 ? Response.json({ error: {} }, { status: 401 }) : Response.json({ name: 'accepted' });
+  };
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now); assert.equal(oauth, 1); assert.equal(sends, 1);
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now + 1000); assert.equal(sends, 1);
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now + 60001); assert.equal(oauth, 2); assert.equal(sends, 2);
+});
+
 test('FCM delivery authenticates only with Google, targets the registered package, caches OAuth and concurrent flushes cannot send a row twice', async () => {
   const f = await fixture(); await f.register(); let oauth = 0, sends = 0;
   const fetcher = async (url, options) => {

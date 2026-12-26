@@ -76,6 +76,7 @@ final class AlertStore extends SQLiteOpenHelper {
     }
     Delivery beginDelivery(String id, long now) {
         SQLiteDatabase db = getWritableDatabase(); db.beginTransaction();
+        now = Math.max(now, System.currentTimeMillis());
         try (Cursor c = db.rawQuery("SELECT session, expires_at FROM push_claims WHERE id = ? AND state = 'pending' AND attempts < 3 AND expires_at > ? AND (lease_until <= ? OR lease_until > ?)", new String[]{id, String.valueOf(now), String.valueOf(now), String.valueOf(now + 30000)})) {
             if (!c.moveToFirst()) return null;
             Row row = find(id); if (row == null) return null;

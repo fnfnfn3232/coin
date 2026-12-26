@@ -286,6 +286,7 @@ export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Dat
         storage.sql.exec('UPDATE native_devices_v1 SET last_error = \'\' WHERE id = ?', item.device_id);
       } else {
         const result = await response.json().catch(() => ({}));
+        if (response.status === 401) nativeTokens.delete(storage);
         const unregistered = result.error?.details?.some(detail => detail.errorCode === 'UNREGISTERED');
         if (unregistered) {
           storage.sql.exec('UPDATE native_devices_v1 SET fcm_json = NULL, last_error = \'native_token_expired\' WHERE id = ?', item.device_id);
