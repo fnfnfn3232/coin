@@ -80,18 +80,26 @@ public class LockAlertsTest {
     }
     private void unlockSyntheticPin() throws Exception {
         shell("input keyevent KEYCODE_WAKEUP");
+        waitUntil(() -> context().getSystemService(android.os.PowerManager.class).isInteractive());
         shell("wm dismiss-keyguard");
-        shell("input keyevent KEYCODE_MENU");
-        shell("input swipe 540 1800 540 400 300");
-        waitUntil(() -> {
-            android.view.accessibility.AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation().getUiAutomation().getRootInActiveWindow();
-            if (root == null) return false;
-            try { return !root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/pinEntry").isEmpty(); }
-            finally { root.recycle(); }
-        });
+        long deadline = SystemClock.elapsedRealtime() + 12000, nextSwipe = SystemClock.elapsedRealtime() + 1500;
+        while (!pinEntryShowing() && SystemClock.elapsedRealtime() < deadline) {
+            if (SystemClock.elapsedRealtime() >= nextSwipe) {
+                shell("input swipe 540 1800 540 400 300");
+                nextSwipe = SystemClock.elapsedRealtime() + 2000;
+            }
+            SystemClock.sleep(100);
+        }
+        assertTrue("The synthetic PIN field must be visible before typing", pinEntryShowing());
         shell("input text 2468"); shell("input keyevent KEYCODE_ENTER");
         waitUntil(() -> !context().getSystemService(KeyguardManager.class).isDeviceLocked()
             && !context().getSystemService(KeyguardManager.class).isKeyguardLocked());
+    }
+    private boolean pinEntryShowing() {
+        android.view.accessibility.AccessibilityNodeInfo root = InstrumentationRegistry.getInstrumentation().getUiAutomation().getRootInActiveWindow();
+        if (root == null) return false;
+        try { return !root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/pinEntry").isEmpty(); }
+        finally { root.recycle(); }
     }
     @Test public void optInIsRequiredAndInvalidOrExpiredIntentsCannotShow() throws Exception {
         prepare(); AlertPrefs prefs = new AlertPrefs(context()); AlertStore.Row row = row();
@@ -142,7 +150,13 @@ public class LockAlertsTest {
             if (pin) {
                 try { unlockSyntheticPin(); }
                 catch (AssertionError error) { screenshot("synthetic-pin-cleanup-failure"); throw error; }
-                finally { shell("locksettings clear --old 2468"); }
+                finally {
+                    shell("locksettings clear --old 2468");
+                    shell("input keyevent KEYCODE_WAKEUP");
+                    waitUntil(() -> context().getSystemService(android.os.PowerManager.class).isInteractive());
+                    shell("wm dismiss-keyguard");
+                    waitUntil(() -> !context().getSystemService(KeyguardManager.class).isKeyguardLocked());
+                }
             }
             shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard");
         }
