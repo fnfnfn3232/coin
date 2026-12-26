@@ -14,7 +14,13 @@ final class AlertReadiness {
     static String network(Context context) {
         ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
         NetworkCapabilities caps = manager.getNetworkCapabilities(manager.getActiveNetwork());
-        return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? "인터넷 연결됨 · 푸시 연결 확인과는 다릅니다." : "인터넷 연결 없음 · 실시간 수신 불가";
+        return networkState(caps != null, caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+            caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED));
+    }
+    static String networkState(boolean connected, boolean internet, boolean validated) {
+        if (!connected) return "활성 네트워크 없음 · 실시간 수신 불가";
+        if (!internet) return "인터넷용 네트워크 연결 확인 필요";
+        return validated ? "인터넷 연결 검증됨 · 푸시 연결 확인과는 다릅니다." : "인터넷 연결 검증 대기 · VPN·포털·일시적 지연 확인";
     }
     static String background(Context context) {
         if (Build.VERSION.SDK_INT >= 28 && context.getSystemService(ActivityManager.class).isBackgroundRestricted()) return "백그라운드 제한됨 · 지연 가능";
