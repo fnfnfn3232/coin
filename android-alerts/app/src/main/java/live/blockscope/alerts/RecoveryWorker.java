@@ -9,6 +9,7 @@ import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
+import androidx.work.OutOfQuotaPolicy;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
@@ -31,10 +32,14 @@ public final class RecoveryWorker extends Worker {
                 .setConstraints(network()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build());
     }
     static void enqueue(Context context) {
+        enqueue(context, false);
+    }
+    static void enqueue(Context context, boolean urgent) {
         if (new AlertPrefs(context).token().isEmpty()) return;
         new AlertPrefs(context).requestRecovery();
-        WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.APPEND_OR_REPLACE,
-            new OneTimeWorkRequest.Builder(RecoveryWorker.class).setConstraints(network()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS).build());
+        OneTimeWorkRequest.Builder work = new OneTimeWorkRequest.Builder(RecoveryWorker.class).setConstraints(network()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS);
+        if (urgent && android.os.Build.VERSION.SDK_INT >= 31) work.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST);
+        WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.APPEND_OR_REPLACE, work.build());
     }
     static int recover(Context context, JSONObject response, String session) {
         if (!session.equals(AlertDelivery.session(context))) return 0;

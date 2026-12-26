@@ -8,7 +8,7 @@ import java.util.Map;
 
 public final class AlertMessagingService extends FirebaseMessagingService {
     @Override public void onNewToken(@NonNull String token) { RegistrationWorker.enqueue(this); }
-    @Override public void onDeletedMessages() { RecoveryWorker.enqueue(this); }
+    @Override public void onDeletedMessages() { RecoveryWorker.enqueue(this, true); }
     @Override public void onMessageReceived(@NonNull RemoteMessage message) {
         Map<String, String> data = message.getData();
         try {
