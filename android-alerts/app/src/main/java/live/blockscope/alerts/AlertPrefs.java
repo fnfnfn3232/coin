@@ -42,6 +42,7 @@ final class AlertPrefs {
         } catch (Exception ignored) { return ""; }
     } }
     JSONObject firebase() { try { return new JSONObject(prefs.getString("firebase", "")); } catch (Exception ignored) { return null; } }
+    boolean hasPairing() { return !prefs.getString("secret", "").isEmpty(); }
     boolean enabled(String kind) { return prefs.getBoolean(kind, true); }
     boolean largePopupEnabled() { return prefs.getBoolean("largePopup", false); }
     void largePopupEnabled(boolean value) { prefs.edit().putBoolean("largePopup", value).apply(); }
@@ -57,6 +58,8 @@ final class AlertPrefs {
     String displayHealthCode() { return prefs.getString("displayHealthCode", ""); }
     boolean displayWarningDue(String key, long now, long interval) { return reminderDue(key, now, interval, "displayWarningKey", "displayWarningAt"); }
     long displayWarningAt() { return prefs.getLong("displayWarningAt", 0); }
+    String displayWarningResult() { return prefs.getString("displayWarningResult", ""); }
+    void displayWarningResult(String result) { prefs.edit().putString("displayWarningResult", result).apply(); }
     void displayWarningPosted(String key, long now) { prefs.edit().putString("displayWarningKey", key).putLong("displayWarningAt", now).apply(); }
     boolean displayPromptDue(String key, long now) { return reminderDue(key, now, java.util.concurrent.TimeUnit.HOURS.toMillis(12), "displayPromptKey", "displayPromptAt"); }
     void displayPromptShown(String key, long now) { prefs.edit().putString("displayPromptKey", key).putLong("displayPromptAt", now).apply(); }

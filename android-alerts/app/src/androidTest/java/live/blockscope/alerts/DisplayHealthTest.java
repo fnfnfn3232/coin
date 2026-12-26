@@ -105,6 +105,14 @@ public class DisplayHealthTest {
         prefs().enabled("chains", true); DisplayHealth.check(context()); waitForWarning(true);
         assertFalse(prefs().enabled("listings"));
     }
+    @Test public void warningInspectionDoesNotDependOnCredentialDecryption() throws Exception {
+        pairSynthetic(); denyFullScreen();
+        assertTrue(context().getSharedPreferences("native-alerts", Context.MODE_PRIVATE).edit().putString("secret", "synthetic-unreadable-stored-pairing").commit());
+        assertTrue(prefs().hasPairing()); assertTrue(prefs().token().isEmpty());
+        DisplayHealth.check(context()); waitForWarning(true);
+        assertEquals("posted", prefs().displayWarningResult());
+        assertEquals("synthetic-unreadable-stored-pairing", context().getSharedPreferences("native-alerts", Context.MODE_PRIVATE).getString("secret", ""));
+    }
     @Test public void privacyBlockingWarnsWithoutExposingAnyCoinOrChangingConsent() throws Exception {
         pairSynthetic(); prefs().enabled("preview", false); DisplayHealth.check(context()); waitForWarning(true);
         assertEquals("preview", DisplayHealth.inspect(context()).code); assertNull(DisplayHealth.inspect(context()).settings(context()));

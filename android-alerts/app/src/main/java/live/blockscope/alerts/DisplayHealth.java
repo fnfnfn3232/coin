@@ -54,13 +54,15 @@ final class DisplayHealth {
             prefs.displayHealthChecked(issue.code);
             if (changed) context.sendBroadcast(new Intent(ACTION).setPackage(context.getPackageName()));
             NotificationManager manager = context.getSystemService(NotificationManager.class);
-            if (!issue.blocked() || prefs.token().isEmpty()) { manager.cancel(TAG, 0); return; }
-            if (!AlertNotifications.allowed(context)) { manager.cancel(TAG, 0); return; }
+            if (!issue.blocked() || !prefs.hasPairing()) {
+                manager.cancel(TAG, 0); prefs.displayWarningResult(issue.blocked() ? "device_unpaired" : "clear"); return;
+            }
+            if (!AlertNotifications.allowed(context)) { manager.cancel(TAG, 0); prefs.displayWarningResult("notifications_blocked"); return; }
             long now = System.currentTimeMillis();
             if (!prefs.displayWarningDue(issue.key(), now, REMINDER)) return;
             NotificationChannel channel = new NotificationChannel(CHANNEL, "알림 표시 상태 경고", NotificationManager.IMPORTANCE_HIGH);
             channel.enableVibration(true); channel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC); manager.createNotificationChannel(channel);
-            if (manager.getNotificationChannel(CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE) return;
+            if (manager.getNotificationChannel(CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE) { prefs.displayWarningResult("warning_channel_blocked"); return; }
             PendingIntent click = PendingIntent.getActivity(context, 0, open(context), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             manager.notify(TAG, 0, new NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("블록스코프 큰 알림 표시 확인 필요").setContentText(issue.message)
@@ -69,7 +71,19 @@ final class DisplayHealth {
                 .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_ERROR)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setOngoing(true).setOnlyAlertOnce(false).build());
             prefs.displayWarningPosted(issue.key(), now);
-        } catch (RuntimeException ignored) { /* A health warning must never interrupt coin delivery. */ }
+            prefs.displayWarningResult("posted");
+        } catch (RuntimeException ignored) {
+            try { new AlertPrefs(context).displayWarningResult("failed"); } catch (RuntimeException unavailable) { /* A health warning must never interrupt coin delivery. */ }
+        }
+    }
+    static String resultText(String result) {
+        if ("posted".equals(result)) return "Android에 경고 게시됨 · 화면 노출 여부와는 다릅니다.";
+        if ("notifications_blocked".equals(result)) return "휴대폰 알림 차단 · 앱 상단에서 경고 확인 필요";
+        if ("warning_channel_blocked".equals(result)) return "알림 표시 상태 경고 채널 차단 · 앱 상단에서 확인 필요";
+        if ("failed".equals(result)) return "경고 게시 실패 · 앱 상단 경고는 유지됩니다.";
+        if ("device_unpaired".equals(result)) return "기기 연결 전 · 앱 상단에만 경고 표시";
+        if ("clear".equals(result)) return "현재 표시 경고 없음";
+        return "아직 경고 게시 기록 없음";
     }
     private DisplayHealth() { }
 }

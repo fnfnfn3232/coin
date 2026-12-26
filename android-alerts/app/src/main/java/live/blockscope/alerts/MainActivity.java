@@ -212,6 +212,7 @@ public final class MainActivity extends AppCompatActivity {
         label("체인 알림 채널", channelEnabled(AlertNotifications.CHAINS) ? "켜짐" : "꺼짐");
         label("잠금화면 큰 알림", LockAlerts.status(this));
         label("마지막 화면 권한 점검", time(prefs.displayHealthCheckedAt()));
+        label("권한 경고 게시 상태", DisplayHealth.resultText(prefs.displayWarningResult()));
         label("마지막 전체화면 요청", time(prefs.fullScreenAttemptAt()) + "\n" + prefs.fullScreenResult());
         label("마지막 큰 창 활성화", time(prefs.lockWindowActivatedAt()));
         addCommand("표시 진단 복사", android.R.drawable.ic_menu_info_details, this::copyDisplayDiagnostics);
@@ -371,7 +372,8 @@ public final class MainActivity extends AppCompatActivity {
             + "\n실제 푸시 수신: " + time(prefs.lastPushAt()) + "\n알림 게시: " + time(prefs.lastNotificationAt())
             + "\n전체화면 요청: " + time(prefs.fullScreenAttemptAt()) + " / " + prefs.fullScreenResult()
             + "\n큰 창 활성화: " + time(prefs.lockWindowActivatedAt())
-            + "\n화면 권한 점검: " + time(prefs.displayHealthCheckedAt()) + " / " + DisplayHealth.inspect(this).code;
+            + "\n화면 권한 점검: " + time(prefs.displayHealthCheckedAt()) + " / " + DisplayHealth.inspect(this).code
+            + "\n권한 경고 게시: " + prefs.displayWarningResult();
         getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("블록스코프 표시 진단", report));
         feedback("표시 진단을 복사했습니다. 인증정보와 알림 본문은 포함하지 않습니다.", false);
     }

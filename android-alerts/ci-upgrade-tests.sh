@@ -37,6 +37,7 @@ if test "$api" -ge 34; then
     # Boot permission synchronization can undo a raw app-op change. Inject loss after boot.
     # This affects only the disposable emulator, never the owner's phone.
     adb shell am force-stop live.blockscope.alerts
+    adb shell pm grant live.blockscope.alerts android.permission.POST_NOTIFICATIONS
     adb shell appops set live.blockscope.alerts USE_FULL_SCREEN_INTENT deny
 fi
 adb shell am instrument -w -r -e class live.blockscope.alerts.UpgradeCompatibilityTest#verifyInstalledUpgrade -e upgradeStage verify live.blockscope.alerts.test/androidx.test.runner.AndroidJUnitRunner | tee "$directory/verify.txt"

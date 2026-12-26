@@ -14,7 +14,7 @@ public final class DisplayHealthWorker extends Worker {
     public DisplayHealthWorker(@NonNull Context context, @NonNull WorkerParameters params) { super(context, params); }
     static void schedule(Context context) {
         AlertPrefs prefs = new AlertPrefs(context); WorkManager manager = WorkManager.getInstance(context);
-        if (!prefs.lockPopupEnabled() || !prefs.enabled("listings") && !prefs.enabled("chains") || prefs.token().isEmpty()) {
+        if (!prefs.lockPopupEnabled() || !prefs.enabled("listings") && !prefs.enabled("chains") || !prefs.hasPairing()) {
             manager.cancelUniqueWork(WORK); DisplayHealth.check(context); return;
         }
         manager.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP,

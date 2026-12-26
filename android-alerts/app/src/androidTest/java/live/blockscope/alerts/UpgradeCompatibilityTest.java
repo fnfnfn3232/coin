@@ -47,11 +47,13 @@ public class UpgradeCompatibilityTest {
         assertTrue("Lock-screen content consent preserved", prefs.enabled("preview"));
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             assertFalse("Upgrade fixture intentionally revokes only the emulator's system access", LockAlerts.systemAllowed(context));
+            assertTrue("The warning fixture must allow ordinary notifications after reboot", AlertNotifications.allowed(context));
             assertEquals("fullscreen", context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE).getString("displayHealthCode", ""));
-            assertTrue("Upgrade startup must detect revoked access without waiting for network recovery",
+            assertTrue("Upgrade warning result: " + context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE).getString("displayWarningResult", "unknown"),
                 context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE).getLong("displayWarningAt", 0) > 0);
-            assertTrue(java.util.Arrays.stream(context.getSystemService(android.app.NotificationManager.class).getActiveNotifications())
-                .anyMatch(row -> "display-health".equals(row.getTag())));
+            long deadline = android.os.SystemClock.elapsedRealtime() + 4000;
+            while (!hasDisplayWarning(context) && android.os.SystemClock.elapsedRealtime() < deadline) android.os.SystemClock.sleep(50);
+            assertTrue(hasDisplayWarning(context));
             System.out.println("UPGRADE_SYSTEM_ACCESS_LOSS=detected_and_warned_without_regrant");
         }
         try (AlertStore store = new AlertStore(context)) {
@@ -63,5 +65,9 @@ public class UpgradeCompatibilityTest {
         assertEquals(0, context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP);
         System.out.println("UPGRADE_PRESERVED=credential,preferences,history,dedup,registration");
         System.out.println("UPGRADE_INSTALLED_VERSION=" + BuildConfig.VERSION_NAME);
+    }
+    private boolean hasDisplayWarning(Context context) {
+        return java.util.Arrays.stream(context.getSystemService(android.app.NotificationManager.class).getActiveNotifications())
+            .anyMatch(row -> "display-health".equals(row.getTag()));
     }
 }
