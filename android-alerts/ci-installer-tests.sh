@@ -36,10 +36,15 @@ for scenario in legacy-allowed session-allowed session-denied session-revoke ses
     adb shell am instrument -w -r -e class live.blockscope.alerts.InstallerTest#stageActualInstaller -e installerStage stage -e installerMethod "$method" -e expectedAllowed "$allowed" live.blockscope.alerts.test/androidx.test.runner.AndroidJUnitRunner | tee "$directory/$scenario-stage.txt"
     grep -q 'OK (1 test)' "$directory/$scenario-stage.txt"
     if test "$scenario" = session-revoke || test "$scenario" = session-grant; then
+        installer_task=$(python ci-installer-ui.py task)
+        printf '%s\n' "$installer_task" > "$directory/$scenario-system-task.txt"
         if test "$scenario" = session-revoke; then after=false; else after=true; fi
         adb shell am start -W -a android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT -d package:live.blockscope.alerts
         python ci-installer-ui.py switch "$after"
-        adb shell am instrument -w -r -e class live.blockscope.alerts.InstallerTest#returnDirectlyToAlreadyHandedOffConfirmation -e installerStage return live.blockscope.alerts.test/androidx.test.runner.AndroidJUnitRunner | tee "$directory/$scenario-return.txt"
+        # Instrumentation force-stops the target and may cancel its PendingIntents.
+        # Return to the already-running system task, as a real user would, not a new app token.
+        adb shell am task focus "$installer_task"
+        adb shell am instrument -w -r -e class live.blockscope.alerts.InstallerTest#verifyNativeConfirmationAfterPermissionChange -e installerStage return -e expectedAfter "$after" live.blockscope.alerts.test/androidx.test.runner.AndroidJUnitRunner | tee "$directory/$scenario-return.txt"
         grep -q 'OK (1 test)' "$directory/$scenario-return.txt"
     fi
     adb exec-out screencap -p > "$directory/$scenario-system-confirmation.png"

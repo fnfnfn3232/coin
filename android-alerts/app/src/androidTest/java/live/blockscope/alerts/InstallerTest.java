@@ -131,16 +131,13 @@ public class InstallerTest {
         System.out.println("INSTALLER_STAGE=awaiting_real_system_confirmation");
         // CI clicks the real system installer only after this instrumentation process exits.
     }
-    @Test public void returnDirectlyToAlreadyHandedOffConfirmation() throws Exception {
+    @Test public void verifyNativeConfirmationAfterPermissionChange() throws Exception {
         Assume.assumeTrue("return".equals(InstrumentationRegistry.getArguments().getString("installerStage")));
-        // Model returning directly to the existing system installer after changing Settings.
-        // Intentionally do not call the app's pre-handoff permission guard here.
-        Intent identity = Intent.parseUri(journal().getString("confirmationFilter", ""), 0);
-        android.app.PendingIntent existing = android.app.PendingIntent.getActivity(context(), journal().getInt("session", -1), identity,
-            android.app.PendingIntent.FLAG_NO_CREATE | android.app.PendingIntent.FLAG_IMMUTABLE);
-        assertNotNull(existing);
-        ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class);
-        activity.onActivity(a -> { try { existing.send(); } catch (Exception e) { throw new AssertionError(e); } });
+        // CI has focused the original native installer task without opening MainActivity.
+        // Do not expect an app-owned PendingIntent to survive instrumentation's force-stop.
+        assertEquals("confirmation", journal().getString("state", ""));
+        assertTrue(AppInstaller.busy(context()));
+        assertEquals(Boolean.parseBoolean(InstrumentationRegistry.getArguments().getString("expectedAfter")), LockAlerts.systemAllowed(context()));
         nativeConfirmationReady();
     }
     @Test public void verifyActualInstalledPackage() throws Exception {

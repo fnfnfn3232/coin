@@ -25,6 +25,15 @@ mode = sys.argv[1]
 deadline = time.monotonic() + 35
 while time.monotonic() < deadline:
     try:
+        if mode == "task":
+            activities = adb("shell", "dumpsys", "activity", "activities")
+            pattern = r"(?:mResumedActivity|topResumedActivity|mTopResumedActivity)\s*[:=]\s*ActivityRecord\{[^}\n]*\bcom\.(?:google\.)?android\.packageinstaller/[^}\n]*\bt(\d+)\b"
+            tasks = set(re.findall(pattern, activities))
+            if len(tasks) == 1:
+                print(tasks.pop())
+                break
+            time.sleep(0.5)
+            continue
         snapshot = nodes()
         if mode == "switch":
             desired = sys.argv[2] == "true"
