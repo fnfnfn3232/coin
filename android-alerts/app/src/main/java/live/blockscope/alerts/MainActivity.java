@@ -221,7 +221,6 @@ public final class MainActivity extends AppCompatActivity {
         addCommand("앱 배터리·백그라운드 설정", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
         addCommand("배터리 최적화 목록", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
         addCommand("백그라운드 데이터 설정", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, Uri.parse("package:" + getPackageName()))));
-        addCommand("시스템 알림·방해 금지 설정", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_NOTIFICATION_SETTINGS)));
         if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
         else addCommand("기기 연결 해제", android.R.drawable.ic_menu_close_clear_cancel, this::unlink);
         addCommand("저장된 알림 지우기", android.R.drawable.ic_menu_delete, () -> new MaterialAlertDialogBuilder(this).setTitle("알림 내역을 지울까요?").setMessage("휴대폰에 저장된 내역만 지워집니다.").setNegativeButton("취소", null).setPositiveButton("지우기", (dialog, which) -> { try (AlertStore store = new AlertStore(this)) { store.clear(); } render(); }).show());
