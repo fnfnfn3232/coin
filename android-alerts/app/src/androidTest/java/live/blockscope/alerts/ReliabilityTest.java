@@ -109,7 +109,7 @@ public class ReliabilityTest {
         shell("appops set " + context.getPackageName() + " REQUEST_INSTALL_PACKAGES allow");
         assertTrue(context.getPackageManager().canRequestPackageInstalls());
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
-            onView(withId(103)).perform(click());
+            onView(withId(R.id.nav_settings)).perform(click());
             try {
                 prefs.pair(new JSONObject().put("token", "synthetic-install-test-token").put("firebase", new JSONObject())); prefs.enabled("updates", false);
                 File original = new File(context.getApplicationInfo().sourceDir);

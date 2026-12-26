@@ -1,4 +1,2 @@
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@android:color/transparent" />
-    <foreground android:drawable="@drawable/blockscope_mark" />
-</adaptive-icon>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/blockscope_mark" android:inset="0dp" />

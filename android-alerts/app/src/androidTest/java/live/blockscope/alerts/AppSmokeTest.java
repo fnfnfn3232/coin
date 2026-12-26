@@ -86,8 +86,8 @@ public class AppSmokeTest {
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
             firstFrame(activity);
             onView(withText("알림 내역")).check(matches(isDisplayed())); screenshot("alerts-empty");
-            onView(withId(102)).perform(click()); onView(withText("서버 연결")).check(matches(isDisplayed())); screenshot("status-unpaired");
-            onView(withId(103)).perform(click()); onView(withText("알림 설정")).check(matches(isDisplayed())); screenshot("settings");
+            onView(withId(R.id.nav_status)).perform(click()); onView(withText("서버 연결")).check(matches(isDisplayed())); screenshot("status-unpaired");
+            onView(withId(R.id.nav_settings)).perform(click()); onView(withText("알림 설정")).check(matches(isDisplayed())); screenshot("settings");
             onView(withText("업데이트 확인")).perform(scrollTo()); screenshot("settings-updates");
             onView(withText("기기 연결")).perform(scrollTo(), click()); onView(withText("취소")).perform(click());
             String id = UUID.randomUUID().toString();
@@ -97,7 +97,7 @@ public class AppSmokeTest {
                 assertTrue("History synchronization cannot suppress the first push", store.claimPush(row));
                 assertFalse("Only repeated pushes are suppressed", store.claimPush(row));
             }
-            onView(withId(101)).perform(click()); onView(withText("1건")).check(matches(isDisplayed())); screenshot("alerts-record");
+            onView(withId(R.id.nav_alerts)).perform(click()); onView(withText("1건")).check(matches(isDisplayed())); screenshot("alerts-record");
             assertEquals(NotificationManager.IMPORTANCE_HIGH, context.getSystemService(NotificationManager.class).getNotificationChannel(AlertNotifications.LISTINGS).getImportance());
             assertEquals(NotificationManager.IMPORTANCE_HIGH, context.getSystemService(NotificationManager.class).getNotificationChannel(AlertNotifications.CHAINS).getImportance());
         }
@@ -120,7 +120,7 @@ public class AppSmokeTest {
     @Test public void updateResultsAreVisibleBesideTheCheckButton() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext(); AlertPrefs prefs = new AlertPrefs(context); prefs.clear();
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
-            onView(withId(103)).perform(click());
+            onView(withId(R.id.nav_settings)).perform(click());
             onView(withText("업데이트 확인")).perform(scrollTo());
             onView(withText("업데이트를 확인하려면 기기를 연결해 주세요.")).check(matches(isDisplayed()));
             try {
@@ -183,7 +183,7 @@ public class AppSmokeTest {
         AppUpdates.Release release = new AppUpdates.Release(metadata); File cached = AppUpdates.file(context, release);
         java.nio.file.Files.copy(new File(context.getApplicationInfo().sourceDir).toPath(), cached.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
-            onView(withId(103)).perform(click());
+            onView(withId(R.id.nav_settings)).perform(click());
             try {
                 prefs.pair(new JSONObject().put("token", "synthetic-ready-update-token").put("firebase", new JSONObject())); prefs.enabled("updates", false);
                 prefs.readyUpdate(metadata); prefs.updateChecked("ready", "", "99.0.0");

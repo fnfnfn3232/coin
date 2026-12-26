@@ -65,7 +65,7 @@ public class PermissionSettingsTest {
             for (String grant : new String[]{"deny", "allow"}) {
                 shell("appops set " + context().getPackageName() + " USE_FULL_SCREEN_INTENT " + grant);
                 assertEquals("The diagnostic must reflect the independent full-screen system grant", grant.equals("allow"), LockAlerts.systemAllowed(context()));
-                activity.recreate(); onView(withId(103)).perform(click());
+                activity.recreate(); onView(withId(R.id.nav_settings)).perform(click());
                 int before = launched.size(); button(FULL_SCREEN);
                 assertEquals(before + 1, launched.size());
                 destination(launched.get(before), Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
@@ -95,7 +95,7 @@ public class PermissionSettingsTest {
             }
         };
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
-            instrumentation().addMonitor(monitor); onView(withId(103)).perform(click()); button(FULL_SCREEN);
+            instrumentation().addMonitor(monitor); onView(withId(R.id.nav_settings)).perform(click()); button(FULL_SCREEN);
             assertTrue(rejected.get());
             onView(withText("전체화면 알림 설정")).check(matches(isDisplayed()));
             screenshot("permission-full-screen-fallback");
@@ -116,7 +116,7 @@ public class PermissionSettingsTest {
             }
         };
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
-            instrumentation().addMonitor(monitor); onView(withId(103)).perform(click()); button(OVERLAY);
+            instrumentation().addMonitor(monitor); onView(withId(R.id.nav_settings)).perform(click()); button(OVERLAY);
             onView(withText("다른 앱 위에 표시 설정")).check(matches(isDisplayed()));
             onView(withText("앱 설정 열기")).perform(click()); assertEquals(2, launched.size());
             destination(launched.get(0), Settings.ACTION_MANAGE_OVERLAY_PERMISSION);

@@ -83,6 +83,16 @@ public class VisualStyleTest {
         assertTrue("Keep a visible blue brand mark", blue > 1000); bitmap.recycle();
         assertEquals("블록스코프", context().getPackageManager().getApplicationLabel(context().getApplicationInfo()).toString());
     }
+    @Test public void navigationIdsCannotCollideWithGeneratedFiltersAndRestoreOldTabs() {
+        java.util.Set<Integer> navigation = java.util.Set.of(R.id.nav_alerts, R.id.nav_status, R.id.nav_settings);
+        for (int id : navigation) assertTrue("Menu IDs must be in the resource-ID range", (id & 0xff000000) != 0);
+        for (int i = 0; i < 200; i++) assertFalse(navigation.contains(View.generateViewId()));
+        assertEquals(R.id.nav_alerts, MainActivity.restoredTab(101));
+        assertEquals(R.id.nav_status, MainActivity.restoredTab(102));
+        assertEquals(R.id.nav_settings, MainActivity.restoredTab(103));
+        for (int id : navigation) assertEquals(id, MainActivity.restoredTab(id));
+        assertEquals(R.id.nav_alerts, MainActivity.restoredTab(-1));
+    }
     @Test public void dayAndNightViewsFitWithoutChangingNotificationPreferences() throws Exception {
         AlertPrefs prefs = new AlertPrefs(context()); prefs.clear();
         try (AlertStore store = new AlertStore(context())) { store.clear(); }
@@ -93,8 +103,8 @@ public class VisualStyleTest {
                 try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
                     screenshot(activity, "visual-alerts-" + suffix);
                     example(); activity.recreate(); screenshot(activity, "visual-alerts-record-" + suffix);
-                    onView(withId(102)).perform(click()); screenshot(activity, "visual-status-" + suffix);
-                    onView(withId(103)).perform(click()); screenshot(activity, "visual-settings-" + suffix);
+                    onView(withId(R.id.nav_status)).perform(click()); screenshot(activity, "visual-status-" + suffix);
+                    onView(withId(R.id.nav_settings)).perform(click()); screenshot(activity, "visual-settings-" + suffix);
                     onView(withTagValue(is("update-check"))).perform(scrollTo()); screenshot(activity, "visual-updates-" + suffix);
                 }
                 assertFalse(prefs.lockPopupEnabled()); assertFalse(prefs.largePopupEnabled()); assertTrue(prefs.enabled("listings")); assertTrue(prefs.enabled("chains"));
@@ -116,7 +126,7 @@ public class VisualStyleTest {
                 });
                 screenshot(activity, "visual-narrow-alerts");
                 example(); activity.recreate(); screenshot(activity, "visual-narrow-record");
-                onView(withId(103)).perform(click()); screenshot(activity, "visual-narrow-settings");
+                onView(withId(R.id.nav_settings)).perform(click()); screenshot(activity, "visual-narrow-settings");
                 onView(withTagValue(is("update-check"))).perform(scrollTo()); screenshot(activity, "visual-narrow-updates");
             }
         } finally { shell("settings put system font_scale " + fontScale); shell("wm size " + restore); mode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM); new AlertPrefs(context()).clear(); }

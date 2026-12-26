@@ -118,7 +118,7 @@ public class InstallerTest {
             File ready = AppUpdates.file(context, release); assertTrue(file.renameTo(ready));
             prefs.readyUpdate(release.json); prefs.updateChecked("ready", "", release.versionName);
             activity.onActivity(a -> {
-                a.findViewById(103).performClick();
+                a.findViewById(R.id.nav_settings).performClick();
                 android.view.View install = a.findViewById(android.R.id.content).findViewWithTag("update-install");
                 assertNotNull(install); assertTrue(install.performClick());
             });

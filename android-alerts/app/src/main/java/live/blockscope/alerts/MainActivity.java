@@ -56,7 +56,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class MainActivity extends AppCompatActivity {
-    private static final int ALERTS = 101, STATUS = 102, SETTINGS = 103, REFRESH = 104;
+    private static final int ALERTS = R.id.nav_alerts, STATUS = R.id.nav_status, SETTINGS = R.id.nav_settings, REFRESH = R.id.action_refresh;
+    static int restoredTab(int value) {
+        if (value == 102 || value == STATUS) return STATUS;
+        if (value == 103 || value == SETTINGS) return SETTINGS;
+        return ALERTS;
+    }
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final ExecutorService files = Executors.newSingleThreadExecutor();
     private LinearLayout content; private TextView feedback; private ProgressBar progress; private AlertPrefs prefs;
@@ -82,7 +87,7 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state); prefs = new AlertPrefs(this);
-        if (state != null) { selected = state.getInt("selected", ALERTS); filter = state.getString("filter", ""); manualUpdatePrompt = state.getBoolean("manualUpdatePrompt"); manualUpdateAfter = state.getLong("manualUpdateCompletion"); }
+        if (state != null) { selected = restoredTab(state.getInt("selected", ALERTS)); filter = state.getString("filter", ""); manualUpdatePrompt = state.getBoolean("manualUpdatePrompt"); manualUpdateAfter = state.getLong("manualUpdateCompletion"); }
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(color(R.color.surface));
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> { Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets; });
         MaterialToolbar toolbar = new MaterialToolbar(this); toolbar.setBackgroundColor(color(R.color.panel)); toolbar.setPadding(dp(8), 0, dp(4), 0);
