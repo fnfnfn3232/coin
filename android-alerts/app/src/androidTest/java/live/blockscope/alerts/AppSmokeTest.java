@@ -37,27 +37,37 @@ public class AppSmokeTest {
     @Before public void unlockTestDevice() throws Exception {
         shell("input keyevent KEYCODE_WAKEUP");
         shell("wm dismiss-keyguard");
-        shell("input keyevent KEYCODE_HOME");
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
+        while ((!context.getSystemService(android.os.PowerManager.class).isInteractive()
+            || context.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())
+            && android.os.SystemClock.elapsedRealtime() < deadline) android.os.SystemClock.sleep(50);
+        assertTrue(context.getSystemService(android.os.PowerManager.class).isInteractive());
+        assertFalse(context.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked());
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
     }
     @Rule public TestWatcher failureEvidence = new TestWatcher() {
         @Override protected void failed(Throwable error, Description test) {
-            try { screenshot("failure-" + test.getMethodName()); }
-            catch (Exception ignored) { }
+            try { screenshot("failure-" + test.getMethodName(), false); }
+            catch (Exception | AssertionError ignored) { }
         }
     };
     private void screenshot(String name) throws Exception {
+        screenshot(name, true);
+    }
+    private void screenshot(String name, boolean verifyContent) throws Exception {
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
         Bitmap bitmap = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
         assertNotNull(bitmap); assertTrue(bitmap.getWidth() >= 320); assertTrue(bitmap.getHeight() >= 600);
         int changed = 0, first = bitmap.getPixel(0, 0);
         for (int x = 0; x < bitmap.getWidth(); x += 9) for (int y = 0; y < bitmap.getHeight(); y += 9) if (bitmap.getPixel(x, y) != first) changed++;
-        assertTrue("Native screen must render actual content", changed > 100);
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         ContentValues values = new ContentValues(); values.put(MediaStore.Images.Media.DISPLAY_NAME, name + ".png");
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/png"); values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BlockscopeTests");
         Uri image = context.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values); assertNotNull(image);
         try (java.io.OutputStream file = context.getContentResolver().openOutputStream(image)) { assertNotNull(file); bitmap.compress(Bitmap.CompressFormat.PNG, 100, file); }
+        finally { bitmap.recycle(); }
+        if (verifyContent) assertTrue("Native screen must render actual content", changed > 100);
     }
     @Test public void allViewsRenderOfflineAndNotificationsDeduplicate() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
