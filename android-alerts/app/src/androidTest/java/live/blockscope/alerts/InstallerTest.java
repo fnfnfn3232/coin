@@ -53,6 +53,26 @@ public class InstallerTest {
         assertNull(AppInstaller.confirmation(context())); assertEquals("permission_changed", journal().getString("state", ""));
         assertEquals(actual, LockAlerts.systemAllowed(context())); journal().edit().clear().commit();
     }
+    @Test public void cancellationRejectsLatePlatformCallbacksAndDoesNotRevokeSystemAccess() {
+        Assume.assumeTrue(Build.VERSION.SDK_INT >= 34);
+        AppInstaller.cancel(context()); journal().edit().clear().putString("state", "preparing").putInt("session", 777)
+            .putString("nonce", "cancelled-attempt").putInt("targetVersion", 100000).putLong("startedAt", System.currentTimeMillis()).commit();
+        boolean allowed = LockAlerts.systemAllowed(context()); AppInstaller.cancel(context());
+        Intent late = new Intent(AppInstaller.RESULT).setData(android.net.Uri.parse("blockscope-install://result/777/cancelled-attempt"))
+            .putExtra(PackageInstaller.EXTRA_SESSION_ID, 777).putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_SUCCESS);
+        AppInstaller.result(context(), late);
+        assertEquals("cancelled", journal().getString("state", "")); assertFalse(journal().contains("nonce"));
+        assertFalse(AppInstaller.busy(context())); assertEquals(allowed, LockAlerts.systemAllowed(context())); journal().edit().clear().commit();
+    }
+    @Test public void cancellationBeforeVerificationInvalidatesQueuedInstallation() throws Exception {
+        Assume.assumeTrue(Build.VERSION.SDK_INT >= 34);
+        AppInstaller.cancel(context()); journal().edit().clear().commit(); long revision = AppInstaller.cancellationRevision(context());
+        AppInstaller.cancel(context());
+        AppUpdates.Release release = new AppUpdates.Release(new JSONObject().put("packageName", BuildConfig.APPLICATION_ID)
+            .put("versionCode", 100000).put("versionName", "99.0.0").put("size", 1024).put("sha256", "0".repeat(64)).put("certificateSha256", "0".repeat(64)));
+        Exception failure = assertThrows(Exception.class, () -> AppInstaller.start(context(), new File(context().getCacheDir(), "absent.apk"), release, revision));
+        assertEquals("install_cancelled", failure.getMessage()); assertFalse(AppInstaller.busy(context())); assertFalse(journal().contains("session")); journal().edit().clear().commit();
+    }
     private AppUpdates.Release release(File file) throws Exception {
         android.content.pm.PackageInfo info = context().getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
         assertNotNull(info); byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(info.signingInfo.getApkContentsSigners()[0].toByteArray());
@@ -65,6 +85,7 @@ public class InstallerTest {
         Context context = context(); AlertPrefs prefs = new AlertPrefs(context); prefs.clear(); AppInstaller.cancel(context); journal().edit().clear().commit();
         boolean allowed = Boolean.parseBoolean(InstrumentationRegistry.getArguments().getString("expectedAllowed"));
         assertEquals("System settings must establish the requested user state before installation", allowed, LockAlerts.systemAllowed(context));
+        assertTrue("Settings must grant installation access for the current fixture UID", context.getPackageManager().canRequestPackageInstalls());
         ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class);
         prefs.pair(new JSONObject().put("token", TOKEN).put("firebase", new JSONObject()));
         prefs.enabled("listings", true); prefs.enabled("chains", false); prefs.enabled("updates", false); prefs.largePopupEnabled(true); prefs.lockPopupEnabled(true);
@@ -77,15 +98,31 @@ public class InstallerTest {
         if ("legacy".equals(InstrumentationRegistry.getArguments().getString("installerMethod"))) {
             activity.onActivity(a -> a.startActivity(AppInstaller.legacyIntent(context, file)));
         } else {
-            AppInstaller.start(context, file, release);
-            Exception duplicate = assertThrows(Exception.class, () -> AppInstaller.start(context, file, release)); assertEquals("install_in_progress", duplicate.getMessage());
+            File ready = AppUpdates.file(context, release); assertTrue(file.renameTo(ready));
+            prefs.readyUpdate(release.json); prefs.updateChecked("ready", "", release.versionName);
+            activity.onActivity(a -> {
+                a.findViewById(103).performClick();
+                android.view.View install = a.findViewById(android.R.id.content).findViewWithTag("update-install");
+                assertNotNull(install); assertTrue(install.performClick());
+            });
             long end = android.os.SystemClock.elapsedRealtime() + 10000;
             while (AppInstaller.confirmation(context) == null && android.os.SystemClock.elapsedRealtime() < end) android.os.SystemClock.sleep(50);
             assertEquals("confirmation", journal().getString("state", "")); assertEquals(allowed, journal().getBoolean("beforeAllowed", !allowed));
-            activity.onActivity(a -> { try { AppInstaller.confirmation(context).send(); } catch (Exception e) { throw new AssertionError(e); } });
+            Exception duplicate = assertThrows(Exception.class, () -> AppInstaller.start(context, ready, release, AppInstaller.cancellationRevision(context))); assertEquals("install_in_progress", duplicate.getMessage());
         }
         System.out.println("INSTALLER_STAGE=awaiting_real_system_confirmation");
         // CI clicks the real system installer only after this instrumentation process exits.
+    }
+    @Test public void returnDirectlyToAlreadyHandedOffConfirmation() throws Exception {
+        Assume.assumeTrue("return".equals(InstrumentationRegistry.getArguments().getString("installerStage")));
+        // Model returning directly to the existing system installer after changing Settings.
+        // Intentionally do not call the app's pre-handoff permission guard here.
+        Intent identity = Intent.parseUri(journal().getString("confirmationFilter", ""), 0);
+        android.app.PendingIntent existing = android.app.PendingIntent.getActivity(context(), journal().getInt("session", -1), identity,
+            android.app.PendingIntent.FLAG_NO_CREATE | android.app.PendingIntent.FLAG_IMMUTABLE);
+        assertNotNull(existing);
+        ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class);
+        activity.onActivity(a -> { try { existing.send(); } catch (Exception e) { throw new AssertionError(e); } });
     }
     @Test public void verifyActualInstalledPackage() throws Exception {
         Assume.assumeTrue("verify".equals(InstrumentationRegistry.getArguments().getString("installerStage")));
@@ -95,10 +132,12 @@ public class InstallerTest {
         assertTrue(prefs.largePopupEnabled()); assertTrue(prefs.lockPopupEnabled());
         try (AlertStore store = new AlertStore(context)) { assertNotNull(store.find(ID)); assertFalse(store.claimPush(store.find(ID))); }
         boolean before = context.getSharedPreferences("installer-test", Context.MODE_PRIVATE).getBoolean("expectedAllowed", false);
+        boolean after = Boolean.parseBoolean(InstrumentationRegistry.getArguments().getString("expectedAfter"));
         if (!"legacy".equals(InstrumentationRegistry.getArguments().getString("installerMethod"))) {
             assertEquals("installed", journal().getString("state", ""));
-            assertEquals("Preserve both allowed and denied user choices through the real installer", before, LockAlerts.systemAllowed(context));
-            assertEquals(before, journal().getBoolean("afterAllowed", !before));
+            assertEquals("Do not reset the user choice, including changes after handoff", after, LockAlerts.systemAllowed(context));
+            assertEquals(before, journal().getBoolean("beforeAllowed", !before));
+            assertEquals(after, journal().getBoolean("afterAllowed", !after));
             assertTrue(journal().getString("afterSource", "").startsWith(context.getPackageName() + " / "));
             assertFalse(AppInstaller.busy(context));
         }

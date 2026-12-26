@@ -48,34 +48,44 @@ final class AppInstaller {
         Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         intent.setClipData(android.content.ClipData.newRawUri("APK update", uri)); return intent;
     }
-    static PackageInstaller.SessionParams parameters(Context context, AppUpdates.Release release, boolean fullScreen) {
+    static PackageInstaller.SessionParams parameters(Context context, AppUpdates.Release release) {
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(context.getPackageName()); params.setSize(release.size);
         if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
-        if (Build.VERSION.SDK_INT >= 34) params.setPermissionState(Manifest.permission.USE_FULL_SCREEN_INTENT,
-            fullScreen ? PackageInstaller.SessionParams.PERMISSION_STATE_GRANTED : PackageInstaller.SessionParams.PERMISSION_STATE_DENIED);
+        // Do not replay a grant/denial snapshot: the user can change access in Settings
+        // while the separate system confirmation window is open.
+        if (Build.VERSION.SDK_INT >= 34) params.setPermissionState(Manifest.permission.USE_FULL_SCREEN_INTENT, PackageInstaller.SessionParams.PERMISSION_STATE_DEFAULT);
         return params;
     }
+    static long cancellationRevision(Context context) { synchronized (LOCK) { return prefs(context).getLong("cancelRevision", 0); } }
+    private static void requireCurrent(Context context, long revision) {
+        if (prefs(context).getLong("cancelRevision", 0) != revision) throw new IllegalStateException("install_cancelled");
+    }
     // Called only on the file executor. Verification and staging never wait on server synchronization.
-    static void start(Context context, File file, AppUpdates.Release release) throws Exception {
+    static void start(Context context, File file, AppUpdates.Release release, long revision) throws Exception {
         if (Build.VERSION.SDK_INT < 34) throw new IllegalStateException("session_not_supported");
+        synchronized (LOCK) { requireCurrent(context, revision); }
         AppUpdates.verify(context, file, release, installedVersion(context));
-        boolean allowed = LockAlerts.systemAllowed(context); int id = -1;
+        boolean allowed = LockAlerts.systemAllowed(context); int id = -1; String nonce = UUID.randomUUID().toString();
         synchronized (LOCK) {
             reconcile(context);
+            requireCurrent(context, revision);
             if (active(prefs(context).getString("state", ""))) throw new IllegalStateException("install_in_progress");
             for (PackageInstaller.SessionInfo old : installer(context).getMySessions()) {
                 if (context.getPackageName().equals(old.getAppPackageName())) try { installer(context).abandonSession(old.getSessionId()); } catch (RuntimeException ignored) { }
             }
-            if (!prefs(context).edit().clear().putString("state", "preparing").putString("method", "permission-preserving-session")
+            if (!prefs(context).edit().clear().putString("state", "preparing").putString("method", "permission-neutral-session")
+                .putString("nonce", nonce).putLong("cancelRevision", revision)
                 .putLong("startedAt", System.currentTimeMillis()).putLong("beforeVersion", installedVersion(context))
                 .putInt("targetVersion", release.versionCode).putString("targetName", release.versionName)
                 .putBoolean("beforeAllowed", allowed).putString("beforeSource", source(context)).commit()) throw new IllegalStateException("install_state_failed");
         }
         try {
-            id = installer(context).createSession(parameters(context, release, allowed));
-            String nonce = UUID.randomUUID().toString();
-            if (!prefs(context).edit().putInt("session", id).putString("nonce", nonce).commit()) throw new IllegalStateException("install_state_failed");
+            id = installer(context).createSession(parameters(context, release));
+            synchronized (LOCK) {
+                if (!nonce.equals(prefs(context).getString("nonce", "")) || !"preparing".equals(prefs(context).getString("state", ""))) throw new IllegalStateException("install_cancelled");
+                if (!prefs(context).edit().putInt("session", id).commit()) throw new IllegalStateException("install_state_failed");
+            }
             try (PackageInstaller.Session session = installer(context).openSession(id)) {
                 MessageDigest hash = MessageDigest.getInstance("SHA-256"); long written = 0;
                 try (FileInputStream input = new FileInputStream(file); OutputStream output = session.openWrite("base.apk", 0, release.size)) {
@@ -85,17 +95,22 @@ final class AppInstaller {
                 }
                 StringBuilder digest = new StringBuilder(); for (byte value : hash.digest()) digest.append(String.format(java.util.Locale.ROOT, "%02x", value & 255));
                 if (written != release.size || !release.sha256.equals(digest.toString())) throw new IllegalStateException("native_update_verification_failed");
-                if (LockAlerts.systemAllowed(context) != allowed) throw new IllegalStateException("install_permission_changed");
                 Intent callback = new Intent(context, InstallResultReceiver.class).setAction(RESULT)
                     .setData(Uri.parse("blockscope-install://result/" + id + "/" + nonce));
                 // The platform fills status extras; target 35+ requires this explicit mutable receiver token.
                 PendingIntent result = PendingIntent.getBroadcast(context, id, callback, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
-                if (!prefs(context).edit().putString("state", "committed").commit()) throw new IllegalStateException("install_state_failed");
-                session.commit(result.getIntentSender());
+                synchronized (LOCK) {
+                    if (!nonce.equals(prefs(context).getString("nonce", "")) || !"preparing".equals(prefs(context).getString("state", ""))) throw new IllegalStateException("install_cancelled");
+                    if (LockAlerts.systemAllowed(context) != allowed) throw new IllegalStateException("install_permission_changed");
+                    if (!prefs(context).edit().putString("state", "committed").commit()) throw new IllegalStateException("install_state_failed");
+                    session.commit(result.getIntentSender());
+                }
             }
         } catch (Exception error) {
             if (id >= 0) try { installer(context).abandonSession(id); } catch (RuntimeException ignored) { }
-            synchronized (LOCK) { prefs(context).edit().putString("state", "install_permission_changed".equals(error.getMessage()) ? "permission_changed" : "failed").commit(); }
+            synchronized (LOCK) {
+                if (nonce.equals(prefs(context).getString("nonce", ""))) abandon(context, "install_permission_changed".equals(error.getMessage()) ? "permission_changed" : "failed");
+            }
             changed(context); throw error;
         }
         changed(context);
@@ -104,7 +119,7 @@ final class AppInstaller {
         if (Build.VERSION.SDK_INT < 34) return;
         synchronized (LOCK) {
             SharedPreferences p = prefs(context); String state = p.getString("state", "");
-            if (!active(state)) return;
+            if (state.isEmpty() || "installed".equals(state)) return;
             try {
                 long actual = installedVersion(context);
                 if (actual >= p.getInt("targetVersion", Integer.MAX_VALUE)) {
@@ -112,7 +127,7 @@ final class AppInstaller {
                     p.edit().putString("state", "installed").putLong("actualVersion", actual).putBoolean("afterAllowed", after)
                         .putString("afterSource", source(context)).putLong("finishedAt", System.currentTimeMillis()).remove("nonce").remove("confirmationFilter").commit();
                     context.getSystemService(NotificationManager.class).cancel("app-install", 1);
-                } else if (System.currentTimeMillis() < p.getLong("startedAt", 0) || System.currentTimeMillis() - p.getLong("startedAt", 0) >= LIFETIME) {
+                } else if (active(state) && (System.currentTimeMillis() < p.getLong("startedAt", 0) || System.currentTimeMillis() - p.getLong("startedAt", 0) >= LIFETIME)) {
                     abandon(context, "expired");
                 }
             } catch (Exception ignored) { }
@@ -125,7 +140,14 @@ final class AppInstaller {
         if (id >= 0) try { installer(context).abandonSession(id); } catch (RuntimeException ignored) { }
         context.getSystemService(NotificationManager.class).cancel("app-install", 1);
     }
-    static void cancel(Context context) { synchronized (LOCK) { if (active(prefs(context).getString("state", ""))) abandon(context, "cancelled"); } changed(context); }
+    static void cancel(Context context) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(context);
+            p.edit().putLong("cancelRevision", p.getLong("cancelRevision", 0) + 1).commit();
+            if (active(p.getString("state", ""))) abandon(context, "cancelled");
+        }
+        changed(context);
+    }
     static boolean matches(Context context, Intent intent) {
         SharedPreferences p = prefs(context); int id = p.getInt("session", -1); String nonce = p.getString("nonce", "");
         return active(p.getString("state", "")) && id >= 0 && !nonce.isEmpty() && RESULT.equals(intent.getAction())
@@ -136,7 +158,7 @@ final class AppInstaller {
         if (intent == null) return null;
         ResolveInfo resolved = context.getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
         if (resolved == null || resolved.activityInfo == null || (resolved.activityInfo.applicationInfo.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 0) return null;
-        return new Intent(intent).setComponent(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
+        return new Intent(intent).setComponent(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
     static void result(Context context, Intent intent) {
         synchronized (LOCK) {

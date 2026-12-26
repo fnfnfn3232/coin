@@ -194,14 +194,14 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          api-level: '36'
           system-image-api-level: ${{ matrix.image }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
           working-directory: android-alerts
           disable-animations: true
-          script: bash ci-installer-tests.sh
+          script: EXPECTED_INSTALLER_API=${{ matrix.api }} bash ci-installer-tests.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

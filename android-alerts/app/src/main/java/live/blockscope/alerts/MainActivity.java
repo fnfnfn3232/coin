@@ -462,6 +462,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void installUpdate() {
         if (installing) return;
+        long installRevision = AppInstaller.cancellationRevision(this);
         if (AppInstaller.busy(this)) { awaitInstallConfirmation = true; continueInstallation(); feedback(AppInstaller.status(this), false); return; }
         AppUpdates.Release release = AppUpdates.ready(this);
         if (release == null) { checkUpdate(); return; }
@@ -476,13 +477,13 @@ public final class MainActivity extends AppCompatActivity {
                 java.io.File file = AppUpdates.file(this, release);
                 AppUpdates.verify(this, file, release, BuildConfig.VERSION_CODE);
                 if (Build.VERSION.SDK_INT >= 34) {
-                    AppInstaller.start(this, file, release);
+                    AppInstaller.start(this, file, release, installRevision);
                     runOnUiThread(() -> { installing(false); awaitInstallConfirmation = true; renderUpdate(); continueInstallation(); });
                     return;
                 }
                 runOnUiThread(() -> {
                     installing(false);
-                    if (!resumed || isFinishing() || isDestroyed()) return;
+                    if (!resumed || isFinishing() || isDestroyed() || installRevision != AppInstaller.cancellationRevision(this)) return;
                     try {
                         startActivity(AppInstaller.legacyIntent(this, file));
                     } catch (Exception error) { feedback("휴대폰의 업데이트 설치 화면을 열지 못했습니다.", true); }
