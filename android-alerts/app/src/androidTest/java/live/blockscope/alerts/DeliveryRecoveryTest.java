@@ -29,13 +29,14 @@ public class DeliveryRecoveryTest {
         prefs.enabled("updates", false); return AlertDelivery.session(context());
     }
     @Test public void durablePendingSurvivesRestartAndExpiredLeaseCannotOverwriteCompletion() throws Exception {
-        String session = pair(); AlertStore.Row row = row(); long now = System.currentTimeMillis(); AlertStore.Delivery first;
+        String session = pair(); AlertStore.Row row = row(); long now = System.currentTimeMillis(), leaseUntil; AlertStore.Delivery first;
         try (AlertStore store = new AlertStore(context())) {
             assertTrue(store.stage(row, now + 120000, session)); first = store.beginDelivery(row.id, now); assertNotNull(first);
             assertNull("Only one concurrent owner may post", store.beginDelivery(row.id, now + 1));
+            try (android.database.Cursor c = store.getReadableDatabase().rawQuery("SELECT lease_until FROM push_claims WHERE id = ?", new String[]{row.id})) { assertTrue(c.moveToFirst()); leaseUntil = c.getLong(0); }
         }
         try (AlertStore store = new AlertStore(context())) {
-            AlertStore.Delivery recovered = store.beginDelivery(row.id, now + 30001); assertNotNull(recovered); assertNotEquals(first.lease, recovered.lease);
+            AlertStore.Delivery recovered = store.beginDelivery(row.id, leaseUntil + 1); assertNotNull(recovered); assertNotEquals(first.lease, recovered.lease);
             assertFalse(store.finishDelivery(recovered, "posted"));
             assertFalse("A late failing owner cannot resurrect a posted alert", store.finishDelivery(first, "failed"));
             assertNull(store.beginDelivery(row.id, now + 60000));
