@@ -62,8 +62,10 @@ public final class MainActivity extends AppCompatActivity {
     private long lastRefresh; private String openedAlert; private boolean resumed; private AppCompatDialog alertDialog;
     private ScrollView scroller; private WorkInfo updateWork; private boolean updateRequested;
     private boolean manualUpdatePrompt; private long manualUpdateAfter;
-    private androidx.appcompat.app.AlertDialog updateDialog;
+    private androidx.appcompat.app.AlertDialog updateDialog, displayHealthDialog;
+    private LinearLayout displayHealthBanner; private boolean openDisplayHealth;
     private final BroadcastReceiver incoming = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) {
+        if (DisplayHealth.ACTION.equals(intent.getAction())) { refreshDisplayHealth(); maybePromptDisplayHealth(); return; }
         if (UpdateWorker.ACTION.equals(intent.getAction())) renderUpdate(); else render();
         String id = intent.getStringExtra("alertId");
         if (resumed && id != null && !intent.getBooleanExtra("overlayRequested", false) && intent.getLongExtra("expiresAt", 0) > System.currentTimeMillis()) {
@@ -85,6 +87,9 @@ public final class MainActivity extends AppCompatActivity {
         toolbar.setOnMenuItemClickListener(item -> { refresh(); return true; }); root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(60)));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); progress.setVisibility(View.GONE); root.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
         feedback = text("", 13, R.color.muted, false); feedback.setPadding(dp(20), dp(8), dp(20), dp(8)); feedback.setVisibility(View.GONE); feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(feedback);
+        displayHealthBanner = new LinearLayout(this); displayHealthBanner.setOrientation(LinearLayout.VERTICAL);
+        displayHealthBanner.setPadding(dp(20), dp(10), dp(20), dp(10)); displayHealthBanner.setBackgroundColor(color(R.color.panel));
+        displayHealthBanner.setTag("display-health-banner"); displayHealthBanner.setVisibility(View.GONE); root.addView(displayHealthBanner);
         ScrollView scroll = new ScrollView(this); scroller = scroll; scroll.setFillViewport(true);
         content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(20), dp(20), dp(20), dp(24)); scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -100,16 +105,17 @@ public final class MainActivity extends AppCompatActivity {
             updateWork = next; updateRequested = false; renderUpdate();
         });
     }
-    @Override protected void onResume() { super.onResume(); resumed = true; render(); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && UpdateTiming.due(System.currentTimeMillis(), lastRefresh, 30000)) refresh(); maybePromptUpdate(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; render(); DisplayHealthWorker.schedule(this); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && UpdateTiming.due(System.currentTimeMillis(), lastRefresh, 30000)) refresh(); maybePromptDisplayHealth(); maybePromptUpdate(); }
     @Override protected void onPause() { resumed = false; super.onPause(); }
-    @Override protected void onStart() { super.onStart(); IntentFilter filter = new IntentFilter(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED"); filter.addAction(UpdateWorker.ACTION); ContextCompat.registerReceiver(this, incoming, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
+    @Override protected void onStart() { super.onStart(); IntentFilter filter = new IntentFilter(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED"); filter.addAction(UpdateWorker.ACTION); filter.addAction(DisplayHealth.ACTION); ContextCompat.registerReceiver(this, incoming, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
     @Override protected void onStop() { unregisterReceiver(incoming); super.onStop(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); openIntent(intent); }
     @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); state.putBoolean("manualUpdatePrompt", manualUpdatePrompt); state.putLong("manualUpdateCompletion", manualUpdateAfter); super.onSaveInstanceState(state); }
-    @Override protected void onDestroy() { if (updateDialog != null) updateDialog.dismiss(); if (alertDialog != null) alertDialog.dismiss(); network.shutdown(); files.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() { resumed = false; if (displayHealthDialog != null) displayHealthDialog.dismiss(); if (updateDialog != null) updateDialog.dismiss(); if (alertDialog != null) alertDialog.dismiss(); network.shutdown(); files.shutdown(); super.onDestroy(); }
     private void openIntent(Intent intent) {
         if (intent == null) return;
         try {
+        if (intent.getBooleanExtra("openDisplayHealth", false)) { intent.removeExtra("openDisplayHealth"); selected = SETTINGS; openDisplayHealth = true; render(); maybePromptDisplayHealth(); return; }
         if (intent.getBooleanExtra("openUpdate", false)) { intent.removeExtra("openUpdate"); selected = SETTINGS; manualUpdatePrompt = true; manualUpdateAfter = 0; renderUpdate(); return; }
         String id = intent.getStringExtra("alertId");
         if (id != null && !id.equals(openedAlert)) try (AlertStore store = new AlertStore(this)) { AlertStore.Row row = store.find(id); if (row != null) { openedAlert = id; detail(row); } }
@@ -137,6 +143,35 @@ public final class MainActivity extends AppCompatActivity {
         AppUpdates.Release update = AppUpdates.ready(this);
         if (update != null && selected != SETTINGS) { label("앱 업데이트", update.versionName + " 설치 준비됨"); addCommand("업데이트 설치", android.R.drawable.stat_sys_download_done, this::installUpdate); }
         if (selected == SETTINGS) renderSettings(); else if (selected == STATUS) renderStatus(); else renderAlerts();
+        refreshDisplayHealth();
+    }
+    private void refreshDisplayHealth() {
+        if (displayHealthBanner == null || isFinishing() || isDestroyed()) return;
+        DisplayHealth.check(this); DisplayHealth.Issue issue = DisplayHealth.inspect(this);
+        displayHealthBanner.removeAllViews(); displayHealthBanner.setVisibility(issue.blocked() ? View.VISIBLE : View.GONE);
+        if (!issue.blocked()) { openDisplayHealth = false; if (displayHealthDialog != null) displayHealthDialog.dismiss(); return; }
+        TextView message = text(issue.message, 14, R.color.danger, true); message.setTag("display-health-message"); displayHealthBanner.addView(message);
+        MaterialButton action = command(issue.button(), android.R.drawable.ic_dialog_alert, () -> openDisplayHealthSettings(DisplayHealth.inspect(this)));
+        action.setTag("display-health-action"); displayHealthBanner.addView(action, new LinearLayout.LayoutParams(-1, -2));
+    }
+    private void maybePromptDisplayHealth() {
+        if (!resumed || isFinishing() || isDestroyed() || displayHealthDialog != null || updateDialog != null || alertDialog != null) return;
+        DisplayHealth.Issue issue = DisplayHealth.inspect(this); long now = System.currentTimeMillis();
+        if (!issue.blocked() || !openDisplayHealth && !prefs.displayPromptDue(issue.key(), now)) return;
+        openDisplayHealth = false;
+        displayHealthDialog = new MaterialAlertDialogBuilder(this).setTitle("잠금화면 큰 알림 점검 필요")
+            .setMessage(issue.message + "\n\n앱이 이 권한을 강제로 허용할 수는 없습니다.")
+            .setNegativeButton("나중에", null).setPositiveButton("설정 확인", (dialog, which) -> openDisplayHealthSettings(DisplayHealth.inspect(this))).create();
+        displayHealthDialog.setOnDismissListener(ignored -> displayHealthDialog = null);
+        displayHealthDialog.show(); prefs.displayPromptShown(issue.key(), now);
+    }
+    private void openDisplayHealthSettings(DisplayHealth.Issue issue) {
+        if (!issue.blocked()) { refreshDisplayHealth(); return; }
+        if ("fullscreen".equals(issue.code)) { lockPermission(); return; }
+        if ("notifications".equals(issue.code)) { notificationPermission(); return; }
+        Intent settings = issue.settings(this);
+        if (settings != null) systemSetting(settings);
+        else { selected = SETTINGS; render(); scroller.scrollTo(0, 0); }
     }
     private void renderAlerts() {
         heading("알림 내역");
@@ -176,6 +211,7 @@ public final class MainActivity extends AppCompatActivity {
         label("상장 알림 채널", channelEnabled(AlertNotifications.LISTINGS) ? "켜짐" : "꺼짐");
         label("체인 알림 채널", channelEnabled(AlertNotifications.CHAINS) ? "켜짐" : "꺼짐");
         label("잠금화면 큰 알림", LockAlerts.status(this));
+        label("마지막 화면 권한 점검", time(prefs.displayHealthCheckedAt()));
         label("마지막 전체화면 요청", time(prefs.fullScreenAttemptAt()) + "\n" + prefs.fullScreenResult());
         label("마지막 큰 창 활성화", time(prefs.lockWindowActivatedAt()));
         addCommand("표시 진단 복사", android.R.drawable.ic_menu_info_details, this::copyDisplayDiagnostics);
@@ -196,19 +232,19 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void toggle(String title, String key, boolean remote) {
         SwitchMaterial control = new SwitchMaterial(this); control.setText(title); control.setTextColor(color(R.color.ink)); control.setTextSize(15); control.setMinHeight(dp(56)); control.setChecked(prefs.enabled(key));
-        control.setOnCheckedChangeListener((button, checked) -> { prefs.enabled(key, checked); if (remote) RegistrationWorker.enqueue(this); if (key.equals("updates")) UpdateWorker.schedule(this); }); content.addView(control);
+        control.setOnCheckedChangeListener((button, checked) -> { prefs.enabled(key, checked); if (remote) RegistrationWorker.enqueue(this); if (key.equals("updates")) UpdateWorker.schedule(this); DisplayHealthWorker.schedule(this); refreshDisplayHealth(); }); content.addView(control);
     }
     private void renderSettings() {
         heading("알림 설정"); toggle("업비트 원화 상장", "listings", true); toggle("체인 중단 감지", "chains", true); toggle("잠금 화면에 내용 표시", "preview", false);
         heading("잠금·화면 꺼짐 알림");
         SwitchMaterial locked = new SwitchMaterial(this); locked.setText("잠금·화면 꺼짐에도 큰 알림"); locked.setTextColor(color(R.color.ink)); locked.setTextSize(15); locked.setMinHeight(dp(56)); locked.setChecked(prefs.lockPopupEnabled());
         locked.setOnCheckedChangeListener((button, checked) -> {
-            if (!checked) { prefs.lockPopupEnabled(false); return; }
+            if (!checked) { prefs.lockPopupEnabled(false); DisplayHealthWorker.schedule(this); refreshDisplayHealth(); return; }
             new MaterialAlertDialogBuilder(this).setTitle("잠금화면에 큰 알림을 표시할까요?")
                 .setMessage("잠금 상태에서도 코인명·시총·해외거래소와 공지 내용이 누구에게나 보입니다. 화면은 최대 1분 동안 표시됩니다. 휴대폰 잠금은 해제하지 않습니다.")
                 .setNegativeButton("취소", (dialog, which) -> locked.setChecked(false))
                 .setOnCancelListener(dialog -> locked.setChecked(false))
-                .setPositiveButton("허용", (dialog, which) -> { prefs.lockPopupEnabled(true); lockPermission(); }).show();
+                .setPositiveButton("허용", (dialog, which) -> { prefs.lockPopupEnabled(true); DisplayHealthWorker.schedule(this); refreshDisplayHealth(); lockPermission(); }).show();
         }); content.addView(locked);
         label("잠금화면 큰 알림", LockAlerts.status(this));
         if (Build.VERSION.SDK_INT >= 34) label("전체화면 알림 권한", LockAlerts.systemAllowed(this) ? "허용됨" : "허용 필요");
@@ -254,7 +290,7 @@ public final class MainActivity extends AppCompatActivity {
         maybePromptUpdate();
     }
     private void maybePromptUpdate() {
-        if (!manualUpdatePrompt || !resumed || updateRequested || isFinishing() || isDestroyed() || updateDialog != null || alertDialog != null) return;
+        if (!manualUpdatePrompt || !resumed || updateRequested || isFinishing() || isDestroyed() || updateDialog != null || alertDialog != null || displayHealthDialog != null) return;
         if (updateWork != null && !updateWork.getState().isFinished()) return;
         if (manualUpdateAfter > 0 ? prefs.updateCompletion() < manualUpdateAfter : prefs.updateCheckedAt() <= 0) return;
         AppUpdates.Release ready = AppUpdates.ready(this); manualUpdatePrompt = false;
@@ -334,7 +370,8 @@ public final class MainActivity extends AppCompatActivity {
             + Build.MANUFACTURER + " " + Build.MODEL + "\n" + LockAlerts.status(this)
             + "\n실제 푸시 수신: " + time(prefs.lastPushAt()) + "\n알림 게시: " + time(prefs.lastNotificationAt())
             + "\n전체화면 요청: " + time(prefs.fullScreenAttemptAt()) + " / " + prefs.fullScreenResult()
-            + "\n큰 창 활성화: " + time(prefs.lockWindowActivatedAt());
+            + "\n큰 창 활성화: " + time(prefs.lockWindowActivatedAt())
+            + "\n화면 권한 점검: " + time(prefs.displayHealthCheckedAt()) + " / " + DisplayHealth.inspect(this).code;
         getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("블록스코프 표시 진단", report));
         feedback("표시 진단을 복사했습니다. 인증정보와 알림 본문은 포함하지 않습니다.", false);
     }
@@ -399,7 +436,7 @@ public final class MainActivity extends AppCompatActivity {
                     UpdateWorker.cancel(this);
                     stopService(new Intent(this, AlertOverlayService.class));
                     if (prefs.firebase() != null) { FirebaseMessaging.getInstance().setAutoInitEnabled(false); FirebaseMessaging.getInstance().deleteToken(); }
-                    prefs.clear(); RecoveryWorker.schedule(this); serverStatus = null; manualUpdatePrompt = false; manualUpdateAfter = 0;
+                    prefs.clear(); RecoveryWorker.schedule(this); DisplayHealthWorker.schedule(this); serverStatus = null; manualUpdatePrompt = false; manualUpdateAfter = 0;
                     runOnUiThread(() -> { busy(false); feedback("기기 연결을 해제했습니다.", false); render(); });
                 } catch (Exception error) { runOnUiThread(() -> { busy(false); feedback(errorText(error.getMessage()), true); }); }
             });

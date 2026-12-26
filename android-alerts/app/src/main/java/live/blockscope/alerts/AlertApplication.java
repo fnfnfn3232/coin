@@ -10,6 +10,8 @@ public final class AlertApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
         AlertNotifications.channels(this);
+        DisplayHealth.check(this);
+        DisplayHealthWorker.schedule(this);
         initializeFirebase();
         RegistrationWorker.reconcile(this);
         if (!new AlertPrefs(this).token().isEmpty()) { DeliveryWorker.reconcile(this); RecoveryWorker.schedule(this); }

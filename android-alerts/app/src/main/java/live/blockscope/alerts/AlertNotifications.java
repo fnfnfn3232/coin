@@ -81,6 +81,7 @@ final class AlertNotifications {
         catch (RuntimeException ignored) { /* Optional diagnostics cannot change a successful notification post into a retry. */ }
         return "posted";
         } catch (RuntimeException error) { return "failed"; }
+        finally { DisplayHealth.check(context); }
     }
     private static void emphasize(SpannableString text, int start, int end, float scale) {
         text.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

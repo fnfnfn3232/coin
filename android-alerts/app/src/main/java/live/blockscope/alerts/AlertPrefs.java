@@ -48,6 +48,22 @@ final class AlertPrefs {
     boolean lockPopupEnabled() { return prefs.getBoolean("lockPopup", false); }
     void lockPopupEnabled(boolean value) { prefs.edit().putBoolean("lockPopup", value).apply(); }
     void enabled(String kind, boolean value) { prefs.edit().putBoolean(kind, value).apply(); }
+    void displayHealthChecked(String code) {
+        SharedPreferences.Editor change = prefs.edit().putString("displayHealthCode", code).putLong("displayHealthCheckedAt", System.currentTimeMillis());
+        if (code.isEmpty()) change.remove("displayWarningKey").remove("displayWarningAt").remove("displayPromptKey").remove("displayPromptAt");
+        change.apply();
+    }
+    long displayHealthCheckedAt() { return prefs.getLong("displayHealthCheckedAt", 0); }
+    String displayHealthCode() { return prefs.getString("displayHealthCode", ""); }
+    boolean displayWarningDue(String key, long now, long interval) { return reminderDue(key, now, interval, "displayWarningKey", "displayWarningAt"); }
+    long displayWarningAt() { return prefs.getLong("displayWarningAt", 0); }
+    void displayWarningPosted(String key, long now) { prefs.edit().putString("displayWarningKey", key).putLong("displayWarningAt", now).apply(); }
+    boolean displayPromptDue(String key, long now) { return reminderDue(key, now, java.util.concurrent.TimeUnit.HOURS.toMillis(12), "displayPromptKey", "displayPromptAt"); }
+    void displayPromptShown(String key, long now) { prefs.edit().putString("displayPromptKey", key).putLong("displayPromptAt", now).apply(); }
+    private boolean reminderDue(String key, long now, long interval, String keyName, String timeName) {
+        long previous = prefs.getLong(timeName, 0);
+        return !key.equals(prefs.getString(keyName, "")) || now < previous || now - previous >= interval;
+    }
     long requestRegistration() { synchronized (STATE_LOCK) { long next = prefs.getLong("registrationRequested", 0) + 1; prefs.edit().putLong("registrationRequested", next).apply(); return next; } }
     long registrationRequested() { return prefs.getLong("registrationRequested", 0); }
     long registrationAck() { return prefs.getLong("registrationAck", -1); }

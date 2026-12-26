@@ -31,6 +31,7 @@ public class UpgradeCompatibilityTest {
         assertFalse("Seed chain subscription must be off", prefs.enabled("chains"));
         assertFalse("Seed automatic updates must be off", prefs.enabled("updates"));
         assertTrue(context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE).edit().commit());
+        if (android.os.Build.VERSION.SDK_INT >= 34) assertTrue("Seed full-screen system grant must be allowed", LockAlerts.systemAllowed(context));
         System.out.println("UPGRADE_SEED_VERSION=1.0.10");
     }
     @Test public void verifyInstalledUpgrade() throws Exception {
@@ -44,6 +45,15 @@ public class UpgradeCompatibilityTest {
         assertTrue("Overlay preference preserved", prefs.largePopupEnabled());
         assertTrue("Lock-screen preference preserved", prefs.lockPopupEnabled());
         assertTrue("Lock-screen content consent preserved", prefs.enabled("preview"));
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            assertFalse("Upgrade fixture intentionally revokes only the emulator's system access", LockAlerts.systemAllowed(context));
+            assertEquals("fullscreen", context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE).getString("displayHealthCode", ""));
+            assertTrue("Upgrade startup must detect revoked access without waiting for network recovery",
+                context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE).getLong("displayWarningAt", 0) > 0);
+            assertTrue(java.util.Arrays.stream(context.getSystemService(android.app.NotificationManager.class).getActiveNotifications())
+                .anyMatch(row -> "display-health".equals(row.getTag())));
+            System.out.println("UPGRADE_SYSTEM_ACCESS_LOSS=detected_and_warned_without_regrant");
+        }
         try (AlertStore store = new AlertStore(context)) {
             assertNotNull(store.find(ID)); assertFalse("Upgrade cannot replay an already claimed push", store.claimPush(store.find(ID)));
         }
