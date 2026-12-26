@@ -7,6 +7,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.IntentFilter;
 import android.content.res.Configuration;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -16,6 +18,7 @@ import android.provider.Settings;
 import android.text.InputType;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -82,10 +85,16 @@ public final class MainActivity extends AppCompatActivity {
         if (state != null) { selected = state.getInt("selected", ALERTS); filter = state.getString("filter", ""); manualUpdatePrompt = state.getBoolean("manualUpdatePrompt"); manualUpdateAfter = state.getLong("manualUpdateCompletion"); }
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(color(R.color.surface));
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> { Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets; });
-        MaterialToolbar toolbar = new MaterialToolbar(this); toolbar.setTitle(R.string.app_name); toolbar.setTitleTextColor(color(R.color.ink)); toolbar.setBackgroundColor(color(R.color.panel));
-        toolbar.getMenu().add(Menu.NONE, REFRESH, Menu.NONE, "새로고침").setIcon(android.R.drawable.ic_popup_sync).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        MaterialToolbar toolbar = new MaterialToolbar(this); toolbar.setBackgroundColor(color(R.color.panel)); toolbar.setPadding(dp(8), 0, dp(4), 0);
+        LinearLayout brand = new LinearLayout(this); brand.setGravity(Gravity.CENTER_VERTICAL); brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        ImageView mark = new ImageView(this); mark.setImageResource(R.drawable.blockscope_mark); brand.addView(mark, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        TextView name = text(getString(R.string.app_name), 20, R.color.ink, true); name.setPadding(dp(5), 0, 0, 0); brand.addView(name);
+        toolbar.addView(brand, new androidx.appcompat.widget.Toolbar.LayoutParams(-2, -1, Gravity.START));
+        toolbar.getMenu().add(Menu.NONE, REFRESH, Menu.NONE, "새로고침").setIcon(R.drawable.ui_refresh).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        toolbar.getMenu().findItem(REFRESH).setContentDescription("새로고침"); toolbar.getMenu().findItem(REFRESH).setTooltipText("새로고침");
         toolbar.getMenu().findItem(REFRESH).getIcon().mutate().setTint(color(R.color.ink));
-        toolbar.setOnMenuItemClickListener(item -> { refresh(); return true; }); root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(60)));
+        toolbar.setOnMenuItemClickListener(item -> { refresh(); return true; }); root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(56)));
+        View headerLine = new View(this); headerLine.setBackgroundColor(color(R.color.line)); root.addView(headerLine, new LinearLayout.LayoutParams(-1, dp(1)));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); progress.setVisibility(View.GONE); root.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
         feedback = text("", 13, R.color.muted, false); feedback.setPadding(dp(20), dp(8), dp(20), dp(8)); feedback.setVisibility(View.GONE); feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(feedback);
         displayHealthBanner = new LinearLayout(this); displayHealthBanner.setOrientation(LinearLayout.VERTICAL);
@@ -95,10 +104,15 @@ public final class MainActivity extends AppCompatActivity {
         content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(20), dp(20), dp(20), dp(24)); scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         BottomNavigationView navigation = new BottomNavigationView(this); navigation.setBackgroundColor(color(R.color.panel));
-        navigation.getMenu().add(Menu.NONE, ALERTS, 0, R.string.nav_alerts).setIcon(R.drawable.ic_notification);
-        navigation.getMenu().add(Menu.NONE, STATUS, 1, R.string.nav_status).setIcon(android.R.drawable.ic_dialog_info);
-        navigation.getMenu().add(Menu.NONE, SETTINGS, 2, R.string.nav_settings).setIcon(android.R.drawable.ic_menu_preferences);
-        navigation.setSelectedItemId(selected); navigation.setOnItemSelectedListener(item -> { selected = item.getItemId(); render(); return true; }); root.addView(navigation);
+        navigation.setElevation(0); navigation.setItemIconSize(dp(22)); navigation.setItemActiveIndicatorEnabled(false); navigation.setItemHorizontalTranslationEnabled(false);
+        ColorStateList navigationColors = new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}}, new int[]{color(R.color.accent), color(R.color.muted)});
+        navigation.setItemIconTintList(navigationColors); navigation.setItemTextColor(navigationColors); navigation.setItemRippleColor(ColorStateList.valueOf(color(R.color.accent_soft)));
+        navigation.setItemTextAppearanceActive(R.style.TextAppearance_Blockscope_Navigation); navigation.setItemTextAppearanceInactive(R.style.TextAppearance_Blockscope_Navigation);
+        navigation.getMenu().add(Menu.NONE, ALERTS, 0, R.string.nav_alerts).setIcon(R.drawable.ui_bell);
+        navigation.getMenu().add(Menu.NONE, STATUS, 1, R.string.nav_status).setIcon(R.drawable.ui_activity);
+        navigation.getMenu().add(Menu.NONE, SETTINGS, 2, R.string.nav_settings).setIcon(R.drawable.ui_settings);
+        navigation.setSelectedItemId(selected); navigation.setOnItemSelectedListener(item -> { selected = item.getItemId(); render(); return true; });
+        View navigationLine = new View(this); navigationLine.setBackgroundColor(color(R.color.line)); root.addView(navigationLine, new LinearLayout.LayoutParams(-1, dp(1))); root.addView(navigation);
         setContentView(root); render(); openIntent(getIntent());
         WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData(UpdateWorker.CHECK).observe(this, rows -> {
             WorkInfo next = UpdateWorker.latest(rows);
@@ -127,18 +141,29 @@ public final class MainActivity extends AppCompatActivity {
         TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color(tint)); view.setLetterSpacing(0); view.setLineSpacing(dp(2), 1);
         if (strong) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD); return view;
     }
-    private void heading(String value) { TextView view = text(value, 20, R.color.ink, true); view.setPadding(0, dp(8), 0, dp(16)); content.addView(view); }
+    private void heading(String value) {
+        boolean first = content.getChildCount() == 0;
+        TextView view = text(value, first ? 23 : 16, R.color.ink, true); view.setPadding(0, dp(first ? 4 : 24), 0, dp(first ? 18 : 10)); content.addView(view);
+    }
     private TextView label(String name, String value) {
-        TextView title = text(name, 12, R.color.muted, false); title.setPadding(0, dp(14), 0, dp(4)); content.addView(title);
-        TextView detail = text(value, 16, R.color.ink, false); detail.setTextIsSelectable(true); content.addView(detail);
-        View line = new View(this); line.setBackgroundColor(color(R.color.line)); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1)); params.topMargin = dp(14); content.addView(line, params);
+        TextView title = text(name, 12, R.color.muted, false); title.setPadding(0, dp(10), 0, dp(3)); content.addView(title);
+        TextView detail = text(value, 15, R.color.ink, false); detail.setTextIsSelectable(true); content.addView(detail);
+        View line = new View(this); line.setBackgroundColor(color(R.color.line)); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1)); params.topMargin = dp(10); content.addView(line, params);
         return detail;
     }
     private MaterialButton command(String title, int icon, Runnable click) {
         MaterialButton button = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle); button.setText(title); button.setAllCaps(false); button.setLetterSpacing(0); button.setCornerRadius(dp(6));
-        button.setIconResource(icon); button.setMinHeight(dp(48)); button.setOnClickListener(view -> click.run()); return button;
+        int resource = icon == android.R.drawable.ic_popup_sync ? R.drawable.ui_refresh : icon == android.R.drawable.ic_menu_preferences ? R.drawable.ui_settings
+            : icon == android.R.drawable.ic_dialog_info || icon == android.R.drawable.ic_dialog_alert ? R.drawable.ui_shield
+            : icon == android.R.drawable.ic_menu_add ? R.drawable.ui_link : icon == R.drawable.ic_notification ? R.drawable.ui_bell
+            : icon == android.R.drawable.ic_menu_view ? R.drawable.ui_chevron : icon;
+        button.setIconResource(resource); button.setIconSize(dp(20)); button.setIconPadding(dp(12)); button.setIconTint(ColorStateList.valueOf(color(R.color.muted)));
+        button.setTextSize(14); button.setTextColor(color(R.color.ink)); button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); button.setSingleLine(false);
+        button.setPadding(dp(12), dp(8), dp(12), dp(8)); button.setStrokeWidth(0); button.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+        button.setRippleColor(ColorStateList.valueOf(color(R.color.accent_soft))); button.setElevation(0); button.setStateListAnimator(null);
+        button.setMinHeight(dp(50)); button.setOnClickListener(view -> click.run()); return button;
     }
-    private void addCommand(String title, int icon, Runnable click) { MaterialButton button = command(title, icon, click); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(14); content.addView(button, params); }
+    private void addCommand(String title, int icon, Runnable click) { MaterialButton button = command(title, icon, click); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(3); content.addView(button, params); }
     private void render() {
         if (content == null || isFinishing() || isDestroyed()) return;
         content.removeAllViews();
@@ -179,23 +204,39 @@ public final class MainActivity extends AppCompatActivity {
         heading("알림 내역");
         ChipGroup group = new ChipGroup(this); group.setSingleSelection(true); group.setSelectionRequired(true);
         String[] labels = {"전체", "상장", "체인 중단"}, values = {"", "listing", "chain"};
-        for (int i = 0; i < labels.length; i++) { final String value = values[i]; Chip chip = new Chip(this); chip.setId(View.generateViewId()); chip.setText(labels[i]); chip.setCheckable(true); chip.setChecked(filter.equals(value)); chip.setEnsureMinTouchTargetSize(true); chip.setOnClickListener(view -> { filter = value; render(); }); group.addView(chip); }
+        for (int i = 0; i < labels.length; i++) {
+            final String value = values[i]; Chip chip = new Chip(this); chip.setId(View.generateViewId()); chip.setText(labels[i]); chip.setTextSize(13);
+            chip.setCheckable(true); chip.setChecked(filter.equals(value)); chip.setCheckedIconVisible(false); chip.setChipCornerRadius(dp(6)); chip.setChipStrokeWidth(dp(1));
+            chip.setChipBackgroundColor(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}}, new int[]{color(R.color.accent_soft), color(R.color.panel)}));
+            chip.setChipStrokeColor(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}}, new int[]{color(R.color.accent), color(R.color.line)}));
+            chip.setTextColor(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}}, new int[]{color(R.color.accent), color(R.color.muted)}));
+            chip.setEnsureMinTouchTargetSize(true); chip.setOnClickListener(view -> { filter = value; render(); }); group.addView(chip);
+        }
         content.addView(group);
         List<AlertStore.Row> rows; try (AlertStore store = new AlertStore(this)) { rows = store.rows(filter); }
         TextView count = text(rows.size() + "건", 12, R.color.muted, false); count.setPadding(0, dp(10), 0, dp(14)); content.addView(count);
         if (rows.isEmpty()) {
+            LinearLayout emptyState = new LinearLayout(this); emptyState.setOrientation(LinearLayout.VERTICAL); emptyState.setGravity(Gravity.CENTER_HORIZONTAL); emptyState.setPadding(dp(16), dp(42), dp(16), dp(32));
             ImageView icon = new ImageView(this); icon.setImageResource(R.drawable.blockscope_mark); icon.setContentDescription(getString(R.string.app_name));
-            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(64), dp(64)); iconParams.topMargin = dp(32); content.addView(icon, iconParams);
-            TextView empty = text("아직 알림이 없습니다.", 18, R.color.ink, true); empty.setPadding(0, dp(16), 0, dp(8)); content.addView(empty);
-            if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
-            else content.addView(text("새 알림이 도착하면 여기에 표시됩니다.", 14, R.color.muted, false));
+            emptyState.addView(icon, new LinearLayout.LayoutParams(dp(72), dp(72)));
+            TextView empty = text("아직 알림이 없습니다.", 17, R.color.ink, true); empty.setGravity(Gravity.CENTER); empty.setPadding(0, dp(14), 0, dp(8)); emptyState.addView(empty);
+            if (prefs.token().isEmpty()) {
+                MaterialButton pair = command("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
+                pair.setBackgroundTintList(ColorStateList.valueOf(color(R.color.accent))); pair.setTextColor(color(R.color.on_accent)); pair.setIconTint(ColorStateList.valueOf(color(R.color.on_accent)));
+                pair.setGravity(Gravity.CENTER); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(18); emptyState.addView(pair, params);
+            }
+            content.addView(emptyState, new LinearLayout.LayoutParams(-1, -2));
             return;
         }
         for (AlertStore.Row row : rows) {
-            LinearLayout item = new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL); item.setPadding(dp(16), dp(14), dp(16), dp(14));
-            GradientDrawable background = new GradientDrawable(); background.setColor(color(R.color.panel)); background.setCornerRadius(dp(6)); background.setStroke(dp(1), color(R.color.line)); item.setBackground(background);
-            item.addView(text(row.title() + " · " + time(row.at), 12, row.isTest() ? R.color.test_ink : row.kind.equals("listing") ? R.color.live_ink : R.color.danger, true));
-            TextView summary = text(row.text, 15, R.color.ink, false); summary.setMaxLines(4); summary.setEllipsize(android.text.TextUtils.TruncateAt.END); summary.setPadding(0, dp(8), 0, 0); item.addView(summary);
+            int tone = row.isTest() ? R.color.test_ink : row.kind.equals("listing") ? R.color.live_ink : R.color.danger;
+            LinearLayout item = new LinearLayout(this); item.setOrientation(LinearLayout.HORIZONTAL); item.setPadding(dp(12), dp(14), dp(14), dp(14));
+            GradientDrawable background = new GradientDrawable(); background.setColor(color(R.color.panel)); background.setCornerRadius(dp(8)); background.setStroke(dp(1), color(R.color.line)); item.setBackground(background);
+            View rail = new View(this); rail.setBackgroundColor(color(tone)); item.addView(rail, new LinearLayout.LayoutParams(dp(3), -1));
+            LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(12), 0, 0, 0); item.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
+            body.addView(text(row.title(), 12, tone, true));
+            TextView summary = text(row.text, 15, R.color.ink, false); summary.setMaxLines(4); summary.setEllipsize(android.text.TextUtils.TruncateAt.END); summary.setPadding(0, dp(7), 0, dp(10)); body.addView(summary);
+            body.addView(text(time(row.at), 11, R.color.muted, false));
             item.setOnClickListener(view -> detail(row)); item.setFocusable(true); item.setContentDescription(row.title() + ", " + time(row.at) + ", 상세 보기");
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(10); content.addView(item, params);
         }
@@ -206,10 +247,12 @@ public final class MainActivity extends AppCompatActivity {
         label("서버 연결", prefs.token().isEmpty() ? "연결 안 됨" : serverStatus == null ? "등록 확인 필요" : serverStatus.optBoolean("connected") ? "푸시 토큰 등록됨" : "푸시 토큰 등록 대기");
         label("휴대폰 알림", AlertNotifications.allowed(this) ? "허용됨" : "알림 허용 필요");
         label("상장 알림", prefs.enabled("listings") ? "수신" : "중지"); label("체인 중단 알림", prefs.enabled("chains") ? "수신" : "중지");
+        heading("최근 알림");
         label("마지막 자료 동기화", time(prefs.lastSync()));
         label("마지막 실제 푸시 수신", time(prefs.lastPushAt()));
         label("마지막 알림 게시", time(prefs.lastNotificationAt()));
         label("알림 게시 상태", AlertNotifications.outcomeText(prefs.notificationOutcome()));
+        heading("화면 표시");
         label("상장 알림 채널", channelEnabled(AlertNotifications.LISTINGS) ? "켜짐" : "꺼짐");
         label("체인 알림 채널", channelEnabled(AlertNotifications.CHAINS) ? "켜짐" : "꺼짐");
         label("잠금화면 큰 알림", LockAlerts.status(this));
@@ -218,6 +261,7 @@ public final class MainActivity extends AppCompatActivity {
         label("마지막 전체화면 요청", time(prefs.fullScreenAttemptAt()) + "\n" + prefs.fullScreenResult());
         label("마지막 큰 창 활성화", time(prefs.lockWindowActivatedAt()));
         addCommand("표시 진단 복사", android.R.drawable.ic_menu_info_details, this::copyDisplayDiagnostics);
+        heading("휴대폰 환경");
         label("인터넷", AlertReadiness.network(this));
         label("Google 푸시 서비스", AlertReadiness.google(this));
         label("백그라운드 실행", AlertReadiness.background(this));
@@ -234,13 +278,16 @@ public final class MainActivity extends AppCompatActivity {
         return !AlertNotifications.channelBlocked(this, id);
     }
     private void toggle(String title, String key, boolean remote) {
-        SwitchMaterial control = new SwitchMaterial(this); control.setText(title); control.setTextColor(color(R.color.ink)); control.setTextSize(15); control.setMinHeight(dp(56)); control.setChecked(prefs.enabled(key));
+        SwitchMaterial control = new SwitchMaterial(this); control.setText(title); styleToggle(control); control.setChecked(prefs.enabled(key));
         control.setOnCheckedChangeListener((button, checked) -> { prefs.enabled(key, checked); if (remote) RegistrationWorker.enqueue(this); if (key.equals("updates")) UpdateWorker.schedule(this); DisplayHealthWorker.schedule(this); refreshDisplayHealth(); }); content.addView(control);
+    }
+    private void styleToggle(SwitchMaterial control) {
+        control.setTextColor(color(R.color.ink)); control.setTextSize(15); control.setMinHeight(dp(54)); control.setPadding(dp(2), dp(8), dp(2), dp(8)); control.setSingleLine(false); control.setUseMaterialThemeColors(true);
     }
     private void renderSettings() {
         heading("알림 설정"); toggle("업비트 원화 상장", "listings", true); toggle("체인 중단 감지", "chains", true); toggle("잠금 화면에 내용 표시", "preview", false);
         heading("잠금·화면 꺼짐 알림");
-        SwitchMaterial locked = new SwitchMaterial(this); locked.setText("잠금·화면 꺼짐에도 큰 알림"); locked.setTextColor(color(R.color.ink)); locked.setTextSize(15); locked.setMinHeight(dp(56)); locked.setChecked(prefs.lockPopupEnabled());
+        SwitchMaterial locked = new SwitchMaterial(this); locked.setText("잠금·화면 꺼짐에도 큰 알림"); styleToggle(locked); locked.setChecked(prefs.lockPopupEnabled());
         locked.setOnCheckedChangeListener((button, checked) -> {
             if (!checked) { prefs.lockPopupEnabled(false); DisplayHealthWorker.schedule(this); refreshDisplayHealth(); return; }
             new MaterialAlertDialogBuilder(this).setTitle("잠금화면에 큰 알림을 표시할까요?")
@@ -254,7 +301,7 @@ public final class MainActivity extends AppCompatActivity {
         addCommand("전체화면 알림 권한 (잠금·화면 꺼짐)", android.R.drawable.ic_menu_preferences, this::lockPermission);
         addCommand("잠금화면 큰 알림 미리 보기", android.R.drawable.ic_menu_view, this::lockPreview);
         heading("다른 앱 사용 중 팝업");
-        SwitchMaterial large = new SwitchMaterial(this); large.setText("다른 앱 위에 큰 팝업"); large.setTextColor(color(R.color.ink)); large.setTextSize(15); large.setMinHeight(dp(56)); large.setChecked(prefs.largePopupEnabled());
+        SwitchMaterial large = new SwitchMaterial(this); large.setText("다른 앱 위에 큰 팝업"); styleToggle(large); large.setChecked(prefs.largePopupEnabled());
         large.setOnCheckedChangeListener((button, checked) -> { prefs.largePopupEnabled(checked); if (checked && !Settings.canDrawOverlays(this)) overlayPermission(); if (!checked) stopService(new Intent(this, AlertOverlayService.class)); }); content.addView(large);
         label("다른 앱 위에 표시 권한", Settings.canDrawOverlays(this) ? "허용됨" : "허용 필요");
         addCommand("다른 앱 위에 표시 권한", android.R.drawable.ic_menu_preferences, this::overlayPermission);
@@ -283,6 +330,7 @@ public final class MainActivity extends AppCompatActivity {
         AppUpdates.Release ready = AppUpdates.ready(this);
         if (ready != null) {
             MaterialButton install = new MaterialButton(this); install.setText(AppInstaller.busy(this) ? "설치 확인 계속" : ready.versionName + " 업데이트 설치"); install.setTextSize(17); install.setAllCaps(false); install.setLetterSpacing(0);
+            install.setSingleLine(false);
             install.setIconResource(android.R.drawable.stat_sys_download_done); install.setMinHeight(dp(56)); install.setCornerRadius(dp(6)); install.setTag("update-install");
             install.setEnabled(!installing); install.setOnClickListener(view -> installUpdate()); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(8); content.addView(install, params);
             if (AppInstaller.busy(this)) addCommand("설치 취소", android.R.drawable.ic_menu_close_clear_cancel, () -> { AppInstaller.cancel(this); renderUpdate(); });

@@ -1,10 +1,12 @@
 <resources>
-    <color name="surface">#111719</color>
-    <color name="panel">#1A2427</color>
-    <color name="ink">#ECF2F3</color>
-    <color name="muted">#A3B4B9</color>
-    <color name="line">#344348</color>
-    <color name="accent">#5FD4CD</color>
+    <color name="surface">#111316</color>
+    <color name="panel">#1A1D22</color>
+    <color name="ink">#F1F3F7</color>
+    <color name="muted">#ADB4C0</color>
+    <color name="line">#30353E</color>
+    <color name="accent">#94B5FF</color>
+    <color name="on_accent">#12295E</color>
+    <color name="accent_soft">#23334F</color>
     <color name="danger">#FF7D8A</color>
     <color name="live_ink">#FFD063</color>
     <color name="live_band">#FFD063</color>
@@ -14,8 +16,10 @@
     <color name="test_band">#303A40</color>
     <color name="test_ink">#ADB8BE</color>
     <style name="Theme.Blockscope" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">#5FD4CD</item><item name="colorSecondary">#5FD4CD</item>
-        <item name="colorOnPrimary">#072D30</item><item name="android:fontFamily">sans</item>
-        <item name="android:windowLightStatusBar">false</item><item name="android:windowBackground">@color/surface</item>
+        <item name="colorPrimary">@color/accent</item><item name="colorSecondary">@color/accent</item>
+        <item name="colorPrimaryVariant">@color/accent</item><item name="colorOnPrimary">@color/on_accent</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item><item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">@color/surface</item>
     </style>
 </resources>

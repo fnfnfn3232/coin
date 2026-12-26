@@ -6,8 +6,8 @@ android {
         applicationId 'live.blockscope.alerts'
         minSdk 26
         targetSdk 36
-        versionCode 15
-        versionName '1.0.14'
+        versionCode 16
+        versionName '1.0.15'
         if (providers.gradleProperty('installerTestCandidate').isPresent()) {
             if (System.getenv('CI') != 'true' || gradle.startParameter.taskNames.any { !it.toLowerCase().contains('debug') }) throw new GradleException('Installer candidates are CI debug artifacts only')
             versionCode 100000
