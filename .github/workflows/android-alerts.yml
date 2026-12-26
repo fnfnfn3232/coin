@@ -83,6 +83,10 @@ jobs:
   device-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -98,7 +102,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -108,7 +112,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-device-checks
+          name: android-device-checks-api-${{ matrix.api }}
           path: |
             android-alerts/app/build/reports/androidTests
             android-screenshots
@@ -124,7 +128,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: fc2969f32399905d4f294728295be7237bc5df7a
+          ref: ac7a7a5768463fb308ede6e490332eb57cbdedb2
           path: upgrade-baseline
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }

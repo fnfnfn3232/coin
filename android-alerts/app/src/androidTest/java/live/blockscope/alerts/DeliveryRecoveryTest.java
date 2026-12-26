@@ -54,6 +54,30 @@ public class DeliveryRecoveryTest {
         assertFalse(AlertDelivery.deliver(context(), blocked.id, false, (c, r, e) -> "permission_blocked"));
         new AlertPrefs(context()).clear();
     }
+    @Test public void fallbackCannotPreemptTheIncomingCallbackEvenWhenItRunsImmediately() throws Exception {
+        pair(); AlertStore.Row row = row(); AtomicInteger primary = new AtomicInteger(), fallback = new AtomicInteger();
+        try {
+            assertTrue(AlertDelivery.accept(context(), row, System.currentTimeMillis() + 60000, true,
+                (c, r, e) -> { primary.incrementAndGet(); return "posted"; },
+                (c, id, overlay) -> {
+                    fallback.incrementAndGet();
+                    assertEquals("Immediate display must run before any fallback is scheduled", 1, primary.get());
+                    assertFalse(AlertDelivery.deliver(c, id, false, (workerContext, workerRow, expiry) -> {
+                        fail("The fallback must not take the immediate FCM display path"); return "posted";
+                    }));
+                }));
+            assertEquals(1, primary.get()); assertEquals(1, fallback.get());
+            try (AlertStore store = new AlertStore(context())) { assertFalse(store.pending(row.id)); }
+        } finally { new AlertPrefs(context()).clear(); }
+    }
+    @Test public void incomingStageAndClaimAreAtomicAgainstAnAlreadyRunningFallback() throws Exception {
+        String session = pair(); AlertStore.Row row = row();
+        try (AlertStore store = new AlertStore(context())) {
+            AlertStore.Delivery incoming = store.reserveIncoming(row, System.currentTimeMillis() + 60000, session); assertNotNull(incoming);
+            assertTrue(AlertDelivery.deliver(context(), row.id, false, (c, r, e) -> { fail("The reserved incoming display cannot be stolen"); return "posted"; }));
+            assertFalse(store.finishDelivery(incoming, "posted"));
+        } finally { new AlertPrefs(context()).clear(); }
+    }
     @Test public void failuresAreBoundedAndRepairedSettingsCannotReplayClearedHistory() throws Exception {
         String session = pair(); AlertStore.Row row = row();
         try (AlertStore store = new AlertStore(context())) { store.stage(row, System.currentTimeMillis() + 60000, session); }

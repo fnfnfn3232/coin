@@ -16,12 +16,18 @@ final class LockAlerts {
         catch (RuntimeException error) { return false; }
     }
     static boolean permitted(Context context, String kind) {
+        return blocked(context, kind).isEmpty();
+    }
+    static String blocked(Context context, String kind) {
         AlertPrefs prefs = new AlertPrefs(context);
-        if (!prefs.lockPopupEnabled() || !prefs.enabled("preview") || !systemAllowed(context) || !AlertNotifications.allowed(context)) return false;
-        if (!"listing".equals(kind) && !"chain".equals(kind)) return false;
-        if (!prefs.enabled("listing".equals(kind) ? "listings" : "chains")) return false;
+        if (!prefs.lockPopupEnabled()) return "잠금화면 큰 알림 꺼짐";
+        if (!prefs.enabled("preview")) return "잠금화면 내용 표시 꺼짐";
+        if (!systemAllowed(context)) return "전체화면 알림 권한 허용 필요";
+        if (!AlertNotifications.allowed(context)) return "휴대폰 알림 허용 필요";
+        if (!"listing".equals(kind) && !"chain".equals(kind)) return "지원하지 않는 알림 유형";
+        if (!prefs.enabled("listing".equals(kind) ? "listings" : "chains")) return "이 유형의 알림 수신 꺼짐";
         NotificationChannel channel = context.getSystemService(NotificationManager.class).getNotificationChannel("listing".equals(kind) ? AlertNotifications.LISTINGS : AlertNotifications.CHAINS);
-        return channel != null && channel.getImportance() >= NotificationManager.IMPORTANCE_HIGH;
+        return channel != null && channel.getImportance() >= NotificationManager.IMPORTANCE_HIGH ? "" : "알림 채널 중요도 높음 확인 필요";
     }
     static Intent intent(Context context, String id, long expiresAt) {
         return new Intent(context, LockAlertActivity.class).setData(Uri.parse("blockscope-lock://" + id))
@@ -38,13 +44,16 @@ final class LockAlerts {
         } catch (RuntimeException error) { return null; }
     }
     static String status(Context context) {
-        if (!new AlertPrefs(context).lockPopupEnabled()) return "꺼짐";
-        if (!new AlertPrefs(context).enabled("preview")) return "잠금 화면에 내용 표시를 켜 주세요.";
-        if (!AlertNotifications.allowed(context)) return "휴대폰 알림 허용 필요";
-        if (!systemAllowed(context)) return "전체화면 알림 권한 허용 필요";
-        if (!new AlertPrefs(context).enabled("listings") || !new AlertPrefs(context).enabled("chains")) return "중지한 알림 유형은 전체화면에도 표시하지 않습니다.";
-        if (!permitted(context, "listing") || !permitted(context, "chain")) return "상장·체인 알림 채널의 중요도 높음 확인 필요";
-        return "허용됨 · 최종 화면 표시는 휴대폰 설정에 따릅니다.";
+        return "원화상장: " + status(context, "listing") + "\n체인: " + status(context, "chain");
+    }
+    static String status(Context context, String kind) { String reason = blocked(context, kind); return reason.isEmpty() ? "요청 가능 · 실제 창 활성화는 별도 확인" : reason; }
+    static String decision(Context context, String kind, long expiresAt, boolean attached) {
+        if (expiresAt <= System.currentTimeMillis()) return "알림 유효시간 지남";
+        String reason = blocked(context, kind); if (!reason.isEmpty()) return reason;
+        if (attached) return "전체화면 요청 포함 · 창 활성화 확인과는 다릅니다.";
+        boolean interactive = context.getSystemService(PowerManager.class).isInteractive();
+        boolean locked = context.getSystemService(KeyguardManager.class).isKeyguardLocked();
+        return "전체화면 요청 없음 · 시스템 화면 활성=" + interactive + ", 잠금=" + locked;
     }
     private LockAlerts() { }
 }

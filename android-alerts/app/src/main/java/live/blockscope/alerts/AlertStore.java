@@ -85,6 +85,15 @@ final class AlertStore extends SQLiteOpenHelper {
             Delivery result = new Delivery(row, lease, c.getString(0), c.getLong(1)); db.setTransactionSuccessful(); return result;
         } finally { db.endTransaction(); }
     }
+    Delivery reserveIncoming(Row row, long expiresAt, String session) {
+        // The outer transaction keeps staging and the receiving callback's claim atomic.
+        SQLiteDatabase db = getWritableDatabase(); db.beginTransaction();
+        try {
+            if (!stage(row, expiresAt, session)) return null;
+            Delivery result = beginDelivery(row.id, System.currentTimeMillis());
+            db.setTransactionSuccessful(); return result;
+        } finally { db.endTransaction(); }
+    }
     boolean finishDelivery(Delivery delivery, String outcome) {
         SQLiteDatabase db = getWritableDatabase();
         db.execSQL("UPDATE push_claims SET state = CASE WHEN ? = 'failed' AND attempts < 3 THEN 'pending' ELSE 'done' END, lease = '', lease_until = 0 WHERE id = ? AND lease = ?", new Object[]{outcome, delivery.row.id, delivery.lease});

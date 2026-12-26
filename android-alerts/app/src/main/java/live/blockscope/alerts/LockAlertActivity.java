@@ -68,6 +68,10 @@ public final class LockAlertActivity extends AppCompatActivity {
         super.onResume();
         if (row == null || expiresAt <= System.currentTimeMillis() || deadline <= SystemClock.elapsedRealtime() || !LockAlerts.permitted(this, row.kind)) finish();
     }
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && row != null && !isFinishing() && expiresAt > System.currentTimeMillis()) new AlertPrefs(this).lockWindowActivated();
+    }
     @Override protected void onSaveInstanceState(Bundle state) { state.putLong("deadline", deadline); super.onSaveInstanceState(state); }
     private void openApp() {
         KeyguardManager keyguard = getSystemService(KeyguardManager.class);

@@ -17,7 +17,7 @@ public class UpgradeCompatibilityTest {
     @Test public void seedPreviousVersion() throws Exception {
         Assume.assumeTrue("seed".equals(InstrumentationRegistry.getArguments().getString("upgradeStage")));
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        assertEquals("1.0.9", context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName);
+        assertEquals("1.0.10", context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName);
         AlertPrefs prefs = new AlertPrefs(context); prefs.clear();
         prefs.pair(new JSONObject().put("token", DEVICE).put("firebase", new JSONObject()));
         prefs.enabled("listings", true); prefs.enabled("chains", false); prefs.enabled("updates", false); prefs.largePopupEnabled(true);
@@ -31,7 +31,7 @@ public class UpgradeCompatibilityTest {
         assertFalse("Seed chain subscription must be off", prefs.enabled("chains"));
         assertFalse("Seed automatic updates must be off", prefs.enabled("updates"));
         assertTrue(context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE).edit().commit());
-        System.out.println("UPGRADE_SEED_VERSION=1.0.9");
+        System.out.println("UPGRADE_SEED_VERSION=1.0.10");
     }
     @Test public void verifyInstalledUpgrade() throws Exception {
         Assume.assumeTrue("verify".equals(InstrumentationRegistry.getArguments().getString("upgradeStage")));

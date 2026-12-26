@@ -14,13 +14,21 @@ final class AlertDelivery {
         } catch (Exception error) { return ""; }
     }
     static boolean accept(Context context, AlertStore.Row row, long expiresAt, boolean overlayAllowed) {
+        return accept(context, row, expiresAt, overlayAllowed, AlertNotifications::show, DeliveryWorker::enqueue);
+    }
+    interface Scheduler { void enqueue(Context context, String id, boolean overlayAllowed); }
+    static boolean accept(Context context, AlertStore.Row row, long expiresAt, boolean overlayAllowed, Poster poster, Scheduler scheduler) {
         try (AlertStore store = new AlertStore(context)) {
-            if (!store.stage(row, expiresAt, session(context))) return false;
+            // Claim in the receiving callback before any fallback can take ownership.
+            AlertStore.Delivery item = store.reserveIncoming(row, expiresAt, session(context));
+            if (item == null && !store.pending(row.id)) return false;
+            try {
+                if (item != null) postClaimed(context, store, item, overlayAllowed, poster);
+            } finally {
+                try { scheduler.enqueue(context, row.id, overlayAllowed); } catch (RuntimeException ignored) { /* A restart also reconciles the durable row. */ }
+            }
+            return true;
         }
-        // Persist a bounded fallback before posting; it never waits on network or server acknowledgments.
-        try { DeliveryWorker.enqueue(context, row.id, overlayAllowed); } catch (RuntimeException ignored) { /* The durable row is also reconciled after process restart. */ }
-        deliver(context, row.id, overlayAllowed);
-        return true;
     }
     static boolean deliver(Context context, String id, boolean overlayAllowed) {
         return deliver(context, id, overlayAllowed, AlertNotifications::show);
@@ -30,6 +38,11 @@ final class AlertDelivery {
         try (AlertStore store = new AlertStore(context)) {
             AlertStore.Delivery item = store.beginDelivery(id, System.currentTimeMillis());
             if (item == null) return store.pending(id);
+            return postClaimed(context, store, item, overlayAllowed, poster);
+        }
+    }
+    private static boolean postClaimed(Context context, AlertStore store, AlertStore.Delivery item, boolean overlayAllowed, Poster poster) {
+            String id = item.row.id;
             AlertPrefs prefs = new AlertPrefs(context);
             String outcome;
             if (!item.session.equals(session(context)) || !prefs.enabled("listing".equals(item.row.kind) ? "listings" : "chains")) outcome = "disabled";
@@ -42,7 +55,6 @@ final class AlertDelivery {
                     .putExtra("overlayRequested", overlay).setPackage(context.getPackageName()));
             }
             return retry;
-        }
     }
     private AlertDelivery() { }
 }

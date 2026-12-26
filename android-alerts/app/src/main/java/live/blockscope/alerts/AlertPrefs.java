@@ -76,6 +76,11 @@ final class AlertPrefs {
         SharedPreferences.Editor change = prefs.edit().putString("notificationOutcome", result);
         if ("posted".equals(result)) change.putLong("lastNotificationAt", System.currentTimeMillis()); change.apply();
     }
+    void fullScreenAttempt(String result) { prefs.edit().putLong("fullScreenAttemptAt", System.currentTimeMillis()).putString("fullScreenResult", result).apply(); }
+    long fullScreenAttemptAt() { return prefs.getLong("fullScreenAttemptAt", 0); }
+    String fullScreenResult() { return prefs.getString("fullScreenResult", "아직 요청 기록 없음"); }
+    void lockWindowActivated() { prefs.edit().putLong("lockWindowActivatedAt", System.currentTimeMillis()).apply(); }
+    long lockWindowActivatedAt() { return prefs.getLong("lockWindowActivatedAt", 0); }
     long updateCheckedAt() { return prefs.getLong("updateCheckedAt", 0); }
     String updateError() { return prefs.getString("updateError", ""); }
     String updateResult() { return prefs.getString("updateResult", ""); }

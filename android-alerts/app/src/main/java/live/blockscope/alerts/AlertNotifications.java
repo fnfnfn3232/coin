@@ -77,6 +77,8 @@ final class AlertNotifications {
         PendingIntent fullScreen = LockAlerts.fullScreen(context, row, expiresAt);
         if (fullScreen != null) notification.setFullScreenIntent(fullScreen, true);
         context.getSystemService(NotificationManager.class).notify(row.id, 0, notification.build());
+        try { new AlertPrefs(context).fullScreenAttempt(LockAlerts.decision(context, row.kind, expiresAt, fullScreen != null)); }
+        catch (RuntimeException ignored) { /* Optional diagnostics cannot change a successful notification post into a retry. */ }
         return "posted";
         } catch (RuntimeException error) { return "failed"; }
     }

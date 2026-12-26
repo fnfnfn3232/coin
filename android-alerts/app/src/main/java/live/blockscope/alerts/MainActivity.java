@@ -176,6 +176,9 @@ public final class MainActivity extends AppCompatActivity {
         label("상장 알림 채널", channelEnabled(AlertNotifications.LISTINGS) ? "켜짐" : "꺼짐");
         label("체인 알림 채널", channelEnabled(AlertNotifications.CHAINS) ? "켜짐" : "꺼짐");
         label("잠금화면 큰 알림", LockAlerts.status(this));
+        label("마지막 전체화면 요청", time(prefs.fullScreenAttemptAt()) + "\n" + prefs.fullScreenResult());
+        label("마지막 큰 창 활성화", time(prefs.lockWindowActivatedAt()));
+        addCommand("표시 진단 복사", android.R.drawable.ic_menu_info_details, this::copyDisplayDiagnostics);
         label("인터넷", AlertReadiness.network(this));
         label("Google 푸시 서비스", AlertReadiness.google(this));
         label("백그라운드 실행", AlertReadiness.background(this));
@@ -312,6 +315,15 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void systemSetting(Intent intent) {
         try { startActivity(intent); } catch (RuntimeException error) { feedback("휴대폰 설정에서 해당 항목을 직접 확인해 주세요.", true); }
+    }
+    private void copyDisplayDiagnostics() {
+        String report = "블록스코프 " + BuildConfig.VERSION_NAME + " / Android " + Build.VERSION.RELEASE + " (" + Build.VERSION.SDK_INT + ")\n"
+            + Build.MANUFACTURER + " " + Build.MODEL + "\n" + LockAlerts.status(this)
+            + "\n실제 푸시 수신: " + time(prefs.lastPushAt()) + "\n알림 게시: " + time(prefs.lastNotificationAt())
+            + "\n전체화면 요청: " + time(prefs.fullScreenAttemptAt()) + " / " + prefs.fullScreenResult()
+            + "\n큰 창 활성화: " + time(prefs.lockWindowActivatedAt());
+        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("블록스코프 표시 진단", report));
+        feedback("표시 진단을 복사했습니다. 인증정보와 알림 본문은 포함하지 않습니다.", false);
     }
     private void lockPermission() {
         if (!AlertNotifications.allowed(this)) { notificationPermission(); return; }

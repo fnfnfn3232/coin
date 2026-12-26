@@ -116,6 +116,7 @@ public class LockAlertsTest {
         boolean pin = false;
         try {
             shell("locksettings set-pin 2468"); pin = true;
+            prefs.pair(new org.json.JSONObject().put("token", "synthetic-lock-pipeline-session").put("firebase", new org.json.JSONObject()));
             prefs.lockPopupEnabled(true);
             assertTrue(LockAlerts.systemAllowed(context()));
             shell("input keyevent KEYCODE_SLEEP");
@@ -124,9 +125,12 @@ public class LockAlertsTest {
             SystemClock.sleep(500);
             assertFalse(AlertOverlayService.permitted(context()));
             assertNotNull(LockAlerts.fullScreen(context(), row, System.currentTimeMillis() + 60000));
-            assertEquals("posted", AlertNotifications.show(context(), row, System.currentTimeMillis() + 60000));
+            assertTrue(AlertDelivery.accept(context(), row, System.currentTimeMillis() + 60000, true));
             waitUntil(() -> windowShowing() && context().getSystemService(android.os.PowerManager.class).isInteractive());
             waitUntil(this::contentOnScreen);
+            assertTrue("System posting and a focused large window are separate diagnostics", prefs.fullScreenAttemptAt() > 0);
+            assertTrue(prefs.fullScreenResult().contains("전체화면 요청 포함"));
+            waitUntil(() -> prefs.lockWindowActivatedAt() > 0);
             assertTrue("The device must remain authenticated-lock protected", keyguard.isDeviceLocked());
             SystemClock.sleep(300);
             screenshot("lock-alert-screen-woken-still-pin-locked");
@@ -134,6 +138,7 @@ public class LockAlertsTest {
             assertTrue(keyguard.isDeviceLocked());
         } finally {
             closeWindow(); prefs.clear(); context().getSystemService(NotificationManager.class).cancel(row.id, 0);
+            androidx.work.WorkManager.getInstance(context()).cancelUniqueWork("native-display-" + row.id).getResult().get(5, java.util.concurrent.TimeUnit.SECONDS);
             if (pin) {
                 try { unlockSyntheticPin(); }
                 catch (AssertionError error) { screenshot("synthetic-pin-cleanup-failure"); throw error; }
