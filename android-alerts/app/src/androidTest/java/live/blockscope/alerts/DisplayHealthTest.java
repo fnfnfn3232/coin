@@ -136,7 +136,7 @@ public class DisplayHealthTest {
             onView(withText("설정 확인")).perform(click());
             assertNotNull(opened.get()); assertEquals(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, opened.get().getAction());
             assertEquals("package:" + context().getPackageName(), opened.get().getDataString());
-            for (int view : new int[]{101, 102, 103}) {
+            for (int view : new int[]{R.id.nav_alerts, R.id.nav_status, R.id.nav_settings}) {
                 onView(withId(view)).perform(click());
                 onView(withTagValue(is((Object) "display-health-banner"))).check(matches(isDisplayed()));
                 onView(withTagValue(is((Object) "display-health-action"))).check(matches(isDisplayed()));
