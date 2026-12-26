@@ -36,6 +36,7 @@ for scenario in legacy-allowed session-allowed session-denied session-revoke ses
     adb shell am instrument -w -r -e class live.blockscope.alerts.InstallerTest#stageActualInstaller -e installerStage stage -e installerMethod "$method" -e expectedAllowed "$allowed" live.blockscope.alerts.test/androidx.test.runner.AndroidJUnitRunner | tee "$directory/$scenario-stage.txt"
     grep -q 'OK (1 test)' "$directory/$scenario-stage.txt"
     if test "$scenario" = session-revoke || test "$scenario" = session-grant; then
+        adb shell dumpsys activity activities > "$directory/$scenario-before-task.txt"
         installer_task=$(python ci-installer-ui.py task)
         printf '%s\n' "$installer_task" > "$directory/$scenario-system-task.txt"
         if test "$scenario" = session-revoke; then after=false; else after=true; fi

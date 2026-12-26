@@ -113,7 +113,8 @@ public class InstallerTest {
         context.getSharedPreferences("installer-test", Context.MODE_PRIVATE).edit().putBoolean("expectedAllowed", allowed).putInt("targetVersion", release.versionCode).commit();
         assertTrue(context.getSharedPreferences("native-alerts", Context.MODE_PRIVATE).edit().commit());
         if ("legacy".equals(InstrumentationRegistry.getArguments().getString("installerMethod"))) {
-            activity.onActivity(a -> a.startActivity(AppInstaller.legacyIntent(context, file)));
+            // Keep the comparison installer separate from instrumentation's disposable caller task.
+            activity.onActivity(a -> a.startActivity(AppInstaller.legacyIntent(context, file).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
         } else {
             File ready = AppUpdates.file(context, release); assertTrue(file.renameTo(ready));
             prefs.readyUpdate(release.json); prefs.updateChecked("ready", "", release.versionName);
