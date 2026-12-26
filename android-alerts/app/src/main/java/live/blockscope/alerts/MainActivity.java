@@ -200,11 +200,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void renderSettings() {
         heading("알림 설정"); toggle("업비트 원화 상장", "listings", true); toggle("체인 중단 감지", "chains", true); toggle("잠금 화면에 내용 표시", "preview", false);
-        SwitchMaterial large = new SwitchMaterial(this); large.setText("다른 앱 위에 큰 팝업"); large.setTextColor(color(R.color.ink)); large.setTextSize(15); large.setMinHeight(dp(56)); large.setChecked(prefs.largePopupEnabled());
-        large.setOnCheckedChangeListener((button, checked) -> { prefs.largePopupEnabled(checked); if (checked && !Settings.canDrawOverlays(this)) overlayPermission(); if (!checked) stopService(new Intent(this, AlertOverlayService.class)); }); content.addView(large);
-        label("큰 팝업 권한", Settings.canDrawOverlays(this) ? "허용됨" : "허용 필요");
-        addCommand("큰 팝업 권한", android.R.drawable.ic_menu_preferences, this::overlayPermission);
-        addCommand("큰 팝업 테스트", android.R.drawable.ic_menu_view, this::largePopupTest);
+        heading("잠금·화면 꺼짐 알림");
         SwitchMaterial locked = new SwitchMaterial(this); locked.setText("잠금·화면 꺼짐에도 큰 알림"); locked.setTextColor(color(R.color.ink)); locked.setTextSize(15); locked.setMinHeight(dp(56)); locked.setChecked(prefs.lockPopupEnabled());
         locked.setOnCheckedChangeListener((button, checked) -> {
             if (!checked) { prefs.lockPopupEnabled(false); return; }
@@ -215,8 +211,16 @@ public final class MainActivity extends AppCompatActivity {
                 .setPositiveButton("허용", (dialog, which) -> { prefs.lockPopupEnabled(true); lockPermission(); }).show();
         }); content.addView(locked);
         label("잠금화면 큰 알림", LockAlerts.status(this));
-        addCommand("잠금화면 큰 알림 권한", android.R.drawable.ic_menu_preferences, this::lockPermission);
+        if (Build.VERSION.SDK_INT >= 34) label("전체화면 알림 권한", LockAlerts.systemAllowed(this) ? "허용됨" : "허용 필요");
+        addCommand("전체화면 알림 권한 (잠금·화면 꺼짐)", android.R.drawable.ic_menu_preferences, this::lockPermission);
         addCommand("잠금화면 큰 알림 미리 보기", android.R.drawable.ic_menu_view, this::lockPreview);
+        heading("다른 앱 사용 중 팝업");
+        SwitchMaterial large = new SwitchMaterial(this); large.setText("다른 앱 위에 큰 팝업"); large.setTextColor(color(R.color.ink)); large.setTextSize(15); large.setMinHeight(dp(56)); large.setChecked(prefs.largePopupEnabled());
+        large.setOnCheckedChangeListener((button, checked) -> { prefs.largePopupEnabled(checked); if (checked && !Settings.canDrawOverlays(this)) overlayPermission(); if (!checked) stopService(new Intent(this, AlertOverlayService.class)); }); content.addView(large);
+        label("다른 앱 위에 표시 권한", Settings.canDrawOverlays(this) ? "허용됨" : "허용 필요");
+        addCommand("다른 앱 위에 표시 권한", android.R.drawable.ic_menu_preferences, this::overlayPermission);
+        addCommand("다른 앱 위 큰 팝업 테스트", android.R.drawable.ic_menu_view, this::largePopupTest);
+        heading("휴대폰 알림·연결");
         addCommand("휴대폰 알림 허용", R.drawable.ic_notification, this::notificationPermission);
         addCommand("상장 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.LISTINGS));
         addCommand("체인 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.CHAINS));
@@ -310,8 +314,17 @@ public final class MainActivity extends AppCompatActivity {
         AlertNotifications.show(this, row, System.currentTimeMillis() + 600000); feedback("휴대폰 테스트 알림을 표시했습니다.", false);
     }
     private void overlayPermission() {
-        try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
-        catch (RuntimeException error) { feedback("휴대폰의 다른 앱 위에 표시 권한을 확인해 주세요.", true); }
+        permissionSetting(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())),
+            "다른 앱 위에 표시");
+    }
+    private void permissionSetting(Intent intent, String title) {
+        try { startActivity(intent); }
+        catch (RuntimeException error) {
+            new MaterialAlertDialogBuilder(this).setTitle(title + " 설정")
+                .setMessage("설정 화면을 바로 열지 못했습니다. 휴대폰 설정 → 애플리케이션 → 특별한 접근 → " + title + "에서 블록스코프를 선택해 주세요.")
+                .setNegativeButton("닫기", null)
+                .setPositiveButton("앱 설정 열기", (dialog, which) -> systemSetting(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())))).show();
+        }
     }
     private void systemSetting(Intent intent) {
         try { startActivity(intent); } catch (RuntimeException error) { feedback("휴대폰 설정에서 해당 항목을 직접 확인해 주세요.", true); }
@@ -326,11 +339,12 @@ public final class MainActivity extends AppCompatActivity {
         feedback("표시 진단을 복사했습니다. 인증정보와 알림 본문은 포함하지 않습니다.", false);
     }
     private void lockPermission() {
-        if (!AlertNotifications.allowed(this)) { notificationPermission(); return; }
-        if (Build.VERSION.SDK_INT >= 34 && !LockAlerts.systemAllowed(this)) {
-            try { startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName()))); }
-            catch (RuntimeException error) { feedback("휴대폰 설정의 특별한 접근 → 전체화면 알림에서 블록스코프를 허용해 주세요.", true); }
-        } else { render(); feedback("잠금화면 큰 알림: " + LockAlerts.status(this), false); }
+        if (Build.VERSION.SDK_INT >= 34) {
+            permissionSetting(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())),
+                "전체화면 알림");
+        } else {
+            systemSetting(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        }
     }
     private void lockPreview() {
         if (!LockAlerts.permitted(this, "listing")) { feedback("잠금화면 큰 알림을 켜고 전체화면 알림 권한을 허용해 주세요.", true); return; }

@@ -1,8 +1,10 @@
-# App Review: 1.0.11
+# App Review: 1.0.12
 
 Scope: Android app source, manifest, update publication boundary and resolved runtime dependency inventory. This is a code review and regression check, not a guarantee of absence of vulnerabilities or a penetration test of the owner's phone.
 
 ## Fixes
+
+- Version 1.0.12 gives full-screen and overlay special access independent, explicit settings sections and buttons. Full-screen access always opens its own API 34+ system page even when already granted or ordinary notifications are disabled. An unavailable settings activity presents the correct manual path, with an optional app-details page instead of silently substituting another permission. Button routing and both failure paths are covered by instrumentation. Existing privacy consent, grant checks, popup preferences, incoming delivery, package, signing and server policies remain unchanged. The owner reports screen-off alerts working after manually granting full-screen access on the S23; the earlier incorrect-page observation alone does not establish an OEM or code-level cause.
 
 - Version 1.0.11 addresses a regression risk introduced by 1.0.10: enqueuing an expedited display fallback before the receiving callback claimed the alert allowed the worker to own the first display. Incoming staging and claim are now one outer SQLite transaction, and immediate display executes in the receiving callback before fallback scheduling. The recovery queue remains bounded and retains its existing session/expiry checks. No full-screen permission, background-launch rule or user setting is relaxed.
 - The secure screen-off test now enters through `AlertDelivery.accept`, the same notification pipeline used by FCM, instead of directly invoking the notification builder. Additional regression tests force an eager fallback and verify that it cannot precede or steal the incoming display. Screen and reliability tests run on both API 35 and 36; overwrite/reboot compatibility seeds the pinned 1.0.10 app on API 26 and 35.
