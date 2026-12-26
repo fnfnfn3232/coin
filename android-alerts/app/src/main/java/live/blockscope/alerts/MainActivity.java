@@ -28,7 +28,6 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDialog;
 import androidx.core.content.ContextCompat;
-import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -64,7 +63,9 @@ public final class MainActivity extends AppCompatActivity {
     private boolean manualUpdatePrompt; private long manualUpdateAfter;
     private androidx.appcompat.app.AlertDialog updateDialog, displayHealthDialog;
     private LinearLayout displayHealthBanner; private boolean openDisplayHealth;
+    private boolean awaitInstallConfirmation;
     private final BroadcastReceiver incoming = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) {
+        if (AppInstaller.ACTION.equals(intent.getAction())) { renderUpdate(); continueInstallation(); return; }
         if (DisplayHealth.ACTION.equals(intent.getAction())) { refreshDisplayHealth(); maybePromptDisplayHealth(); return; }
         if (UpdateWorker.ACTION.equals(intent.getAction())) renderUpdate(); else render();
         String id = intent.getStringExtra("alertId");
@@ -105,9 +106,9 @@ public final class MainActivity extends AppCompatActivity {
             updateWork = next; updateRequested = false; renderUpdate();
         });
     }
-    @Override protected void onResume() { super.onResume(); resumed = true; render(); DisplayHealthWorker.schedule(this); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && UpdateTiming.due(System.currentTimeMillis(), lastRefresh, 30000)) refresh(); maybePromptDisplayHealth(); maybePromptUpdate(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; AppInstaller.reconcile(this); render(); continueInstallation(); DisplayHealthWorker.schedule(this); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && UpdateTiming.due(System.currentTimeMillis(), lastRefresh, 30000)) refresh(); maybePromptDisplayHealth(); maybePromptUpdate(); }
     @Override protected void onPause() { resumed = false; super.onPause(); }
-    @Override protected void onStart() { super.onStart(); IntentFilter filter = new IntentFilter(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED"); filter.addAction(UpdateWorker.ACTION); filter.addAction(DisplayHealth.ACTION); ContextCompat.registerReceiver(this, incoming, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
+    @Override protected void onStart() { super.onStart(); IntentFilter filter = new IntentFilter(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED"); filter.addAction(UpdateWorker.ACTION); filter.addAction(DisplayHealth.ACTION); filter.addAction(AppInstaller.ACTION); ContextCompat.registerReceiver(this, incoming, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
     @Override protected void onStop() { unregisterReceiver(incoming); super.onStop(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); openIntent(intent); }
     @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); state.putBoolean("manualUpdatePrompt", manualUpdatePrompt); state.putLong("manualUpdateCompletion", manualUpdateAfter); super.onSaveInstanceState(state); }
@@ -115,6 +116,7 @@ public final class MainActivity extends AppCompatActivity {
     private void openIntent(Intent intent) {
         if (intent == null) return;
         try {
+        if (intent.getBooleanExtra("openInstallConfirmation", false)) { intent.removeExtra("openInstallConfirmation"); selected = SETTINGS; awaitInstallConfirmation = true; renderUpdate(); continueInstallation(); return; }
         if (intent.getBooleanExtra("openDisplayHealth", false)) { intent.removeExtra("openDisplayHealth"); selected = SETTINGS; openDisplayHealth = true; render(); maybePromptDisplayHealth(); return; }
         if (intent.getBooleanExtra("openUpdate", false)) { intent.removeExtra("openUpdate"); selected = SETTINGS; manualUpdatePrompt = true; manualUpdateAfter = 0; renderUpdate(); return; }
         String id = intent.getStringExtra("alertId");
@@ -272,6 +274,7 @@ public final class MainActivity extends AppCompatActivity {
         label("현재 설치 버전", BuildConfig.VERSION_NAME);
         toggle("앱 업데이트 자동 확인", "updates", false);
         label("업데이트 상태", updateStatus()).setTag("app-update-status");
+        if (!AppInstaller.status(this).isEmpty()) label("설치 진행 상태", AppInstaller.status(this));
         if (!prefs.updateVersion().isEmpty()) label("마지막 조회된 서버 버전", prefs.updateVersion());
         label("마지막 확인 시각", time(prefs.updateCheckedAt()));
         MaterialButton check = command("업데이트 확인", android.R.drawable.stat_sys_download, this::checkUpdate);
@@ -279,9 +282,10 @@ public final class MainActivity extends AppCompatActivity {
         check.setEnabled(!updateRequested && (updateWork == null || updateWork.getState() != WorkInfo.State.RUNNING)); content.addView(check);
         AppUpdates.Release ready = AppUpdates.ready(this);
         if (ready != null) {
-            MaterialButton install = new MaterialButton(this); install.setText(ready.versionName + " 업데이트 설치"); install.setTextSize(17); install.setAllCaps(false); install.setLetterSpacing(0);
+            MaterialButton install = new MaterialButton(this); install.setText(AppInstaller.busy(this) ? "설치 확인 계속" : ready.versionName + " 업데이트 설치"); install.setTextSize(17); install.setAllCaps(false); install.setLetterSpacing(0);
             install.setIconResource(android.R.drawable.stat_sys_download_done); install.setMinHeight(dp(56)); install.setCornerRadius(dp(6)); install.setTag("update-install");
             install.setEnabled(!installing); install.setOnClickListener(view -> installUpdate()); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = dp(8); content.addView(install, params);
+            if (AppInstaller.busy(this)) addCommand("설치 취소", android.R.drawable.ic_menu_close_clear_cancel, () -> { AppInstaller.cancel(this); renderUpdate(); });
         }
     }
     private void renderUpdate() {
@@ -373,7 +377,7 @@ public final class MainActivity extends AppCompatActivity {
             + "\n전체화면 요청: " + time(prefs.fullScreenAttemptAt()) + " / " + prefs.fullScreenResult()
             + "\n큰 창 활성화: " + time(prefs.lockWindowActivatedAt())
             + "\n화면 권한 점검: " + time(prefs.displayHealthCheckedAt()) + " / " + DisplayHealth.inspect(this).code
-            + "\n권한 경고 게시: " + prefs.displayWarningResult();
+            + "\n권한 경고 게시: " + prefs.displayWarningResult() + AppInstaller.diagnostics(this);
         getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("블록스코프 표시 진단", report));
         feedback("표시 진단을 복사했습니다. 인증정보와 알림 본문은 포함하지 않습니다.", false);
     }
@@ -436,6 +440,7 @@ public final class MainActivity extends AppCompatActivity {
                     new AlertApi(this).request("unlink", new JSONObject(), true);
                     WorkManager.getInstance(this).cancelUniqueWork("native-push-registration");
                     UpdateWorker.cancel(this);
+                    AppInstaller.cancel(this);
                     stopService(new Intent(this, AlertOverlayService.class));
                     if (prefs.firebase() != null) { FirebaseMessaging.getInstance().setAutoInitEnabled(false); FirebaseMessaging.getInstance().deleteToken(); }
                     prefs.clear(); RecoveryWorker.schedule(this); DisplayHealthWorker.schedule(this); serverStatus = null; manualUpdatePrompt = false; manualUpdateAfter = 0;
@@ -457,6 +462,7 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void installUpdate() {
         if (installing) return;
+        if (AppInstaller.busy(this)) { awaitInstallConfirmation = true; continueInstallation(); feedback(AppInstaller.status(this), false); return; }
         AppUpdates.Release release = AppUpdates.ready(this);
         if (release == null) { checkUpdate(); return; }
         if (!getPackageManager().canRequestPackageInstalls()) {
@@ -469,17 +475,33 @@ public final class MainActivity extends AppCompatActivity {
             try {
                 java.io.File file = AppUpdates.file(this, release);
                 AppUpdates.verify(this, file, release, BuildConfig.VERSION_CODE);
+                if (Build.VERSION.SDK_INT >= 34) {
+                    AppInstaller.start(this, file, release);
+                    runOnUiThread(() -> { installing(false); awaitInstallConfirmation = true; renderUpdate(); continueInstallation(); });
+                    return;
+                }
                 runOnUiThread(() -> {
                     installing(false);
                     if (!resumed || isFinishing() || isDestroyed()) return;
                     try {
-                        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".updates", file);
-                        Intent install = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        install.setClipData(android.content.ClipData.newRawUri("APK update", uri)); startActivity(install);
+                        startActivity(AppInstaller.legacyIntent(this, file));
                     } catch (Exception error) { feedback("휴대폰의 업데이트 설치 화면을 열지 못했습니다.", true); }
                 });
-            } catch (Exception error) { runOnUiThread(() -> { installing(false); prefs.clearReadyUpdate(release.sha256); feedback("설치 파일 검증에 실패했습니다. 업데이트를 다시 확인해 주세요.", true); renderUpdate(); }); }
+            } catch (Exception error) { runOnUiThread(() -> {
+                installing(false);
+                if ("native_update_verification_failed".equals(error.getMessage())) { prefs.clearReadyUpdate(release.sha256); feedback("설치 파일 검증에 실패했습니다. 업데이트를 다시 확인해 주세요.", true); }
+                else feedback("설치를 시작하지 못했습니다. 설치 진행 상태를 확인하고 다시 시도해 주세요.", true);
+                renderUpdate();
+            }); }
         });
+    }
+    private void continueInstallation() {
+        if (!awaitInstallConfirmation || !resumed || isFinishing() || isDestroyed()) return;
+        android.app.PendingIntent confirmation = AppInstaller.confirmation(this);
+        if (confirmation == null) { if (!AppInstaller.busy(this)) awaitInstallConfirmation = false; return; }
+        awaitInstallConfirmation = false;
+        try { confirmation.send(); }
+        catch (android.app.PendingIntent.CanceledException error) { AppInstaller.cancel(this); feedback("설치 확인창이 만료됐습니다. 다시 설치해 주세요.", true); renderUpdate(); }
     }
     private void busy(boolean value) { if (isFinishing() || isDestroyed()) return; busy = value; progress.setVisibility(busy || installing ? View.VISIBLE : View.GONE); }
     private void installing(boolean value) { if (isFinishing() || isDestroyed()) return; installing = value; progress.setVisibility(busy || installing ? View.VISIBLE : View.GONE); }

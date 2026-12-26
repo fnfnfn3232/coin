@@ -9,6 +9,7 @@ import org.json.JSONObject;
 public final class AlertApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        AppInstaller.reconcile(this);
         AlertNotifications.channels(this);
         DisplayHealth.check(this);
         DisplayHealthWorker.schedule(this);

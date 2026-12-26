@@ -162,8 +162,54 @@ jobs:
           name: android-upgrade-api-${{ matrix.api }}
           path: upgrade-evidence
           retention-days: 14
+  installer-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: '35', image: '35' }
+          - { api: '37', image: '37.0' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+        with: { packages: 'platform-tools' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.13' }
+      - name: Install compile SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Build non-published self-update candidate and instrumentation fixture
+        run: |
+          gradle --no-daemon -p android-alerts -PinstallerTestCandidate :app:assembleDebug
+          mkdir -p android-alerts/app/src/androidTest/assets
+          cp android-alerts/app/build/outputs/apk/debug/app-debug.apk android-alerts/app/src/androidTest/assets/installer-candidate.apk
+          gradle --no-daemon -p android-alerts :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          system-image-api-level: ${{ matrix.image }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          working-directory: android-alerts
+          disable-animations: true
+          script: bash ci-installer-tests.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-installer-api-${{ matrix.api }}
+          path: installer-evidence
+          retention-days: 14
   publish:
-    needs: [apk, device-tests, upgrade-compatibility]
+    needs: [apk, device-tests, upgrade-compatibility, installer-compatibility]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
