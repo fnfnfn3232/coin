@@ -230,13 +230,14 @@ public final class MainActivity extends AppCompatActivity {
         }
         for (AlertStore.Row row : rows) {
             int tone = row.isTest() ? R.color.test_ink : row.kind.equals("listing") ? R.color.live_ink : R.color.danger;
-            LinearLayout item = new LinearLayout(this); item.setOrientation(LinearLayout.HORIZONTAL); item.setPadding(dp(12), dp(14), dp(14), dp(14));
+            LinearLayout item = new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL); item.setPadding(dp(16), dp(14), dp(16), dp(14));
             GradientDrawable background = new GradientDrawable(); background.setColor(color(R.color.panel)); background.setCornerRadius(dp(8)); background.setStroke(dp(1), color(R.color.line)); item.setBackground(background);
-            View rail = new View(this); rail.setBackgroundColor(color(tone)); item.addView(rail, new LinearLayout.LayoutParams(dp(3), -1));
-            LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(12), 0, 0, 0); item.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
-            body.addView(text(row.title(), 12, tone, true));
-            TextView summary = text(row.text, 15, R.color.ink, false); summary.setMaxLines(4); summary.setEllipsize(android.text.TextUtils.TruncateAt.END); summary.setPadding(0, dp(7), 0, dp(10)); body.addView(summary);
-            body.addView(text(time(row.at), 11, R.color.muted, false));
+            String category = row.title(); android.text.SpannableString metadata = new android.text.SpannableString(category + " · " + time(row.at));
+            metadata.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, category.length(), 0);
+            metadata.setSpan(new android.text.style.ForegroundColorSpan(color(R.color.muted)), category.length(), metadata.length(), 0);
+            metadata.setSpan(new android.text.style.RelativeSizeSpan(0.92f), category.length(), metadata.length(), 0);
+            TextView meta = text("", 12, tone, false); meta.setText(metadata); item.addView(meta);
+            TextView summary = text(row.text, 15, R.color.ink, false); summary.setMaxLines(4); summary.setEllipsize(android.text.TextUtils.TruncateAt.END); summary.setPadding(0, dp(8), 0, 0); item.addView(summary);
             item.setOnClickListener(view -> detail(row)); item.setFocusable(true); item.setContentDescription(row.title() + ", " + time(row.at) + ", 상세 보기");
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(10); content.addView(item, params);
         }

@@ -37,6 +37,11 @@ public class VisualStyleTest {
         }
     }
     private void mode(int value) { InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> AppCompatDelegate.setDefaultNightMode(value)); }
+    private void example() {
+        try (AlertStore store = new AlertStore(context())) {
+            store.save(new AlertStore.Row("dbcf86b6-8f7d-4a92-aa5e-a078d347cc8e", "listing", "[테스트] 업비트 원화상장\nGUN/KRW · 시총 123억원\n바이낸스 · 코인베이스", System.currentTimeMillis()));
+        }
+    }
     private void frame(ActivityScenario<MainActivity> activity) throws Exception {
         CountDownLatch frame = new CountDownLatch(1);
         activity.onActivity(screen -> {
@@ -84,8 +89,10 @@ public class VisualStyleTest {
         try {
             for (int theme : new int[]{AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_YES}) {
                 mode(theme); String suffix = theme == AppCompatDelegate.MODE_NIGHT_YES ? "night" : "day";
+                try (AlertStore store = new AlertStore(context())) { store.clear(); }
                 try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
                     screenshot(activity, "visual-alerts-" + suffix);
+                    example(); activity.recreate(); screenshot(activity, "visual-alerts-record-" + suffix);
                     onView(withId(102)).perform(click()); screenshot(activity, "visual-status-" + suffix);
                     onView(withId(103)).perform(click()); screenshot(activity, "visual-settings-" + suffix);
                     onView(withTagValue(is("update-check"))).perform(scrollTo()); screenshot(activity, "visual-updates-" + suffix);
@@ -103,8 +110,12 @@ public class VisualStyleTest {
         try {
             shell("wm size 840x1800"); shell("settings put system font_scale 1.3"); mode(AppCompatDelegate.MODE_NIGHT_YES);
             try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
-                activity.onActivity(screen -> assertTrue(screen.getResources().getConfiguration().screenWidthDp <= 340));
+                activity.onActivity(screen -> {
+                    assertTrue(screen.getResources().getConfiguration().screenWidthDp <= 340);
+                    assertEquals(1.3f, screen.getResources().getConfiguration().fontScale, 0.03f);
+                });
                 screenshot(activity, "visual-narrow-alerts");
+                example(); activity.recreate(); screenshot(activity, "visual-narrow-record");
                 onView(withId(103)).perform(click()); screenshot(activity, "visual-narrow-settings");
                 onView(withTagValue(is("update-check"))).perform(scrollTo()); screenshot(activity, "visual-narrow-updates");
             }
