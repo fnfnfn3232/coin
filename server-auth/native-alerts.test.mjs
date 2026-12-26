@@ -99,6 +99,32 @@ test('capture only targets paired subscribed devices, preserves the exact prepar
   assert.equal(JSON.stringify(f.storage.sql.exec('SELECT fcm_json FROM native_devices_v1').toArray()).includes('synthetic-device-token'), false);
 });
 
+test('fresh recovery preserves exact expiry, subscriptions and same-timestamp pagination without claiming FCM receipts', async () => {
+  const f = await fixture(), device = await f.register();
+  for (let i = 0; i < 61; i++) captureNativeAlert(f.storage, { sourceId: 'batch-' + i, sourceGroup: 'upbit-listings', kind: 'listing', text: 'GUN/KRW', at: f.now, expiresAt: f.now + 600000 });
+  captureNativeAlert(f.storage, { sourceId: 'old', sourceGroup: 'upbit-listings', kind: 'listing', text: 'expired', at: f.now, expiresAt: f.now - 1 });
+  const first = await (await f.request('history?fresh=1', undefined, device.token)).json();
+  assert.equal(first.alerts.length, 50); assert.equal(first.alerts[0].expiresAt, f.now + 600000);
+  const second = await (await f.request('history?fresh=1&before=' + first.nextBefore + '&beforeId=' + first.nextBeforeId, undefined, device.token)).json();
+  assert.equal(second.alerts.length, 11); assert.equal(new Set([...first.alerts, ...second.alerts].map(r => r.id)).size, 61);
+  assert.equal((await nativeDeliveryHealth(f.storage)).received, 0);
+  await f.request('device', { fcmToken: 'synthetic-device-token-1234567890', listings: false, chains: true }, device.token);
+  assert.equal((await (await f.request('history?fresh=1', undefined, device.token)).json()).alerts.length, 0);
+});
+
+test('Google acceptance cannot make a recovered chain eligible for history recovery', async () => {
+  const f = await fixture(), device = await f.register();
+  captureNativeAlert(f.storage, { sourceId: 'accepted-halt', sourceGroup: 'config:ethereum', kind: 'chain', text: 'halt', at: f.now, expiresAt: f.now + 3600000 });
+  await flushNativeAlerts(f.storage, f.env, async url => url === 'https://oauth2.googleapis.com/token'
+    ? Response.json({ access_token: 'synthetic', expires_in: 3600 }) : Response.json({ name: 'accepted' }), f.now);
+  assert.deepEqual(pendingNativeChains(f.storage, 'config', f.now), ['ethereum']);
+  cancelNativeGroup(f.storage, 'config:ethereum', f.now);
+  assert.deepEqual(pendingNativeChains(f.storage, 'config', f.now), []);
+  assert.equal((await (await f.request('history?fresh=1', undefined, device.token)).json()).alerts.length, 0);
+  const history = await (await f.request('history', undefined, device.token)).json();
+  assert.equal(history.alerts.length, 1); assert.equal(history.alerts[0].expiresAt, f.now);
+});
+
 test('FCM delivery authenticates only with Google, targets the registered package, caches OAuth and concurrent flushes cannot send a row twice', async () => {
   const f = await fixture(); await f.register(); let oauth = 0, sends = 0;
   const fetcher = async (url, options) => {

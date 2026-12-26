@@ -12,8 +12,16 @@ final class AlertApi {
     private final Context context;
     AlertApi(Context context) { this.context = context.getApplicationContext(); }
     JSONObject request(String action, JSONObject body, boolean authenticated) throws Exception {
+        return request(action, body, authenticated, 0, "", false);
+    }
+    JSONObject freshHistory(long before, String beforeId) throws Exception { return request("history", null, true, before, beforeId, true); }
+    private JSONObject request(String action, JSONObject body, boolean authenticated, long before, String beforeId, boolean fresh) throws Exception {
         if (!action.matches("pair|device|status|history|receipt|update|unlink")) throw new IllegalArgumentException("route");
-        HttpURLConnection connection = (HttpURLConnection) new URL(BuildConfig.SERVER_URL + "/api/native-alerts/" + action).openConnection();
+        android.net.Uri.Builder uri = android.net.Uri.parse(BuildConfig.SERVER_URL + "/api/native-alerts/" + action).buildUpon();
+        if (fresh) uri.appendQueryParameter("fresh", "1");
+        if (before > 0) uri.appendQueryParameter("before", String.valueOf(before));
+        if (!beforeId.isEmpty()) uri.appendQueryParameter("beforeId", beforeId);
+        HttpURLConnection connection = (HttpURLConnection) new URL(uri.build().toString()).openConnection();
         try {
             connection.setConnectTimeout(10000); connection.setReadTimeout(12000); connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);

@@ -176,6 +176,14 @@ public final class MainActivity extends AppCompatActivity {
         label("상장 알림 채널", channelEnabled(AlertNotifications.LISTINGS) ? "켜짐" : "꺼짐");
         label("체인 알림 채널", channelEnabled(AlertNotifications.CHAINS) ? "켜짐" : "꺼짐");
         label("잠금화면 큰 알림", LockAlerts.status(this));
+        label("인터넷", AlertReadiness.network(this));
+        label("Google 푸시 서비스", AlertReadiness.google(this));
+        label("백그라운드 실행", AlertReadiness.background(this));
+        label("배터리", AlertReadiness.battery(this));
+        label("모바일 데이터", AlertReadiness.dataSaver(this));
+        label("소리·화면 방해 금지", AlertReadiness.interruptions(this));
+        label("자동 복구 점검", time(prefs.recoveryCheckedAt()) + (prefs.recoveryError().isEmpty() ? "" : " · " + prefs.recoveryError()));
+        addCommand("연결 복구 점검", android.R.drawable.ic_popup_sync, () -> { RecoveryWorker.enqueue(this); feedback("연결 복구 점검을 요청했습니다. 네트워크 연결 상태에 따라 실행됩니다.", false); });
         if (serverStatus != null && !serverStatus.optString("error").isEmpty()) label("푸시 상태", errorText(serverStatus.optString("error")));
         addCommand("연결 다시 확인", android.R.drawable.ic_popup_sync, this::refresh);
         if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
@@ -210,6 +218,10 @@ public final class MainActivity extends AppCompatActivity {
         addCommand("상장 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.LISTINGS));
         addCommand("체인 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.CHAINS));
         addCommand("휴대폰 테스트 알림", R.drawable.ic_notification, this::localTest);
+        addCommand("앱 배터리·백그라운드 설정", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        addCommand("배터리 최적화 목록", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
+        addCommand("백그라운드 데이터 설정", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        addCommand("방해 금지 설정", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_ZEN_MODE_SETTINGS)));
         if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
         else addCommand("기기 연결 해제", android.R.drawable.ic_menu_close_clear_cancel, this::unlink);
         addCommand("저장된 알림 지우기", android.R.drawable.ic_menu_delete, () -> new MaterialAlertDialogBuilder(this).setTitle("알림 내역을 지울까요?").setMessage("휴대폰에 저장된 내역만 지워집니다.").setNegativeButton("취소", null).setPositiveButton("지우기", (dialog, which) -> { try (AlertStore store = new AlertStore(this)) { store.clear(); } render(); }).show());
@@ -299,6 +311,9 @@ public final class MainActivity extends AppCompatActivity {
         try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
         catch (RuntimeException error) { feedback("휴대폰의 다른 앱 위에 표시 권한을 확인해 주세요.", true); }
     }
+    private void systemSetting(Intent intent) {
+        try { startActivity(intent); } catch (RuntimeException error) { feedback("휴대폰 설정에서 해당 항목을 직접 확인해 주세요.", true); }
+    }
     private void lockPermission() {
         if (!AlertNotifications.allowed(this)) { notificationPermission(); return; }
         if (Build.VERSION.SDK_INT >= 34 && !LockAlerts.systemAllowed(this)) {
@@ -331,7 +346,7 @@ public final class MainActivity extends AppCompatActivity {
                     JSONObject result = new AlertApi(this).request("pair", new JSONObject().put("code", code).put("name", Build.MANUFACTURER + " " + Build.MODEL), false);
                     prefs.pair(result);
                     boolean initialized = ((AlertApplication) getApplication()).initializeFirebase();
-                    runOnUiThread(() -> { busy(false); if (initialized) { RegistrationWorker.enqueue(this); UpdateWorker.schedule(this); feedback("기기가 연결됐습니다. 푸시 등록 중입니다.", false); notificationPermission(); } else feedback("Firebase 설정을 확인해 주세요.", true); render(); });
+                    runOnUiThread(() -> { busy(false); if (initialized) { RegistrationWorker.enqueue(this); UpdateWorker.schedule(this); RecoveryWorker.schedule(this); RecoveryWorker.enqueue(this); feedback("기기가 연결됐습니다. 푸시 등록 중입니다.", false); notificationPermission(); } else feedback("Firebase 설정을 확인해 주세요.", true); render(); });
                 } catch (Exception error) { runOnUiThread(() -> { busy(false); feedback(errorText(error.getMessage()), true); }); }
             });
         })); dialog.show();
@@ -359,7 +374,7 @@ public final class MainActivity extends AppCompatActivity {
                     UpdateWorker.cancel(this);
                     stopService(new Intent(this, AlertOverlayService.class));
                     if (prefs.firebase() != null) { FirebaseMessaging.getInstance().setAutoInitEnabled(false); FirebaseMessaging.getInstance().deleteToken(); }
-                    prefs.clear(); serverStatus = null; manualUpdatePrompt = false; manualUpdateAfter = 0;
+                    prefs.clear(); RecoveryWorker.schedule(this); serverStatus = null; manualUpdatePrompt = false; manualUpdateAfter = 0;
                     runOnUiThread(() -> { busy(false); feedback("기기 연결을 해제했습니다.", false); render(); });
                 } catch (Exception error) { runOnUiThread(() -> { busy(false); feedback(errorText(error.getMessage()), true); }); }
             });

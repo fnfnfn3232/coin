@@ -4,12 +4,14 @@ set -u
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 status=0
-gradle --no-daemon :app:connectedDebugAndroidTest || status=$?
+timeout --signal=TERM --kill-after=30s 10m gradle --no-daemon :app:connectedDebugAndroidTest || status=$?
 mkdir -p ../android-screenshots
-adb shell dumpsys window > ../android-screenshots/windows.txt
-adb logcat -d -t 1500 > ../android-screenshots/logcat.txt
-adb logcat -b crash -d > ../android-screenshots/crashes.txt
-adb logcat -d -s System.out:I TestRunner:I ActivityManager:I > ../android-screenshots/reliability-logcat.txt
-adb logcat -d -s NotificationService:I NotificationManager:I > ../android-screenshots/notifications-logcat.txt
-adb pull /sdcard/Pictures/BlockscopeTests ../android-screenshots || true
+timeout 15s adb shell dumpsys window > ../android-screenshots/windows.txt
+timeout 15s adb shell dumpsys activity activities > ../android-screenshots/activities.txt
+timeout 15s adb exec-out screencap -p > ../android-screenshots/final-screen.png
+timeout 15s adb logcat -d -t 2000 > ../android-screenshots/logcat.txt
+timeout 15s adb logcat -b crash -d > ../android-screenshots/crashes.txt
+timeout 15s adb logcat -d -s System.out:I TestRunner:I ActivityManager:I ActivityTaskManager:I > ../android-screenshots/reliability-logcat.txt
+timeout 15s adb logcat -d -s NotificationService:I NotificationManager:I > ../android-screenshots/notifications-logcat.txt
+timeout 30s adb pull /sdcard/Pictures/BlockscopeTests ../android-screenshots || true
 exit "$status"

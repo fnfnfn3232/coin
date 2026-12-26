@@ -30,7 +30,7 @@ final class AlertPrefs {
         cipher.updateAAD(BuildConfig.APPLICATION_ID.getBytes(StandardCharsets.UTF_8));
         JSONObject encrypted = new JSONObject().put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
             .put("value", Base64.encodeToString(cipher.doFinal(result.getString("token").getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP));
-        prefs.edit().putString("secret", encrypted.toString()).putString("firebase", result.getJSONObject("firebase").toString()).remove("registrationAck").commit();
+        prefs.edit().putString("secret", encrypted.toString()).putString("firebase", result.getJSONObject("firebase").toString()).remove("registrationAck").remove("recoveryCompleted").commit();
     } }
     String token() { synchronized (STATE_LOCK) {
         try {
@@ -60,6 +60,16 @@ final class AlertPrefs {
     void synced() { prefs.edit().putLong("lastSync", System.currentTimeMillis()).apply(); }
     long lastPushAt() { return prefs.getLong("lastPushAt", 0); }
     void pushReceived() { prefs.edit().putLong("lastPushAt", System.currentTimeMillis()).apply(); }
+    long recoveryCheckedAt() { return prefs.getLong("recoveryCheckedAt", 0); }
+    String recoveryError() { return prefs.getString("recoveryError", ""); }
+    void recoveryChecked(String error) { prefs.edit().putLong("recoveryCheckedAt", System.currentTimeMillis()).putString("recoveryError", error).apply(); }
+    long requestRecovery() { synchronized (STATE_LOCK) { long next = recoveryRequested() + 1; prefs.edit().putLong("recoveryRequested", next).apply(); return next; } }
+    long recoveryRequested() { return prefs.getLong("recoveryRequested", 0); }
+    long recoveryCompleted() { return prefs.getLong("recoveryCompleted", -1); }
+    boolean acknowledgeRecovery(long revision, String device) { synchronized (STATE_LOCK) {
+        if (device.isEmpty() || !device.equals(token())) return false;
+        prefs.edit().putLong("recoveryCompleted", revision).apply(); return true;
+    } }
     long lastNotificationAt() { return prefs.getLong("lastNotificationAt", 0); }
     String notificationOutcome() { return prefs.getString("notificationOutcome", ""); }
     void notificationAttempt(String result) {

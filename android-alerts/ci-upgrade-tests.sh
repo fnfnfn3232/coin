@@ -14,7 +14,7 @@ adb install -r -t "$tests"
 adb shell am instrument -w -r -e class live.blockscope.alerts.UpgradeCompatibilityTest#seedPreviousVersion -e upgradeStage seed live.blockscope.alerts.test/androidx.test.runner.AndroidJUnitRunner | tee "$directory/seed.txt"
 grep -q 'OK (1 test)' "$directory/seed.txt"
 adb shell am force-stop live.blockscope.alerts
-python -c 'import subprocess,xml.etree.ElementTree as E,json; root=E.fromstring(subprocess.check_output(["adb","shell","run-as","live.blockscope.alerts","cat","shared_prefs/native-alerts.xml"])); print(json.dumps({x.attrib["name"]:x.attrib.get("value") for x in root if x.attrib.get("name") in ["listings","chains","updates","largePopup"]}))' > "$directory/seed-flags.json"
+python -c 'import subprocess,xml.etree.ElementTree as E,json; root=E.fromstring(subprocess.check_output(["adb","shell","run-as","live.blockscope.alerts","cat","shared_prefs/native-alerts.xml"])); print(json.dumps({x.attrib["name"]:x.attrib.get("value") for x in root if x.attrib.get("name") in ["listings","chains","updates","largePopup","lockPopup","preview"]}))' > "$directory/seed-flags.json"
 adb install -r "$new"
 adb reboot
 adb wait-for-device

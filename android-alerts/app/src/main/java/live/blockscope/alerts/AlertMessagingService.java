@@ -8,6 +8,7 @@ import java.util.Map;
 
 public final class AlertMessagingService extends FirebaseMessagingService {
     @Override public void onNewToken(@NonNull String token) { RegistrationWorker.enqueue(this); }
+    @Override public void onDeletedMessages() { RecoveryWorker.enqueue(this); }
     @Override public void onMessageReceived(@NonNull RemoteMessage message) {
         Map<String, String> data = message.getData();
         try {
@@ -21,12 +22,8 @@ public final class AlertMessagingService extends FirebaseMessagingService {
             long expiresAt = Long.parseLong(data.getOrDefault("expiresAt", "0"));
             if (expiresAt <= 0) return;
             try (AlertStore store = new AlertStore(this)) {
-                if (store.claimPush(row)) {
-                    prefs.notificationAttempt(AlertNotifications.show(this, row, expiresAt));
-                    boolean overlay = message.getPriority() == RemoteMessage.PRIORITY_HIGH && AlertOverlayService.request(this, row.id, expiresAt);
-                    sendBroadcast(new Intent(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED").putExtra("alertId", row.id).putExtra("expiresAt", expiresAt)
-                        .putExtra("overlayRequested", overlay).setPackage(getPackageName()));
-                }
+                store.save(row);
+                AlertDelivery.accept(this, row, expiresAt, message.getPriority() == RemoteMessage.PRIORITY_HIGH);
                 if (store.find(row.id) != null) {
                     prefs.pushReceived();
                     ReceiptWorker.enqueue(this, row.id);

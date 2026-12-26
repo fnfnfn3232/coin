@@ -396,18 +396,18 @@ export async function deliverChainAlerts(storage, env, value, fetcher = fetch, n
     const cursor = await tx.get(ALERT_CURSOR) || {};
     const pendingChains = storage.sql.exec("SELECT DISTINCT chain_id FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray();
     try {
-      for (const chain of pendingNativeChains(storage, config.id)) if (!pendingChains.some(row => row.chain_id === chain)) pendingChains.push({ chain_id: chain });
+      for (const chain of pendingNativeChains(storage, config.id, now)) if (!pendingChains.some(row => row.chain_id === chain)) pendingChains.push({ chain_id: chain });
     } catch { console.error('native_capture_failed'); }
     for (const { chain_id: chain } of pendingChains) if (chain !== ALERT_EXCHANGE_QUEUE && !targets.has(chain)) {
       storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, chain);
-      try { cancelNativeGroup(storage, `${config.id}:${chain}`); } catch { console.error('native_capture_failed'); }
+      try { cancelNativeGroup(storage, `${config.id}:${chain}`, now); } catch { console.error('native_capture_failed'); }
     }
     const recovered = pendingChains.map(row => row.chain_id).filter(chain => !snapshot.stale && value.chains?.[chain]?.state === "normal" && value.probes?.[chain]?.proposed === "normal"
       && value.probes[chain].checkedAt === value.checkedAt && value.probes[chain].providers?.some(row => row.status === "fresh"
         && row.progressAt > 0 && row.progressAt >= (cursor[chain]?.at || 0)));
     for (const chain of recovered) {
       storage.sql.exec("DELETE FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0 AND chain_id = ?", config.id, chain);
-      try { cancelNativeGroup(storage, `${config.id}:${chain}`); } catch { console.error('native_capture_failed'); }
+      try { cancelNativeGroup(storage, `${config.id}:${chain}`, now); } catch { console.error('native_capture_failed'); }
     }
     const count = Number(storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE config_id = ? AND sent_at = 0", config.id).toArray()[0]?.count || 0);
     let queued = count, overflow = false;

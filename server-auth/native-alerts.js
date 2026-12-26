@@ -17,6 +17,8 @@ export function ensureNativeTables(storage) {
   storage.sql.exec('CREATE TABLE IF NOT EXISTS native_alerts_v1(id TEXT PRIMARY KEY, source_id TEXT NOT NULL UNIQUE, source_group TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, expires_at INTEGER NOT NULL)');
   storage.sql.exec('CREATE TABLE IF NOT EXISTS native_deliveries_v1(alert_id TEXT NOT NULL, device_id TEXT NOT NULL, next_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(alert_id, device_id))');
   storage.sql.exec('CREATE INDEX IF NOT EXISTS native_delivery_due_v1 ON native_deliveries_v1(sent_at, next_at)');
+  storage.sql.exec('CREATE INDEX IF NOT EXISTS native_delivery_device_v1 ON native_deliveries_v1(device_id, alert_id)');
+  storage.sql.exec('CREATE INDEX IF NOT EXISTS native_active_kind_v1 ON native_alerts_v1(kind, expires_at)');
   storage.sql.exec('CREATE TABLE IF NOT EXISTS native_receipts_v1(alert_id TEXT NOT NULL, device_id TEXT NOT NULL, received_at INTEGER NOT NULL, PRIMARY KEY(alert_id, device_id))');
   nativeTables.add(storage);
 }
@@ -62,13 +64,14 @@ export function captureNativeAlert(storage, { sourceId, sourceGroup, kind, text,
   const saved = nativeRows(storage, 'SELECT id FROM native_alerts_v1 WHERE source_id = ?', sourceId)[0];
   for (const device of devices) storage.sql.exec('INSERT OR IGNORE INTO native_deliveries_v1(alert_id, device_id, next_at) VALUES (?, ?, ?)', saved.id, device.id, 0);
 }
-export function cancelNativeGroup(storage, sourceGroup) {
+export function cancelNativeGroup(storage, sourceGroup, now = Date.now()) {
   ensureNativeTables(storage);
+  storage.sql.exec('UPDATE native_alerts_v1 SET expires_at = MIN(expires_at, ?) WHERE source_group = ?', now, sourceGroup);
   storage.sql.exec('DELETE FROM native_deliveries_v1 WHERE sent_at = 0 AND alert_id IN (SELECT id FROM native_alerts_v1 WHERE source_group = ?)', sourceGroup);
 }
-export function pendingNativeChains(storage, configId) {
+export function pendingNativeChains(storage, configId, now = Date.now()) {
   ensureNativeTables(storage);
-  return nativeRows(storage, 'SELECT DISTINCT a.source_group FROM native_alerts_v1 a JOIN native_deliveries_v1 d ON d.alert_id = a.id WHERE d.sent_at = 0 AND a.kind = \'chain\'')
+  return nativeRows(storage, 'SELECT DISTINCT a.source_group FROM native_alerts_v1 a JOIN native_deliveries_v1 d ON d.alert_id = a.id WHERE a.expires_at > ? AND a.kind = \'chain\'', now)
     .filter(row => row.source_group.startsWith(configId + ':')).map(row => row.source_group.slice(configId.length + 1));
 }
 
@@ -207,8 +210,12 @@ export async function handleNativeDevice(storage, env, request, now = Date.now()
     }
     if (action === 'history' && request.method === 'GET') {
       const before = Number(url.searchParams.get('before')) || now + 1;
-      const rows = nativeRows(storage, 'SELECT a.id, a.kind, a.text, a.at FROM native_alerts_v1 a JOIN native_deliveries_v1 d ON a.id = d.alert_id WHERE d.device_id = ? AND a.at < ? ORDER BY a.at DESC, a.id DESC LIMIT 50', device.id, before);
-      return json({ alerts: rows, nextBefore: rows.length === 50 ? rows.at(-1).at : null });
+      const cursor = url.searchParams.get('beforeId') || '';
+      if (cursor && !/^[a-f0-9-]{36}$/.test(cursor)) throw nativeError('native_history_invalid');
+      const fresh = url.searchParams.get('fresh') === '1';
+      const filter = fresh ? ' AND a.expires_at > ? AND ((a.kind = \'listing\' AND ? = 1) OR (a.kind = \'chain\' AND ? = 1))' : '';
+      const rows = nativeRows(storage, 'SELECT a.id, a.kind, a.text, a.at, a.expires_at AS expiresAt FROM native_alerts_v1 a JOIN native_deliveries_v1 d ON a.id = d.alert_id WHERE d.device_id = ? AND (a.at < ? OR (a.at = ? AND a.id < ?))' + filter + ' ORDER BY a.at DESC, a.id DESC LIMIT 50', device.id, before, before, cursor, ...(fresh ? [now, device.listings, device.chains] : []));
+      return json({ alerts: rows, nextBefore: rows.length === 50 ? rows.at(-1).at : null, nextBeforeId: rows.length === 50 ? rows.at(-1).id : null });
     }
     if (action === 'unlink' && request.method === 'POST') {
       storage.sql.exec('UPDATE native_devices_v1 SET active = 0, fcm_json = NULL WHERE id = ?', device.id);

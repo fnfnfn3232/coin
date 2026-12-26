@@ -18,28 +18,85 @@ final class AlertStore extends SQLiteOpenHelper {
             return isTest() ? "[테스트] " + title : "\u2726 " + title + " \u2726";
         }
     }
-    AlertStore(Context context) { super(context, "alerts.db", null, 2); }
+    AlertStore(Context context) { super(context, "alerts.db", null, 3); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE alerts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)");
         createPushClaims(db);
     }
-    private void createPushClaims(SQLiteDatabase db) { db.execSQL("CREATE TABLE IF NOT EXISTS push_claims(id TEXT PRIMARY KEY)"); }
-    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { if (oldVersion < 2) createPushClaims(db); }
+    private void createPushClaims(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS push_claims(id TEXT PRIMARY KEY, state TEXT NOT NULL DEFAULT 'done', expires_at INTEGER NOT NULL DEFAULT 0, seen_until INTEGER NOT NULL DEFAULT 0, session TEXT NOT NULL DEFAULT '', lease TEXT NOT NULL DEFAULT '', lease_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0)");
+        claimIndexes(db);
+    }
+    private void claimIndexes(SQLiteDatabase db) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS push_claims_retention ON push_claims(seen_until)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS push_claims_pending ON push_claims(state, expires_at)");
+    }
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) createPushClaims(db);
+        else if (oldVersion < 3) {
+            for (String column : new String[]{"state TEXT NOT NULL DEFAULT 'done'", "expires_at INTEGER NOT NULL DEFAULT 0", "seen_until INTEGER NOT NULL DEFAULT 0", "session TEXT NOT NULL DEFAULT ''", "lease TEXT NOT NULL DEFAULT ''", "lease_until INTEGER NOT NULL DEFAULT 0", "attempts INTEGER NOT NULL DEFAULT 0"}) db.execSQL("ALTER TABLE push_claims ADD COLUMN " + column);
+        }
+        if (oldVersion < 3) db.execSQL("UPDATE push_claims SET seen_until = ? WHERE seen_until = 0", new Object[]{System.currentTimeMillis() + 172800000});
+        claimIndexes(db);
+    }
     private boolean valid(Row row) { return row.id != null && row.id.matches("[a-fA-F0-9-]{36}") && ("listing".equals(row.kind) || "chain".equals(row.kind)) && row.text != null && row.text.length() <= 4000 && row.at > 0; }
     synchronized boolean save(Row row) {
         if (!valid(row)) return false;
         ContentValues values = new ContentValues(); values.put("id", row.id); values.put("kind", row.kind); values.put("body", row.text); values.put("at", row.at);
         boolean inserted = getWritableDatabase().insertWithOnConflict("alerts", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1;
-        getWritableDatabase().execSQL("DELETE FROM alerts WHERE id NOT IN (SELECT id FROM alerts ORDER BY at DESC LIMIT 1000)");
+        getWritableDatabase().execSQL("DELETE FROM alerts WHERE id NOT IN (SELECT id FROM alerts ORDER BY at DESC LIMIT 1000) AND id NOT IN (SELECT id FROM push_claims WHERE state = 'pending' AND expires_at > ?)", new Object[]{System.currentTimeMillis()});
         return inserted;
     }
     synchronized boolean claimPush(Row row) {
         if (!valid(row)) return false;
         save(row);
         ContentValues values = new ContentValues(); values.put("id", row.id);
+        values.put("seen_until", System.currentTimeMillis() + 172800000);
         boolean claimed = getWritableDatabase().insertWithOnConflict("push_claims", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1;
-        getWritableDatabase().execSQL("DELETE FROM push_claims WHERE id NOT IN (SELECT id FROM alerts)");
+        getWritableDatabase().delete("push_claims", "seen_until < ?", new String[]{String.valueOf(System.currentTimeMillis())});
         return claimed;
+    }
+    static final class Delivery {
+        final Row row; final String lease, session; final long expiresAt;
+        Delivery(Row row, String lease, String session, long expiresAt) { this.row = row; this.lease = lease; this.session = session; this.expiresAt = expiresAt; }
+    }
+    boolean stage(Row row, long expiresAt, String session) {
+        if (!valid(row) || expiresAt <= System.currentTimeMillis() || session.isEmpty()) return false;
+        SQLiteDatabase db = getWritableDatabase(); db.beginTransaction();
+        try {
+            ContentValues values = new ContentValues(); values.put("id", row.id); values.put("state", "pending"); values.put("expires_at", expiresAt);
+            values.put("seen_until", System.currentTimeMillis() + 172800000); values.put("session", session);
+            db.insertWithOnConflict("push_claims", null, values, SQLiteDatabase.CONFLICT_IGNORE);
+            save(row);
+            db.delete("push_claims", "seen_until < ?", new String[]{String.valueOf(System.currentTimeMillis())});
+            boolean pending;
+            try (Cursor c = db.rawQuery("SELECT id FROM push_claims WHERE id = ? AND state = 'pending' AND session = ?", new String[]{row.id, session})) { pending = c.moveToFirst(); }
+            db.setTransactionSuccessful(); return pending;
+        } finally { db.endTransaction(); }
+    }
+    Delivery beginDelivery(String id, long now) {
+        SQLiteDatabase db = getWritableDatabase(); db.beginTransaction();
+        try (Cursor c = db.rawQuery("SELECT session, expires_at FROM push_claims WHERE id = ? AND state = 'pending' AND attempts < 3 AND expires_at > ? AND (lease_until <= ? OR lease_until > ?)", new String[]{id, String.valueOf(now), String.valueOf(now), String.valueOf(now + 30000)})) {
+            if (!c.moveToFirst()) return null;
+            Row row = find(id); if (row == null) return null;
+            String lease = java.util.UUID.randomUUID().toString();
+            db.execSQL("UPDATE push_claims SET lease = ?, lease_until = ?, attempts = attempts + 1 WHERE id = ?", new Object[]{lease, now + 30000, id});
+            Delivery result = new Delivery(row, lease, c.getString(0), c.getLong(1)); db.setTransactionSuccessful(); return result;
+        } finally { db.endTransaction(); }
+    }
+    boolean finishDelivery(Delivery delivery, String outcome) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.execSQL("UPDATE push_claims SET state = CASE WHEN ? = 'failed' AND attempts < 3 THEN 'pending' ELSE 'done' END, lease = '', lease_until = 0 WHERE id = ? AND lease = ?", new Object[]{outcome, delivery.row.id, delivery.lease});
+        return pending(delivery.row.id);
+    }
+    boolean pending(String id) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id FROM push_claims WHERE id = ? AND state = 'pending' AND expires_at > ? AND attempts < 3", new String[]{id, String.valueOf(System.currentTimeMillis())})) { return c.moveToFirst(); }
+    }
+    List<String> pendingIds() {
+        ArrayList<String> result = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT p.id FROM push_claims p JOIN alerts a ON a.id = p.id WHERE p.state = 'pending' AND p.expires_at > ? AND p.attempts < 3 ORDER BY a.at LIMIT 50", new String[]{String.valueOf(System.currentTimeMillis())})) {
+            while (c.moveToNext()) result.add(c.getString(0));
+        } return result;
     }
     List<Row> rows(String kind) {
         ArrayList<Row> rows = new ArrayList<>();
@@ -53,5 +110,9 @@ final class AlertStore extends SQLiteOpenHelper {
             return cursor.moveToFirst() ? new Row(cursor.getString(cursor.getColumnIndexOrThrow("id")), cursor.getString(cursor.getColumnIndexOrThrow("kind")), cursor.getString(cursor.getColumnIndexOrThrow("body")), cursor.getLong(cursor.getColumnIndexOrThrow("at"))) : null;
         }
     }
-    void clear() { getWritableDatabase().delete("alerts", null, null); getWritableDatabase().delete("push_claims", null, null); }
+    void clear() {
+        SQLiteDatabase db = getWritableDatabase(); db.beginTransaction();
+        try { db.execSQL("UPDATE push_claims SET state = 'done', lease = '', lease_until = 0"); db.delete("alerts", null, null); db.setTransactionSuccessful(); }
+        finally { db.endTransaction(); }
+    }
 }

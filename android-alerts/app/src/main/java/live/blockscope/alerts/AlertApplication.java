@@ -12,6 +12,7 @@ public final class AlertApplication extends Application {
         AlertNotifications.channels(this);
         initializeFirebase();
         RegistrationWorker.reconcile(this);
+        if (!new AlertPrefs(this).token().isEmpty()) { DeliveryWorker.reconcile(this); RecoveryWorker.schedule(this); }
     }
     public synchronized boolean initializeFirebase() {
         try {
