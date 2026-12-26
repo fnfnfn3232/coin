@@ -3,7 +3,7 @@ set -euo pipefail
 
 directory="../installer-evidence"
 mkdir -p "$directory"
-trap 'adb logcat -d -t 2000 > "$directory/logcat.txt"; adb exec-out screencap -p > "$directory/final-screen.png"' EXIT
+trap 'adb logcat -d -t 2000 > "$directory/logcat.txt"; adb logcat -d -s ActivityTaskManager:I PackageInstaller:I PackageInstallerSession:I PackageInstallerActivity:I InstallStart:I InstallInstalling:I TestRunner:I System.out:I AndroidRuntime:E > "$directory/installer-logcat.txt"; adb exec-out screencap -p > "$directory/final-screen.png"' EXIT
 
 # This disposable emulator is offline: synthetic pairing must never reach the live server.
 adb shell cmd connectivity airplane-mode enable

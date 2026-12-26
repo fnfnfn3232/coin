@@ -3,6 +3,10 @@ set -u
 
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+# Cold SDK images can leave their own Pixel Launcher ANR above the test app.
+# Restart only that emulator launcher before exercising Blockscope, never the app under test.
+adb shell am force-stop com.google.android.apps.nexuslauncher
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
 status=0
 timeout --signal=TERM --kill-after=30s 10m gradle --no-daemon :app:connectedDebugAndroidTest || status=$?
 mkdir -p ../android-screenshots

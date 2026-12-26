@@ -69,10 +69,22 @@ public class AppSmokeTest {
         finally { bitmap.recycle(); }
         if (verifyContent) assertTrue("Native screen must render actual content", changed > 100);
     }
+    private void firstFrame(ActivityScenario<MainActivity> activity) throws Exception {
+        java.util.concurrent.CountDownLatch frame = new java.util.concurrent.CountDownLatch(1);
+        activity.onActivity(screen -> {
+            android.view.View decor = screen.getWindow().getDecorView();
+            if (android.os.Build.VERSION.SDK_INT >= 29) decor.getViewTreeObserver().registerFrameCommitCallback(() -> decor.postOnAnimation(() -> decor.postOnAnimation(frame::countDown)));
+            else decor.postOnAnimation(() -> decor.postOnAnimation(frame::countDown));
+            decor.postInvalidateOnAnimation();
+        });
+        assertTrue("The cold-start app window must commit a real frame before input or screenshots", frame.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+    }
     @Test public void allViewsRenderOfflineAndNotificationsDeduplicate() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         new AlertPrefs(context).clear(); context.deleteDatabase("alerts.db");
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            firstFrame(activity);
             onView(withText("알림 내역")).check(matches(isDisplayed())); screenshot("alerts-empty");
             onView(withId(102)).perform(click()); onView(withText("서버 연결")).check(matches(isDisplayed())); screenshot("status-unpaired");
             onView(withId(103)).perform(click()); onView(withText("알림 설정")).check(matches(isDisplayed())); screenshot("settings");

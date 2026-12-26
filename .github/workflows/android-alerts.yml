@@ -95,6 +95,10 @@ jobs:
         with: { packages: 'platform-tools' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.13' }
+      - name: Build instrumentation before booting the test device
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+          gradle --no-daemon -p android-alerts :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Enable hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

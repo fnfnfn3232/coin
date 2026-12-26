@@ -23,6 +23,23 @@ public class InstallerTest {
     private static final String TOKEN = "synthetic-installer-device-no-server-access";
     private Context context() { return InstrumentationRegistry.getInstrumentation().getTargetContext(); }
     private SharedPreferences journal() { return context().getSharedPreferences("app-install", Context.MODE_PRIVATE); }
+    private boolean installButton(android.view.accessibility.AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        String owner = String.valueOf(node.getPackageName()), text = String.valueOf(node.getText()).trim();
+        if ((owner.equals("com.google.android.packageinstaller") || owner.equals("com.android.packageinstaller")
+            || owner.equals("com.google.android.permissioncontroller") || owner.equals("com.android.permissioncontroller"))
+            && node.isEnabled() && (text.equalsIgnoreCase("Install") || text.equalsIgnoreCase("Update"))) return true;
+        for (int i = 0; i < node.getChildCount(); i++) if (installButton(node.getChild(i))) return true;
+        return false;
+    }
+    private void nativeConfirmationReady() {
+        long deadline = android.os.SystemClock.elapsedRealtime() + 15000;
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            if (installButton(InstrumentationRegistry.getInstrumentation().getUiAutomation().getRootInActiveWindow())) return;
+            android.os.SystemClock.sleep(100);
+        }
+        fail("The real system Install/Update control must be ready before ending the caller instrumentation");
+    }
     @Test public void callbackIsPrivateAndRejectsMissingOrWrongIdentity() throws Exception {
         Assume.assumeTrue(Build.VERSION.SDK_INT >= 34);
         AppInstaller.cancel(context()); journal().edit().clear().commit();
@@ -110,6 +127,7 @@ public class InstallerTest {
             assertEquals("confirmation", journal().getString("state", "")); assertEquals(allowed, journal().getBoolean("beforeAllowed", !allowed));
             Exception duplicate = assertThrows(Exception.class, () -> AppInstaller.start(context, ready, release, AppInstaller.cancellationRevision(context))); assertEquals("install_in_progress", duplicate.getMessage());
         }
+        nativeConfirmationReady();
         System.out.println("INSTALLER_STAGE=awaiting_real_system_confirmation");
         // CI clicks the real system installer only after this instrumentation process exits.
     }
@@ -123,6 +141,7 @@ public class InstallerTest {
         assertNotNull(existing);
         ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class);
         activity.onActivity(a -> { try { existing.send(); } catch (Exception e) { throw new AssertionError(e); } });
+        nativeConfirmationReady();
     }
     @Test public void verifyActualInstalledPackage() throws Exception {
         Assume.assumeTrue("verify".equals(InstrumentationRegistry.getArguments().getString("installerStage")));
