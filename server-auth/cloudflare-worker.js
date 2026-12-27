@@ -329,6 +329,17 @@ const EXCHANGE_HISTORY_KEY = "exchange-history-v1";
 const EXCHANGE_HISTORY_IDS = ["binance", "upbit", "bithumb", "coinbase", "robinhood", "bybit", "bitget", "gateio"];
 const EXCHANGE_HISTORY_MAX_EVENTS = 3000;
 const SCREEN_SETTINGS_KEY = "screen-settings-v1";
+const AUDIT_ADJUSTMENT_PREFIX = "audit-adjustment-v1:";
+function auditAdjustmentQuantity(value) {
+  if (value === null) return null;
+  if (typeof value !== "string" || value.length > 80) return undefined;
+  const text = value.trim();
+  if (!/^(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d{1,18})?$/.test(text)) return undefined;
+  const [whole, fraction = ""] = text.replaceAll(",", "").split(".");
+  if (whole.length > 30) return undefined;
+  const tail = fraction.replace(/0+$/, "");
+  return whole + (tail ? "." + tail : "");
+}
 const LOGIN_ATTEMPT_KEY_PREFIX = "login-attempt:";
 const EMAIL_OTP_KEY_PREFIX = "email-login-otp:";
 const EMAIL_OTP_RATE_KEY_PREFIX = "email-login-rate:";
@@ -2025,6 +2036,7 @@ function isProtectedContentPath(url) {
     || url.pathname === "/api/live-prices"
     || url.pathname === "/api/news"
     || url.pathname === "/api/screen-settings"
+    || url.pathname === "/api/audit-adjustments"
     || url.pathname === "/api/usage/beacon"
     || url.pathname === "/api/usage/stats"
     || url.pathname === "/api/board/categories"
@@ -4303,6 +4315,44 @@ export class BoardStore {
     const normalized = normalizeScreenSettings(settings);
     await this.state.storage.put(SCREEN_SETTINGS_KEY, normalized);
     return normalized;
+  }
+
+  async handleAuditAdjustments(request, url) {
+    if (request.method === "GET") {
+      const reportId = url.searchParams.get("reportId");
+      if (!/^upbit_asset_report_\d{6}$/.test(reportId || "")) return jsonResponse({ error: "invalid_audit_report" }, 400, this.env);
+      const prefix = `${AUDIT_ADJUSTMENT_PREFIX}${reportId}:`;
+      const records = await this.state.storage.list({ prefix });
+      return jsonResponse({ reportId, adjustments: Object.fromEntries([...records].map(([key, record]) => [key.slice(prefix.length), record])) }, 200, this.env);
+    }
+    if (request.method !== "PUT") return jsonResponse({ error: "method_not_allowed" }, 405, this.env);
+    const body = await parseJsonBody(request);
+    const denied = await this.requireAdminAuth(request, body);
+    if (denied) return denied;
+    const { reportId, symbol, expectedRevision } = body || {};
+    const ledger = auditAdjustmentQuantity(body?.ledgerQuantity), blockchain = auditAdjustmentQuantity(body?.blockchainQuantity);
+    if (typeof reportId !== "string" || !/^upbit_asset_report_\d{6}$/.test(reportId) || typeof symbol !== "string" || !/^[A-Z0-9][A-Z0-9._-]{0,29}$/.test(symbol)
+      || typeof expectedRevision !== "string" || !/^(?:[0-9a-f-]{36})?$/.test(expectedRevision)
+      || ledger === undefined || blockchain === undefined) return jsonResponse({ error: "invalid_audit_adjustment" }, 400, this.env);
+    const market = await this.readMarketData();
+    const reports = [...(market?.upbitAuditReports || []), market?.upbitAudit];
+    const report = reports.find(item => item?.reportId === reportId);
+    const rows = report?.rows?.filter(row => row[1] === symbol) || [];
+    if (rows.length !== 1) return jsonResponse({ error: "audit_asset_not_found" }, 404, this.env);
+    const ledgerQuantity = ledger === auditAdjustmentQuantity(String(rows[0][2])) ? null : ledger;
+    const blockchainQuantity = blockchain === auditAdjustmentQuantity(String(rows[0][3])) ? null : blockchain;
+    const key = `${AUDIT_ADJUSTMENT_PREFIX}${reportId}:${symbol}`;
+    const result = await this.state.storage.transaction(async storage => {
+      const before = await storage.get(key);
+      const identical = before && before.ledgerQuantity === ledgerQuantity && before.blockchainQuantity === blockchainQuantity;
+      if ((before?.revision || "") !== expectedRevision && !identical) return { error: "audit_adjustment_conflict" };
+      if (identical) return { adjustment: before };
+      // Keep a revision tombstone after reset so stale editors cannot resurrect removed values.
+      const adjustment = { ledgerQuantity, blockchainQuantity, updatedAt: Date.now(), revision: crypto.randomUUID() };
+      await storage.put(key, adjustment);
+      return { adjustment };
+    });
+    return jsonResponse({ ...result, reportId, symbol }, result.error ? 409 : 200, this.env);
   }
 
   async readAdminLogs() {
@@ -6677,6 +6727,8 @@ export class BoardStore {
       }
     }
 
+    if (url.pathname === "/api/audit-adjustments") return this.handleAuditAdjustments(request, url);
+
     if (url.pathname === "/api/coin-issues" || url.pathname.startsWith("/api/coin-issues/")) {
       return this.handleCoinIssues(request, url);
     }
@@ -7266,6 +7318,10 @@ const workerHandlers = {
       if (!env.BOARD_STORE) return jsonResponse({ error: "screen_settings_storage_not_configured" }, 500, env);
       const id = env.BOARD_STORE.idFromName("free-board");
       return env.BOARD_STORE.get(id).fetch(request);
+    }
+    if (url.pathname === "/api/audit-adjustments") {
+      if (!env.BOARD_STORE) return jsonResponse({ error: "auth_storage_unavailable" }, 503, env);
+      return env.BOARD_STORE.get(env.BOARD_STORE.idFromName("free-board")).fetch(request);
     }
     if (url.pathname === "/api/coin-issues" || url.pathname.startsWith("/api/coin-issues/")) {
       if (!env.BOARD_STORE) return jsonResponse({ error: "coin_issues_storage_unavailable" }, 503, env);

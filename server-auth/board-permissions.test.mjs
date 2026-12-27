@@ -154,6 +154,45 @@ test('private app release endpoints cannot be read or published with ordinary si
   }
 });
 
+test('audit corrections require active administrator access and retain report-scoped exact values without rewriting market data', async () => {
+  const f = await fixture();
+  const original = { upbitAuditReports: [{ reportId: 'upbit_asset_report_202610', rows: [[1, 'BTC', '175,473', '175,580', '100.06%']] }] };
+  f.store.readMarketData = async () => structuredClone(original);
+  const route = '/api/audit-adjustments?reportId=upbit_asset_report_202610';
+  assert.equal((await f.request(route, 'GET', undefined, '')).status, 401);
+  assert.equal((await f.request(route)).status, 200);
+  const edit = { reportId: 'upbit_asset_report_202610', symbol: 'BTC', expectedRevision: '', ledgerQuantity: '200,000.25', blockchainQuantity: null };
+  assert.equal((await f.request('/api/audit-adjustments', 'PUT', edit)).status, 401);
+  assert.equal((await f.request('/api/audit-adjustments', 'PUT', edit, '')).status, 401);
+  const response = await f.request('/api/audit-adjustments', 'PUT', edit, f.adminToken);
+  assert.equal(response.status, 200); const saved = (await response.json()).adjustment;
+  assert.equal(saved.ledgerQuantity, '200000.25'); assert.equal(saved.blockchainQuantity, null); assert.ok(saved.revision);
+  assert.equal((await (await f.request(route)).json()).adjustments.BTC.revision, saved.revision);
+  assert.deepEqual((await (await f.request('/api/audit-adjustments?reportId=upbit_asset_report_202607')).json()).adjustments, {});
+  assert.deepEqual(await f.store.readMarketData(), original);
+  for (const patch of [{ ledgerQuantity: '-1' }, { ledgerQuantity: '1e9' }, { ledgerQuantity: '9'.repeat(31) }, { blockchainQuantity: 0 }, { symbol: '<img>' }, { reportId: '../202610' }, { expectedRevision: null }])
+    assert.equal((await f.request('/api/audit-adjustments', 'PUT', { ...edit, ...patch }, f.adminToken)).status, 400);
+  assert.equal((await f.request('/api/audit-adjustments', 'PUT', { ...edit, symbol: 'UNKNOWN' }, f.adminToken)).status, 404);
+});
+
+test('audit corrections serialize concurrent editors, permit idempotent retries and preserve reset tombstones', async () => {
+  const f = await fixture();
+  f.store.readMarketData = async () => ({ upbitAudit: { reportId: 'upbit_asset_report_202610', rows: [[1, 'BTC', '10', '11', '110%']] } });
+  const edit = { reportId: 'upbit_asset_report_202610', symbol: 'BTC', expectedRevision: '', ledgerQuantity: '20', blockchainQuantity: null };
+  const save = body => f.request('/api/audit-adjustments', 'PUT', body, f.adminToken);
+  const concurrent = await Promise.all([save(edit), save({ ...edit, ledgerQuantity: '30' })]);
+  assert.deepEqual(concurrent.map(result => result.status).sort(), [200, 409]);
+  const winner = await concurrent.find(result => result.status === 200).json();
+  const same = { ...edit, ledgerQuantity: winner.adjustment.ledgerQuantity };
+  assert.equal((await save(same)).status, 200, 'retrying an ambiguously successful save is idempotent');
+  const reset = await save({ ...same, expectedRevision: winner.adjustment.revision, ledgerQuantity: null });
+  assert.equal(reset.status, 200); const tombstone = (await reset.json()).adjustment;
+  assert.equal(tombstone.ledgerQuantity, null); assert.notEqual(tombstone.revision, winner.adjustment.revision);
+  assert.equal((await save({ ...same, expectedRevision: winner.adjustment.revision })).status, 409);
+  const original = await save({ ...edit, expectedRevision: tombstone.revision, ledgerQuantity: '10', blockchainQuantity: '11' });
+  assert.equal(original.status, 200); assert.equal((await original.json()).adjustment.ledgerQuantity, null);
+});
+
 test('native app management requires an active session and fresh administrator password; device bearer credentials do not replace site authentication', async () => {
   const f = await fixture();
   for (const action of ['status', 'configure', 'pair', 'test', 'revoke']) {

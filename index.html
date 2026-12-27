@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-qv6Xl2nhqrA5HH5rFHYZGyPz9vxIZaIXzhqE6yRGIVY='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-yA8kEqKmw99J/KgC9OvdHyPCEqCTBgTaNwc+6u5eW4g='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -1844,6 +1844,24 @@
       .audit-change-value.decrease { color: #cf5362; }
       .audit-ledger-change { margin-top: 8px; }
       .audit-ledger-change .audit-change-value { font-size: 12px; font-weight: 600; }
+      .audit-quantity-main { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+      .audit-quantity-main .audit-edit-button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; min-height: 28px; padding: 4px; border: 0; background: transparent; color: var(--accent); border-radius: 4px; }
+      .audit-edit-button svg { width: 16px; height: 16px; }
+      .audit-modified { display: inline-block; width: fit-content; margin-top: 5px; padding: 2px 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--accent); font-size: 11px; font-weight: 600; }
+      .audit-edit-dialog { width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 20px; margin: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
+      .audit-edit-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+      .audit-edit-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .audit-edit-head h2 { font-size: 18px; margin: 0; }
+      .audit-edit-head button { width: 36px; height: 36px; min-height: 36px; padding: 0; font-size: 24px; }
+      .audit-edit-dialog label { display: grid; gap: 6px; margin: 16px 0; font-size: 14px; }
+      .audit-edit-dialog input { width: 100%; min-width: 0; }
+      .audit-edit-dialog small, .audit-edit-period { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+      .audit-edit-preview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+      .audit-edit-preview dt { color: var(--muted); font-size: 12px; }
+      .audit-edit-preview dd { margin: 6px 0 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+      .audit-edit-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+      .audit-edit-actions button { min-height: 42px; padding: 8px 12px; }
+      .audit-edit-message { font-size: 13px; min-height: 20px; overflow-wrap: anywhere; }
       .audit-exchange-tabs { margin: 0 0 16px; }
       .audit-market-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 14px 0; border-bottom: 1px solid var(--line); }
       .audit-risk-filter { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; color: var(--text); font-size: 13px; cursor: pointer; }
@@ -7696,6 +7714,18 @@
     </section>
   </div>
 
+  <dialog class="audit-edit-dialog" id="auditQuantityDialog" role="dialog" aria-labelledby="auditQuantityTitle">
+    <form id="auditQuantityForm">
+      <div class="audit-edit-head"><h2 id="auditQuantityTitle">수량 수정</h2><button type="button" data-audit-edit-close aria-label="수량 수정 닫기">×</button></div>
+      <p class="audit-edit-period" id="auditQuantityPeriod"></p>
+      <label>전산원장 수량 (A)<input id="auditLedgerInput" type="text" inputmode="decimal" autocomplete="off" maxlength="80" /><small id="auditLedgerOriginal"></small></label>
+      <label>분산원장 수량 (B)<input id="auditBlockchainInput" type="text" inputmode="decimal" autocomplete="off" maxlength="80" /><small id="auditBlockchainOriginal"></small></label>
+      <dl class="audit-edit-preview"><div><dt>보유비율 (B/A)</dt><dd><output id="auditQuantityRatio">-</output></dd></div><div><dt>보유가치 (B × 가격)</dt><dd><output id="auditQuantityValue">-</output></dd></div></dl>
+      <p class="audit-edit-message" id="auditQuantityMessage" role="status"></p>
+      <div class="audit-edit-actions"><button type="button" id="auditQuantityReset">원본 복원</button><button type="button" data-audit-edit-close>취소</button><button type="submit" id="auditQuantitySave">저장</button></div>
+    </form>
+  </dialog>
+
   <div class="coin-info-modal hidden" id="coinInfoModal" aria-modal="true" role="dialog" aria-labelledby="coinInfoTitle">
     <section class="coin-info-card">
       <div class="coin-info-head">
@@ -7762,7 +7792,7 @@
   <script src="./vendor/js-md5.min.js"></script>
   <script src="./comparison-identity.js?v=263f2ce048d0"></script>
   <script src="./app-update.js?v=20261031-1"></script>
-  <script src="./audit-report.js?v=20261031-2"></script>
+  <script src="./audit-report.js?v=20261227-manual-1"></script>
   <script src="./coin-detail-cache.js?v=1"></script>
   <script>
     if (window.top === window.self) document.documentElement.dataset.frameState = "top-level";
@@ -9742,6 +9772,9 @@
       let upbitAuditQuery = "";
       let upbitAuditPage = 1;
       let upbitAuditVisibleRows = [];
+      const auditAdjustmentCache = new Map();
+      let auditAdjustmentEpoch = 0;
+      let auditQuantityEditor = null;
       const chainFeesStates = Object.fromEntries(["l1fees", "l2fees"].map((mode) => [mode, {
         data: null, promise: null, checkedAt: 0, error: "", query: "", sortKey: "total24h", sortDirection: "desc",
       }]));
@@ -13028,8 +13061,119 @@
       function renderAuditChange(change) {
         const label = UpbitAuditReport.formatDelta(change);
         const detail = change.percent || (change.delta !== null ? "기준 수량 0 · 비율 계산 불가" : change.state === "new" ? "이전 보고서 수량 없음" : change.state === "not_reported" ? "0개로 간주하지 않음" : "");
-        const title = change.previous !== undefined ? `이전 ${BigInt(change.previous).toLocaleString("ko-KR")}개 → 현재 ${BigInt(change.current).toLocaleString("ko-KR")}개` : label;
+        const title = change.previous !== undefined ? `이전 ${UpbitAuditReport.formatQuantity(change.previous)}개 → 현재 ${UpbitAuditReport.formatQuantity(change.current)}개` : label;
         return `<strong class="audit-change-value ${escapeAttr(change.state)}" title="${escapeAttr(title)}">${escapeHtml(label)}</strong><span>${escapeHtml(detail)}</span>`;
+      }
+
+      function canEditAuditQuantities() { return !isSiteLocked() && siteSessionRole === "admin"; }
+
+      function requestAuditAdjustments(reportId, force = false) {
+        if (isSiteLocked() || !/^upbit_asset_report_\d{6}$/.test(reportId)) return Promise.resolve(null);
+        const previous = auditAdjustmentCache.get(reportId);
+        if (previous?.pending) return previous.pending;
+        if (!force && previous && Date.now() - previous.checkedAt < 60000) return Promise.resolve(previous);
+        const entry = { ...previous, rows: previous?.rows || {}, checkedAt: Date.now(), error: "" };
+        const epoch = auditAdjustmentEpoch;
+        const generation = entry.generation || 0;
+        entry.pending = fetchServerAuth(`/api/audit-adjustments?reportId=${encodeURIComponent(reportId)}`, { method: "GET" })
+          .then(payload => {
+            if (epoch !== auditAdjustmentEpoch || isSiteLocked()) return null;
+            if ((entry.generation || 0) !== generation) return entry;
+            if (payload?.reportId !== reportId || !payload.adjustments || Array.isArray(payload.adjustments)) throw new Error("invalid_audit_adjustments");
+            entry.rows = payload.adjustments; entry.loaded = true; entry.error = "";
+            return entry;
+          }).catch(() => { if (epoch === auditAdjustmentEpoch) entry.error = "수정값을 불러오지 못했습니다."; return null; })
+          .finally(() => {
+            if (epoch !== auditAdjustmentEpoch) return;
+            entry.pending = null;
+            if (state.viewMode === "audit" && auditExchange === "upbit") renderAuditPanel();
+          });
+        auditAdjustmentCache.set(reportId, entry);
+        return entry.pending;
+      }
+
+      function closeAuditQuantityEditor() {
+        document.getElementById("auditQuantityDialog").close(); auditQuantityEditor = null;
+      }
+
+      function setAuditQuantityBusy(busy) {
+        document.querySelectorAll("#auditQuantityForm input, #auditQuantityForm button").forEach(element => { element.disabled = busy; });
+      }
+
+      function previewAuditQuantityEdit() {
+        const editor = auditQuantityEditor;
+        if (!editor) return;
+        const inputA = document.getElementById("auditLedgerInput").value.trim(), inputB = document.getElementById("auditBlockchainInput").value.trim();
+        const a = UpbitAuditReport.decimal(inputA || String(editor.original[2]));
+        const b = UpbitAuditReport.decimal(inputB || String(editor.original[3]));
+        document.getElementById("auditQuantityRatio").textContent = UpbitAuditReport.ratio(a, b) || "-";
+        const price = editor.model.priceKrw;
+        const value = b !== null && price !== null ? Number(b) * price : null;
+        document.getElementById("auditQuantityValue").textContent = value !== null && Number.isFinite(value) ? formatKrwShort(value) : "-";
+      }
+
+      async function openAuditQuantityEditor(symbol) {
+        if (!canEditAuditQuantities()) return;
+        const report = upbitAuditData, original = UpbitAuditReport.index(report?.rows).get(symbol);
+        const model = upbitAuditVisibleRows.find(row => row.symbol === symbol && row.reported);
+        if (!original || !model) return;
+        const dialog = document.getElementById("auditQuantityDialog");
+        const editor = { reportId: report.reportId, symbol, original: [...original], model, epoch: auditAdjustmentEpoch, busy: false };
+        auditQuantityEditor = editor;
+        document.getElementById("auditQuantityTitle").textContent = `${model.name || symbol} · 수량 수정`;
+        document.getElementById("auditQuantityPeriod").textContent = `${UpbitAuditReport.periodLabel(report)} · 비교 증감은 이전 공식 보고서 기준`;
+        document.getElementById("auditLedgerInput").value = ""; document.getElementById("auditBlockchainInput").value = "";
+        document.getElementById("auditLedgerOriginal").textContent = `원본: ${original[2]}`;
+        document.getElementById("auditBlockchainOriginal").textContent = `원본: ${original[3]}`;
+        document.getElementById("auditQuantityMessage").textContent = "저장된 수정값을 확인하고 있습니다.";
+        setAuditQuantityBusy(true); previewAuditQuantityEdit(); dialog.showModal();
+        const entry = await requestAuditAdjustments(report.reportId, true);
+        if (auditQuantityEditor !== editor || editor.epoch !== auditAdjustmentEpoch || !canEditAuditQuantities()) return;
+        if (!entry?.loaded || entry.error) {
+          document.getElementById("auditQuantityMessage").textContent = "수정값을 확인하지 못했습니다. 창을 닫고 다시 시도해 주세요.";
+          document.querySelectorAll("[data-audit-edit-close]").forEach(button => { button.disabled = false; }); return;
+        }
+        const adjustment = entry.rows[symbol];
+        editor.revision = adjustment?.revision || "";
+        document.getElementById("auditLedgerInput").value = adjustment?.ledgerQuantity ?? UpbitAuditReport.decimal(String(original[2])) ?? "";
+        document.getElementById("auditBlockchainInput").value = adjustment?.blockchainQuantity ?? UpbitAuditReport.decimal(String(original[3])) ?? "";
+        document.getElementById("auditQuantityMessage").textContent = adjustment?.updatedAt && (adjustment.ledgerQuantity !== null || adjustment.blockchainQuantity !== null)
+          ? `수정됨 · ${formatDateTime(adjustment.updatedAt / 1000)}` : "";
+        setAuditQuantityBusy(false); previewAuditQuantityEdit(); document.getElementById("auditLedgerInput").focus();
+      }
+
+      async function saveAuditQuantityEdit(reset = false) {
+        const editor = auditQuantityEditor;
+        if (!editor || editor.busy || editor.conflict || editor.revision === undefined || !canEditAuditQuantities()) return;
+        const values = ["auditLedgerInput", "auditBlockchainInput"].map(id => document.getElementById(id).value.trim());
+        const quantities = reset ? [null, null] : values.map(value => value ? UpbitAuditReport.decimal(value) : null);
+        const message = document.getElementById("auditQuantityMessage");
+        if (!reset && values.some((value, index) => value && quantities[index] === null)) {
+          message.textContent = "0 이상 수량을 입력해 주세요. 정수 30자리·소수 18자리까지 가능합니다."; return;
+        }
+        editor.busy = true; setAuditQuantityBusy(true); message.textContent = "저장 중입니다.";
+        try {
+          const payload = await fetchServerAuth("/api/audit-adjustments", { method: "PUT", timeoutMs: 10000,
+            body: JSON.stringify({ reportId: editor.reportId, symbol: editor.symbol, expectedRevision: editor.revision,
+              ledgerQuantity: quantities[0], blockchainQuantity: quantities[1] }) });
+          if (auditQuantityEditor !== editor || editor.epoch !== auditAdjustmentEpoch || isSiteLocked()) return;
+          if (!payload?.adjustment?.revision) throw new Error("invalid_audit_adjustment_response");
+          const entry = auditAdjustmentCache.get(editor.reportId);
+          if (entry) { entry.generation = (entry.generation || 0) + 1; entry.rows[editor.symbol] = payload.adjustment; entry.checkedAt = Date.now(); entry.error = ""; }
+          closeAuditQuantityEditor(); renderAuditPanel();
+          newsPanel.querySelector(`[data-audit-edit="${editor.symbol}"]`)?.focus({ preventScroll: true });
+        } catch (error) {
+          if (auditQuantityEditor !== editor || editor.epoch !== auditAdjustmentEpoch) return;
+          if (error.message === "audit_adjustment_conflict") {
+            editor.conflict = true; requestAuditAdjustments(editor.reportId, true);
+            message.textContent = "다른 창에서 수정되었습니다. 창을 닫고 다시 열어 최신 값을 확인해 주세요.";
+          } else message.textContent = "저장을 확인하지 못했습니다. 입력값은 유지됩니다. 다시 시도해 주세요.";
+        } finally {
+          if (auditQuantityEditor === editor) {
+            editor.busy = false; setAuditQuantityBusy(false);
+            if (editor.conflict) { document.getElementById("auditQuantitySave").disabled = true; document.getElementById("auditQuantityReset").disabled = true; }
+          }
+        }
       }
 
       function renderAuditExchangeTabs() {
@@ -13175,7 +13319,16 @@
           : olderReports.find(report => report.reportId === upbitAuditComparisonId) || olderReports[0] || null;
         const previousRows = UpbitAuditReport.index(previousReport?.rows);
         const currentRows = UpbitAuditReport.index(upbitAuditData.rows);
-        const mapReportRow = (values, reported = true) => ({
+        requestAuditAdjustments(upbitAuditData.reportId);
+        const adjustmentState = auditAdjustmentCache.get(upbitAuditData.reportId);
+        const mapReportRow = (original, reported = true) => {
+          const adjustment = reported ? adjustmentState?.rows?.[normalizeAuditSymbol(original[1])] : null;
+          const applied = UpbitAuditReport.applyAdjustment(original, adjustment);
+          const values = applied.values;
+          return {
+          ...applied,
+          originalLedger: String(original[2] ?? "-"), originalBlockchain: String(original[3] ?? "-"),
+          adjustmentAt: adjustment?.updatedAt || 0,
           no: Number(values[0]) || 0,
           symbol: normalizeAuditSymbol(values[1]),
           ledgerQuantity: String(values[2] || "-"),
@@ -13185,7 +13338,8 @@
           reported,
           change: UpbitAuditReport.compare(reported ? values : null, previousRows.get(normalizeAuditSymbol(values[1])), 3, Boolean(previousReport)),
           ledgerChange: UpbitAuditReport.compare(reported ? values : null, previousRows.get(normalizeAuditSymbol(values[1])), 2, Boolean(previousReport)),
-        });
+          };
+        };
         const reportRows = upbitAuditData.rows.map(values => mapReportRow(values));
         const reportBySymbol = new Map(reportRows.map((row) => [row.symbol, row]));
         const listedRows = getUpbitAuditListedRows();
@@ -13321,6 +13475,7 @@
             </div>
             ${data.refreshIssues?.upbit_audit ? '<p class="audit-note" role="status">보고서 갱신이 지연되어 마지막 검증 자료를 표시합니다.</p>' : ""}
             ${data.refreshIssues?.upbit_audit_market ? '<p class="audit-note" role="status">일부 업비트 시세·시총·발행량 갱신이 지연되어 이전 조회값을 표시합니다. 각 값의 기준 시각을 확인해 주세요.</p>' : ""}
+            ${adjustmentState?.error ? `<p class="audit-note" role="status">${escapeHtml(adjustmentState.error)}${adjustmentState.loaded ? " 마지막으로 확인한 수정값을 표시합니다." : " 수정값 적용 여부를 확인할 수 없습니다."} <button type="button" data-audit-adjustments-retry>다시 시도</button></p>` : ""}
             <div class="audit-summary" aria-label="실사 보고서 요약">
               <div class="audit-summary-item"><span>현재 업비트 상장</span><strong>${formatNumber(listedAuditRows.length, 0)}개</strong></div>
               <div class="audit-summary-item"><span>보고서 일치</span><strong>${formatNumber(matchedCount, 0)}개</strong></div>
@@ -13396,11 +13551,12 @@
                             <span title="${escapeAttr(row.marketQuotes.length ? `업비트 상장 페어: ${row.marketQuotes.join(" / ")}` : "현재 업비트 상장 페어 미확인")}">${escapeHtml(row.symbol || "-")}${row.listed ? " · 현재 상장" : ""} · ${escapeHtml(UPBIT_AUDIT_MARKET_GROUPS[row.marketGroup])}</span>
                             ${listingQuote ? "" : renderUpbitAuditListingDates(row)}
                             ${renderUpbitWalletNetworks(row.symbol)}
+                            ${row.adjusted ? `<span class="audit-modified" title="${escapeAttr(`수정 시각: ${formatDateTime(row.adjustmentAt / 1000)}`)}">수정됨</span>` : ""}
                           </td>
                           ${listingQuote ? `<td class="audit-listing" data-audit-listing><span class="audit-listing-label">${listingLabel} 상장일</span>${upbitAuditListing(row, listingQuote) ? renderSpotListingDate({ pair: `${row.symbol}/${listingQuote}` }, "upbit", false) : '<span class="muted">미확인</span>'}</td>` : ""}
                           ${showListingGap ? `<td class="audit-gap" data-audit-gap><span class="audit-gap-label">BTC→원화</span>${renderUpbitAuditListingGap(row)}</td>` : ""}
-                          <td class="audit-quantity"><strong>${escapeHtml(row.ledgerQuantity)}</strong><span>전산원장</span>${previousReport ? `<div class="audit-ledger-change">${renderAuditChange(row.ledgerChange)}</div>` : ""}</td>
-                          <td class="audit-quantity"><strong>${escapeHtml(row.blockchainQuantity)}</strong><span>분산원장</span></td>
+                          <td class="audit-quantity" data-audit-ledger><div class="audit-quantity-main"><strong>${escapeHtml(row.ledgerQuantity)}</strong>${row.reported && canEditAuditQuantities() ? `<button class="audit-edit-button" type="button" data-audit-edit="${escapeAttr(row.symbol)}" aria-label="${escapeAttr(row.symbol)} 수량 수정" title="전산원장·분산원장 수량 수정"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg></button>` : ""}</div><span>전산원장</span>${row.ledgerAdjusted ? `<span class="audit-modified" title="${escapeAttr(`원본: ${row.originalLedger}`)}">수정됨</span>` : ""}${previousReport ? `<div class="audit-ledger-change">${renderAuditChange(row.ledgerChange)}</div>` : ""}</td>
+                          <td class="audit-quantity" data-audit-blockchain><strong>${escapeHtml(row.blockchainQuantity)}</strong><span>분산원장</span>${row.blockchainAdjusted ? `<span class="audit-modified" title="${escapeAttr(`원본: ${row.originalBlockchain}`)}">수정됨</span>` : ""}</td>
                           ${previousReport ? `<td class="audit-change" data-audit-change="${escapeAttr(row.symbol)}"><span class="audit-change-label">보유량 증감 (B)</span>${renderAuditChange(row.change)}</td>` : ""}
                           <td class="audit-market" title="${escapeAttr(row.supplyDetail)}"><strong>${row.totalSupply !== null ? escapeHtml(formatTokenAmount(row.totalSupply)) : "-"}</strong><span>${row.supplyError ? "이전 기발행수량" : "업비트 기발행수량"}</span></td>
                           <td class="audit-market"><strong>${escapeHtml(formatAuditSupplyShare(row.supplyShare))}</strong><span>분산원장 ÷ 총발행량</span></td>
@@ -15094,6 +15250,7 @@
         closeLivePriceSocket();
         closePriceDifferenceStreams();
         closeRefreshHistory(false);
+        auditAdjustmentEpoch++; auditAdjustmentCache.clear(); closeAuditQuantityEditor();
         siteAuthConfirmed = false;
         siteSessionRole = "";
         siteSessionSubject = "";
@@ -15716,6 +15873,7 @@
       });
       window.addEventListener("keydown", (event) => {
         if (event.key !== "Escape") return;
+        if (document.getElementById("auditQuantityDialog").open) return;
         if (!refreshHistoryModal.classList.contains("hidden")) {
           closeRefreshHistory();
           return;
@@ -21529,6 +21687,16 @@
         clearFreeBoardCategoryDropMarkers();
       });
 
+      document.getElementById("auditQuantityForm").addEventListener("submit", event => { event.preventDefault(); saveAuditQuantityEdit(); });
+      document.getElementById("auditQuantityForm").addEventListener("input", previewAuditQuantityEdit);
+      document.getElementById("auditQuantityForm").addEventListener("click", event => {
+        if (event.target.closest("[data-audit-edit-close]") && !auditQuantityEditor?.busy) closeAuditQuantityEditor();
+      });
+      document.getElementById("auditQuantityReset").addEventListener("click", () => saveAuditQuantityEdit(true));
+      document.getElementById("auditQuantityDialog").addEventListener("cancel", event => {
+        event.preventDefault(); if (!auditQuantityEditor?.busy) closeAuditQuantityEditor();
+      });
+
       newsPanel.addEventListener("mousedown", (event) => {
         const target = event.target instanceof Element ? event.target : event.target?.parentElement;
         if (!target?.closest("[data-free-board-rich-command], [data-free-board-rich-action]")) return;
@@ -21539,6 +21707,12 @@
       newsPanel.addEventListener("click", async (event) => {
         const clickTarget = event.target instanceof Element ? event.target : event.target?.parentElement;
         if (!clickTarget) return;
+
+        const auditEdit = clickTarget.closest("[data-audit-edit]");
+        if (auditEdit && state.viewMode === "audit" && auditExchange === "upbit") {
+          openAuditQuantityEditor(auditEdit.dataset.auditEdit); return;
+        }
+        if (clickTarget.closest("[data-audit-adjustments-retry]")) { requestAuditAdjustments(upbitAuditData.reportId, true); return; }
 
         const auditExchangeButton = clickTarget.closest("[data-audit-exchange]");
         if (auditExchangeButton && ["upbit", "bithumb"].includes(auditExchangeButton.dataset.auditExchange)) {

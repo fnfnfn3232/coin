@@ -142,12 +142,36 @@ async function main() {
     let introductionFailure = false;
     const bithumbRequests = [];
     let bithumbFailure = false;
+    const auditCorrections = new Map();
+    let auditSaveFailure = false;
+    let auditReadFailure = false, auditReadGate = null;
     const coinPosts = [
       { id: 'audit-btc-news', title: '비트코인 뉴스 테스트', body: '뉴스 본문 테스트', source: 'coinness', createdAt: Date.now() },
       { id: 'audit-btc-issue', title: '비트코인 이슈 테스트', body: '이슈 본문 테스트', createdAt: Date.now() },
     ];
     await page.route('https://**/*', async route => {
       const url = new URL(route.request().url());
+      if (url.pathname === '/api/audit-adjustments') {
+        const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' };
+        if (route.request().method() === 'PUT') {
+          if (auditSaveFailure) return route.fulfill({ status: 503, json: { error: 'unavailable' }, headers });
+          const body = route.request().postDataJSON(), records = auditCorrections.get(body.reportId) || {};
+          if ((records[body.symbol]?.revision || '') !== body.expectedRevision)
+            return route.fulfill({ status: 409, json: { error: 'audit_adjustment_conflict' }, headers });
+          const source = reports.find(report => report.reportId === body.reportId).rows.find(row => row[1] === body.symbol);
+          const normalize = require('./audit-report.js').decimal;
+          const adjustment = { ledgerQuantity: body.ledgerQuantity === normalize(source[2]) ? null : body.ledgerQuantity,
+            blockchainQuantity: body.blockchainQuantity === normalize(source[3]) ? null : body.blockchainQuantity,
+            revision: crypto.randomUUID(), updatedAt: Date.now() };
+          records[body.symbol] = adjustment; auditCorrections.set(body.reportId, records);
+          return route.fulfill({ json: { reportId: body.reportId, symbol: body.symbol, adjustment }, headers });
+        }
+        const reportId = url.searchParams.get('reportId');
+        if (auditReadFailure) return route.fulfill({ status: 503, json: { error: 'unavailable' }, headers });
+        const adjustments = structuredClone(auditCorrections.get(reportId) || {});
+        if (auditReadGate) { const gate = auditReadGate; auditReadGate = null; await gate; }
+        return route.fulfill({ json: { reportId, adjustments }, headers });
+      }
       if (url.pathname === '/api/bithumb-audit') {
         const coins = url.searchParams.get('coins').split(','); bithumbRequests.push(coins);
         assert.ok(coins.length <= 10);
@@ -662,6 +686,89 @@ async function main() {
     await page.locator('#auditReportSelect').selectOption(reports[0].reportId);
     await page.locator('#auditComparisonSelect').selectOption('none');
     assert.equal(await page.locator('[data-audit-change]').count(), 0);
+    // Manual quantities are report-scoped, explicitly marked and independent of official data.
+    async function testManualCorrections() {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator('#auditComparisonSelect').selectOption(reports[1].reportId);
+    await upbitRisk.uncheck(); await chooseMarket('all');
+    await page.locator('[data-audit-filter="listed"]').click();
+    await page.locator('#auditSearchForm input').fill('BTC');
+    const btcRow = () => page.locator('[data-audit-symbol="BTC"]');
+    const officialBeforeEdit = JSON.stringify(reports);
+    const beforeEdit = await page.evaluate(() => ({ ...upbitAuditVisibleRows.find(row => row.symbol === 'BTC') }));
+    await page.locator('[data-audit-edit="BTC"]').click();
+    await page.locator('#auditLedgerInput').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => !document.getElementById('auditLedgerInput').disabled);
+    let releaseAuditRead;
+    auditReadGate = new Promise(resolve => { releaseAuditRead = resolve; });
+    const pendingAuditRead = page.waitForRequest(request => request.url().includes('/api/audit-adjustments?'));
+    await page.evaluate(() => { void requestAuditAdjustments(upbitAuditData.reportId, true); });
+    await pendingAuditRead;
+    await page.locator('#auditLedgerInput').fill('200000');
+    assert.equal(await page.locator('#auditQuantityRatio').textContent(), '87.79%');
+    await page.locator('#auditQuantitySave').click();
+    await page.waitForFunction(() => !document.getElementById('auditQuantityDialog').open);
+    releaseAuditRead();
+    await page.waitForFunction(() => !auditAdjustmentCache.get(upbitAuditData.reportId).pending);
+    assert.equal(await btcRow().locator('[data-audit-ledger] strong').first().innerText(), '200,000');
+    assert.equal(await btcRow().locator('[data-audit-ledger] .audit-modified').innerText(), '수정됨');
+    assert.equal(await btcRow().locator('[data-audit-blockchain] .audit-modified').count(), 0);
+    assert.match(await btcRow().locator('.audit-ledger-change').innerText(), /\+26,089개/);
+    assert.equal(await btcRow().locator('.audit-ratio strong').innerText(), '87.79%');
+    assert.equal(await page.evaluate(() => upbitAuditVisibleRows.find(row => row.symbol === 'BTC').holdingValueKrw), beforeEdit.holdingValueKrw,
+      'editing A cannot invent a change in independently reported B or its valuation');
+    await page.locator('[data-audit-edit="BTC"]').click();
+    await page.waitForFunction(() => !document.getElementById('auditBlockchainInput').disabled);
+    await page.locator('#auditBlockchainInput').fill('200000.25');
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      assert.ok(await page.locator('#auditQuantityDialog').evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth + 1));
+      if (process.env.AUDIT_SCREENSHOT_PREFIX) await page.screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-edit-${width}.png`, fullPage: true });
+    }
+    await page.locator('#auditQuantitySave').click();
+    await page.waitForFunction(() => !document.getElementById('auditQuantityDialog').open);
+    const changed = await page.evaluate(() => ({ ...upbitAuditVisibleRows.find(row => row.symbol === 'BTC') }));
+    assert.equal(changed.holdingQuantity, 200000.25); assert.equal(changed.holdingValueKrw, 200000.25 * changed.priceKrw);
+    assert.equal(changed.change.delta, '25954.25'); assert.equal(changed.ledgerChange.delta, '26089');
+    assert.equal(changed.supplyShare, changed.totalSupply ? 200000.25 / changed.totalSupply * 100 : null);
+    await page.reload(); await page.waitForSelector('[data-audit-edit="BTC"]');
+    await page.locator('#auditSearchForm input').fill('BTC');
+    await page.waitForFunction(() => upbitAuditVisibleRows.find(row => row.symbol === 'BTC')?.blockchainQuantity === '200,000.25');
+    await page.evaluate(() => { siteSessionRole = 'member'; renderAuditPanel(); });
+    assert.equal(await page.locator('[data-audit-edit]').count(), 0, 'only an admin sees editing controls');
+    await page.evaluate(() => { siteSessionRole = 'admin'; renderAuditPanel(); });
+    auditReadFailure = true;
+    await page.locator('[data-audit-edit="BTC"]').click();
+    await page.waitForFunction(() => document.getElementById('auditQuantityMessage').textContent.includes('수정값을 확인하지 못했습니다'));
+    assert.equal(await page.locator('#auditQuantitySave').isDisabled(), true, 'failed reads cannot enable blind overwrites');
+    await page.locator('#auditQuantityDialog [data-audit-edit-close]').first().click();
+    auditReadFailure = false;
+    await page.locator('[data-audit-edit="BTC"]').click();
+    await page.waitForFunction(() => !document.getElementById('auditLedgerInput').disabled);
+    await page.locator('#auditLedgerInput').fill('-1'); await page.locator('#auditQuantitySave').click();
+    assert.match(await page.locator('#auditQuantityMessage').innerText(), /0 이상/);
+    auditSaveFailure = true;
+    await page.locator('#auditLedgerInput').fill('300000'); await page.locator('#auditQuantitySave').click();
+    await page.waitForFunction(() => document.getElementById('auditQuantityMessage').textContent.includes('저장을 확인하지 못했습니다'));
+    assert.equal(await page.locator('#auditLedgerInput').inputValue(), '300000');
+    assert.equal(await btcRow().locator('[data-audit-ledger] strong').first().innerText(), '200,000');
+    auditSaveFailure = false;
+    const records = auditCorrections.get(reports[0].reportId);
+    records.BTC = { ...records.BTC, ledgerQuantity: '250000', revision: crypto.randomUUID() };
+    await page.locator('#auditQuantitySave').click();
+    await page.waitForFunction(() => document.getElementById('auditQuantityMessage').textContent.includes('다른 창에서 수정'));
+    assert.equal(await page.locator('#auditQuantitySave').isDisabled(), true);
+    await page.locator('#auditQuantityDialog [data-audit-edit-close]').first().click();
+    await page.locator('[data-audit-edit="BTC"]').click();
+    await page.waitForFunction(() => !document.getElementById('auditLedgerInput').disabled);
+    assert.equal(await page.locator('#auditLedgerInput').inputValue(), '250000');
+    await page.locator('#auditQuantityReset').click();
+    await page.waitForFunction(() => !document.getElementById('auditQuantityDialog').open);
+    assert.equal(await btcRow().locator('[data-audit-ledger] strong').first().innerText(), '175,473');
+    assert.equal(await btcRow().locator('.audit-modified').count(), 0);
+    assert.equal(JSON.stringify(reports), officialBeforeEdit);
+    assert.equal(await page.evaluate(() => upbitAuditVisibleRows.find(row => row.symbol === 'BTC').holdingValueKrw), beforeEdit.holdingValueKrw);
+    }
     assert.deepEqual(errors, []);
     await page.waitForFunction(() => window.__auditSockets.some(socket => socket.readyState === 1));
     assert.equal(await page.evaluate(() => {
@@ -951,7 +1058,9 @@ async function main() {
       if (process.env.AUDIT_SCREENSHOT_PREFIX) await page.screenshot({ path: `${process.env.AUDIT_SCREENSHOT_PREFIX}-risk-upbit-${width}.png`, fullPage: true });
     }
     assert.deepEqual(errors, []);
-    console.log('PASS: sourced audit market caps, identity guards, unknown/stale values, numeric cap sorting and reload, market/risk filters, holdings, networks and responsive layout; existing Upbit/Bithumb audit checks retained');
+    await testManualCorrections();
+    assert.deepEqual(errors, []);
+    console.log('PASS: manual A/B corrections, precise deltas, derived values, reset, reload, save failures and conflicts; existing sourced market caps, identity guards, filters and responsive audit checks retained');
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

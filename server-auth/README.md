@@ -1,5 +1,15 @@
 # Server-side login option
 
+## Manual Upbit Audit Quantities
+
+`/api/audit-adjustments?reportId=upbit_asset_report_YYYYMM` reads manual quantities for a report with the existing active site session. `PUT /api/audit-adjustments` additionally requires the existing administrator authorization. Corrections are shared on the site's audit table, not private per-browser edits. Each report/symbol record contains optional `ledgerQuantity` (A), `blockchainQuantity` (B), a revision and a server timestamp. Null restores the original field. The original market snapshot and PDF rows are never rewritten. Only unambiguous symbols present in that report can be changed. Nonnegative decimal strings support 30 whole digits and 18 fractional digits; negative values, scientific notation, invalid commas and numeric JSON coercions are rejected.
+
+Storage transactions enforce per-record optimistic concurrency. Reset retains a revision tombstone to prevent a stale editor from restoring an older correction. Identical retries return the current record without another revision. The UI keeps confirmed corrections on read failure, blocks editing without a confirmed read, preserves draft input on save failure and prevents an older GET from replacing a successful PUT. It caches reads for one minute while viewing the table, with no new timer or blockchain/exchange polling. Logout clears the protected in-memory cache and closes the editor.
+
+Edited quantities and rows show `수정됨`, with original quantities available in the editor and tooltips. A-only edits change A's comparison delta and B/A, not independent B. B edits also change B's delta, supply share and B-times-price valuation. Comparisons remain against the previous official report. BigInt-scaled decimal arithmetic preserves exact quantities and deltas; KRW valuations continue using the existing reference-price calculation. The row's current sorting/filtering is reapplied after save. Opening the edit dialog blocks the existing application auto-reload guard; the helper script has a new cache version.
+
+These corrections affect only the audit table. Chain monitoring, Telegram/native alert exposure calculations and their existing valuation exclusion thresholds are deliberately unchanged. The pencil glyph is from Lucide; its license is included at `android-alerts/app/src/main/assets/licenses/lucide.txt`.
+
 GitHub Pages is static hosting. A password written in `index.html` only hides the screen; it does not protect `data.js` or API responses. Real login validation needs a server API that checks the password before returning protected data.
 
 This folder contains a Cloudflare Worker template for that server API.
