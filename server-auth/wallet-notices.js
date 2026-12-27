@@ -46,11 +46,12 @@ export function walletNoticeMessages(notice, market, exposure, at) {
     const name = String(rows.get(symbol).name || rows.get(symbol).koreanName || symbol).replace(/[\r\n]/g, ' ').slice(0, 100);
     return [`${name}(${symbol}) · 업비트 내부시총 약 ${formatChainAlertKrw(value)}${info.quantityModified ? ' · 수정됨' : ''}\n보유수량: ${info.quantity ?? '미확인'}개\n평가가격 기준: ${new Date(info.priceAt).toISOString()}${info.priceStale ? ' · 이전 가격' : ''}`];
   });
-  const header = `[업비트 즉시 ${notice.scope} 중단 공지]\n${notice.title}\n`;
-  const footer = `\n\n중단 시점: ${notice.started}\n내부시총은 보유수량×참조가격인 평가액이며 실시간 보유수량이 아닙니다.\nhttps://www.upbit.com/service_center/notice?id=${notice.id}`;
+  const header = `[업비트 즉시 ${notice.scope} 중단 공지]\n${notice.title.slice(0, 300)}\n`;
+  const footer = `\n\n중단 시점: ${notice.started.slice(0, 160)}\n내부시총은 보유수량×참조가격인 평가액이며 실시간 보유수량이 아닙니다.\nhttps://www.upbit.com/service_center/notice?id=${notice.id}`;
+  const bytes = text => new TextEncoder().encode(text).byteLength;
   const pages = []; let page = header;
   for (const detail of details) {
-    if (page.length + detail.length + footer.length > 3400) { pages.push(page + footer); page = header; }
+    if (bytes(page + '\n' + detail + '\n' + footer) > 3000 && page !== header) { pages.push(page + footer); page = header; }
     page += '\n' + detail + '\n';
   }
   if (details.length) pages.push(page + footer);

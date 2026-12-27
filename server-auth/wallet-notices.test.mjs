@@ -71,6 +71,17 @@ test('manual report B, not A or overall coin market cap, drives suspension eligi
   assert.equal(walletNoticeMessages(parsed, withReport, buildChainAlertExposure(withReport, {}, [{ exchange: 'upbit', symbol: 'AAA' }], now), now).length, 0);
 });
 
+test('large Korean multi-asset notices fit the FCM byte budget without dropping any eligible coin', () => {
+  const symbols = Array.from({ length: 50 }, (_, index) => 'ASSET' + index);
+  const market = { boards: { upbit: symbols.map(symbol => ({ symbol, pair: symbol + '/KRW', name: '긴한글코인이름'.repeat(10) })) } };
+  const exposure = Object.fromEntries(symbols.map(symbol => ['upbit:' + symbol, { valueKrw: 570000000, quantity: '123456789.0123456789', priceAt: now }]));
+  const parsed = { id: '123', symbols, title: '긴한글공지'.repeat(150), started: '공지사항 등록 시점부터'.repeat(150), scope: '입출금' };
+  const parts = walletNoticeMessages(parsed, market, exposure, now);
+  assert.ok(parts.length > 1);
+  assert.ok(parts.every(text => Buffer.byteLength(text) <= 3000));
+  for (const symbol of symbols) assert.equal(parts.filter(text => text.includes('(' + symbol + ')')).length, 1);
+});
+
 test('app-only durable capture deduplicates polls, streams, revisions and concurrent deliveries; no Telegram calls', async () => {
   const storage = new Storage(); let scheduled = 0;
   const deliver = rows => deliverWalletNotices(storage, rows, now, now - 1000, readExposure, async () => { throw new Error('no_network'); }, () => scheduled++);
