@@ -34,16 +34,17 @@ for (const board of ["chain_monitor", "notification_health", "fx", "upbit", "bit
       if (!response.ok) throw new Error(`probe_http_${response.status}`);
       result = await response.json();
       if (result.implementation === 7
-        && (board !== "chain_monitor" || result.monitorVersion === 19 && result.referenceRows === 0 && result.probeVersion === 5 && result.alertFormatVersion === 7 && result.rowCount > 0
+        && (board !== "chain_monitor" || result.monitorVersion === 19 && result.referenceRows === 0 && result.probeVersion === 5 && result.alertFormatVersion === 8 && result.rowCount > 0
           && result.cycle?.budgetMs === 45000 && Number.isInteger(result.cycle.deferred)
           && Array.isArray(result.coverage?.singleSource) && Number.isInteger(result.coverage.redundantResponding)
           && result.coverage?.configured > 100 && result.coverage.responding + result.coverage.backupMonitoring > 100
           && Array.isArray(result.unavailable) && typeof result.notifications?.configured === "boolean" && result.notifications.minimumHaltMinutes === 10
           && result.notifications.confirmations === 2 && result.notifications.recoveryNotifications === false && result.notifications.exchangeNoticeVersion === 6
           && result.notifications.blockAlertExchanges?.join(",") === "upbit,bithumb"
+          && result.notifications.blockAlertValueLimitsKrw?.upbit === 2200000000 && result.notifications.blockAlertValueLimitsKrw?.bithumb === 1500000000
           && result.notifications.fastNotices?.version === 3 && result.notifications.fastNotices.baseIntervalMs === 2500
           && result.notifications.fastNotices.upbitPoll?.intervalMs >= 2500
-          && result.holdingsCoverage?.targets > 0)
+          && result.holdingsCoverage?.targets > 0 && Number.isInteger(result.holdingsCoverage.modifiedQuantities))
         && (board !== "bithumb_audit" || result.auditVersion === 1)
         && (board !== "delivery" || (result.securityVersion === 1 && result.deliveryVersion === 1 && result.coinContentVersion === 3 && result.coinRetentionVersion === 2 && result.coinContentIndexVersion === 1))
         && (board !== "telegram" || result.telegramVersion === 9 && result.channels?.some(channel => channel.channel === "shrimp_notice"))) {

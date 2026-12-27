@@ -510,7 +510,8 @@ async function flushAlertQueue(storage, env, config, active, fetcher, now) {
     if (current?.id !== config.id || !current.enabled) break;
     if (!active.length) break;
     const item = await storage.transaction(async tx => {
-      const latest = await tx.get(ALERT_CONFIG);
+      const hasBlock = active.some(chain => chain !== ALERT_EXCHANGE_QUEUE);
+      const latest = hasBlock ? await tx.get(ALERT_CONFIG) : current;
       const ready = latest?.alertFormatVersion === ALERT_FORMAT_VERSION && (latest.exposureRevision || "") === (latest.appliedExposureRevision || "")
         && (latest.exposureRevision || "") === (config.exposureRevision || "");
       const permitted = ready ? active : active.filter(chain => chain === ALERT_EXCHANGE_QUEUE);
@@ -531,11 +532,13 @@ async function flushAlertQueue(storage, env, config, active, fetcher, now) {
       continue;
     }
     try {
-      const policy = await storage.get(ALERT_CONFIG);
-      if (policy?.id !== config.id || !policy.enabled) break;
-      if (item.chain_id !== ALERT_EXCHANGE_QUEUE && (policy.alertFormatVersion !== ALERT_FORMAT_VERSION
-        || (policy.exposureRevision || "") !== (policy.appliedExposureRevision || "") || (policy.exposureRevision || "") !== (config.exposureRevision || ""))) continue;
-      if (!storage.sql.exec("SELECT id FROM chain_alert_outbox_v1 WHERE id = ? AND sent_at = 0", item.id).toArray().length) continue;
+      if (item.chain_id !== ALERT_EXCHANGE_QUEUE) {
+        const policy = await storage.get(ALERT_CONFIG);
+        if (policy?.id !== config.id || !policy.enabled) break;
+        if (policy.alertFormatVersion !== ALERT_FORMAT_VERSION || (policy.exposureRevision || "") !== (policy.appliedExposureRevision || "")
+          || (policy.exposureRevision || "") !== (config.exposureRevision || "")) continue;
+        if (!storage.sql.exec("SELECT id FROM chain_alert_outbox_v1 WHERE id = ? AND sent_at = 0", item.id).toArray().length) continue;
+      }
       await telegram(token, "sendMessage", { chat_id: config.chatId, text: item.text, link_preview_options: { is_disabled: true } }, fetcher);
       storage.sql.exec("UPDATE chain_alert_outbox_v1 SET sent_at = ? WHERE id = ?", now, item.id);
       await storage.transaction(async tx => { const latest = await tx.get(ALERT_CONFIG); if (latest?.id === config.id) await tx.put(ALERT_CONFIG, { ...latest, lastSentAt: now, lastError: "" }); });
