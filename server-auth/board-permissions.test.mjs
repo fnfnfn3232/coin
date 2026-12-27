@@ -21,6 +21,7 @@ const {
   BoardStore,
   ChainProbe,
   manageChainAlerts,
+  ensureNativeTables,
   createMemberPasswordCredentials,
   createSessionToken,
   getEmailOtpHash,
@@ -146,6 +147,31 @@ async function fixture({ read = true, write = false } = {}) {
   });
   return { store, storage, member, request, rawRequest, post, adminToken, memberToken, adminPassword, env };
 }
+
+test('slow or failed wallet enrichment retries separately without holding the listing fast-feed callback', { timeout: 5000 }, async () => {
+  const f = await fixture(), now = Date.now();
+  await f.storage.put('chain-alert-config-v1', { id: 'native-only', nativeEnabled: true, enabled: false, since: now - 60000 });
+  ensureNativeTables(f.storage);
+  f.storage.sql.exec("INSERT INTO native_devices_v1(id,secret_hash,name,fcm_json,wallets,created_at,last_seen) VALUES ('device','hash','S23','sealed',1,?,?)", now, now);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const row = { id: 123, title: '알파(AAA) 입출금 일시 중단 안내', first_listed_at: new Date(now).toISOString() };
+  f.store.walletNoticeStartedAt = now - 1000;
+  f.store.fastNotices.fetcher = async () => { await gate; return new Response('', { status: 503 }); };
+  const result = await f.store.fastNotices.deliver('upbit', [row], now, 'fast_poll');
+  assert.equal(result.pending, false, 'wallet work must not put the listing feed into backoff');
+  assert.ok(f.store.walletNoticeDelivery);
+  release(); await f.store.walletNoticeDelivery;
+  assert.equal(f.store.walletNoticeQueue.size, 1); assert.ok(f.store.walletNoticeRetryAt > now);
+  f.store.walletNoticeRetryAt = 0;
+  f.store.fastNotices.fetcher = async () => Response.json({ data: { ...row, body: '<p>중단 기간 : 공지사항 등록 시점 ~ 안정성 확인 후 재개</p>' } });
+  f.store.readMarketData = async () => ({ generatedAt: now / 1000, boards: { upbit: [{ symbol: 'AAA', pair: 'AAA/KRW', name: '알파' }] } });
+  f.store.readChainAlertExposure = async () => ({ 'upbit:AAA': { valueKrw: 570000000, quantity: '1', priceAt: now } });
+  f.store.scheduleNativeDelivery = () => {};
+  f.store.drainWalletNotices(now); await f.store.walletNoticeDelivery;
+  assert.equal(f.store.walletNoticeQueue.size, 0);
+  assert.equal(f.storage.sql.exec("SELECT COUNT(*) AS count FROM native_alerts_v1 WHERE kind = 'wallet'").toArray()[0].count, 1);
+});
 
 test('private app release endpoints cannot be read or published with ordinary site sessions', async () => {
   const f = await fixture();

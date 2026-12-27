@@ -3224,22 +3224,44 @@ export class BoardStore {
     this.chainAlertDeliveryPromise = null;
     this.exchangeAlertPromise = null;
     this.walletNoticeStartedAt = Date.now();
+    this.walletNoticeQueue = new Map();
     this.fastNotices = new FastExchangeNotices(state, env, async (source, rows, now, transport) => {
       const listings = await deliverExchangeAlerts(state.storage, env,
       previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now, this.fastNotices.fetcher)
         : collectFastExchangeNotice(previous, source, rows, now), event => this.formatExchangeNotice(event, now), this.fastNotices.fetcher, now, () => this.scheduleNativeDelivery());
-      const wallets = source === 'upbit' ? await deliverWalletNotices(state.storage, rows, now, this.walletNoticeStartedAt,
-        async targets => {
-          const revision = (await state.storage.get('chain-alert-config-v1'))?.exposureRevision || '';
-          const exposure = await this.readChainAlertExposure(targets);
-          return { market: await this.readMarketData(), exposure, revision };
-        }, this.fastNotices.fetcher, () => this.scheduleNativeDelivery()) : null;
-      return { pending: listings?.pending || wallets?.pending, retryMs: Math.max(listings?.retryMs || 0, wallets?.retryMs || 0) };
+      if (source === 'upbit') {
+        for (const row of rows) if (/(?:입출금|입금|출금)[\s\S]*(?:중단|중지)/.test(row.title || '')) this.walletNoticeQueue.set(String(row.uuid || row.id), row);
+        while (this.walletNoticeQueue.size > 40) this.walletNoticeQueue.delete(this.walletNoticeQueue.keys().next().value);
+        this.drainWalletNotices(now);
+      }
+      return listings;
     }, { pollBithumb: false });
     if (state.waitUntil) state.waitUntil(this.readMarketData().catch(() => {}));
   }
 
-  async alarm() { await this.fastNotices.sync({ background: true }); }
+  async alarm() { await this.fastNotices.sync({ background: true }); this.drainWalletNotices(); }
+
+  drainWalletNotices(now = Date.now()) {
+    if (this.walletNoticeDelivery || !this.walletNoticeQueue.size || now < (this.walletNoticeRetryAt || 0)) return;
+    const batch = [...this.walletNoticeQueue.entries()].slice(0, 20);
+    const postpone = retryMs => {
+      this.walletNoticeFailures = (this.walletNoticeFailures || 0) + 1;
+      this.walletNoticeRetryAt = Date.now() + Math.max(retryMs || 0, Math.min(60000, 5000 * 2 ** Math.min(4, this.walletNoticeFailures - 1)));
+    };
+    this.walletNoticeDelivery = deliverWalletNotices(this.state.storage, batch.map(([, row]) => row), now, this.walletNoticeStartedAt,
+      async targets => {
+        const revision = (await this.state.storage.get('chain-alert-config-v1'))?.exposureRevision || '';
+        const exposure = await this.readChainAlertExposure(targets);
+        return { market: await this.readMarketData(), exposure, revision };
+      }, this.fastNotices.fetcher, () => this.scheduleNativeDelivery()).then(result => {
+        if (result.pending) postpone(result.retryMs);
+        else {
+          for (const [id, row] of batch) if (this.walletNoticeQueue.get(id) === row) this.walletNoticeQueue.delete(id);
+          this.walletNoticeFailures = 0; this.walletNoticeRetryAt = 0;
+        }
+      }).catch(() => postpone(0)).finally(() => { this.walletNoticeDelivery = null; });
+    this.state.waitUntil?.(this.walletNoticeDelivery);
+  }
 
   scheduleNativeDelivery() {
     if (!this.nativeDeliveryPromise) this.nativeDeliveryPromise = flushNativeAlerts(this.state.storage, this.env)
