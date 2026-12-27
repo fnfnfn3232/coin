@@ -1,6 +1,6 @@
 import { exchangeNoticeLines, upbitDetail } from './exchange-notices.js';
 import { formatChainAlertKrw } from './chain-alerts.js';
-import { captureNativeAlert, ensureNativeTables } from './native-alerts.js';
+import { captureNativeAlert, ensureNativeTables, nativeWalletNoticesEnabled } from './native-alerts.js';
 
 const KEY = 'upbit-immediate-wallet-notices-v1';
 export const WALLET_VALUE_LIMIT_KRW = 3500000000;
@@ -72,7 +72,7 @@ export async function deliverWalletNotices(storage, rows, now, startedAt, readEx
       await tx.put(KEY, latest);
     });
     if (!at || at < baseline.startedAt || at > now + 60000 || now - at > MAX_AGE || !candidate(row.title || '')
-      || !storage.sql.exec('SELECT id FROM native_devices_v1 WHERE active = 1 AND fcm_json IS NOT NULL AND wallets = 1 LIMIT 1').toArray().length) {
+      || !nativeWalletNoticesEnabled(storage)) {
       await finish(); continue;
     }
     try {

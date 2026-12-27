@@ -60,6 +60,15 @@ test('wallet notices require explicit capable-app registration and stay independ
   assert.throws(() => captureNativeAlert(f.storage, { ...message, kind: 'untrusted' }), /native_kind_invalid/);
 });
 
+test('a rolled-back subscription-column migration repairs itself without resetting existing paired devices', async () => {
+  const f = await fixture(), device = await f.register();
+  f.storage.sql.exec('ALTER TABLE native_devices_v1 DROP COLUMN wallets');
+  captureNativeAlert(f.storage, { sourceId: 'wallet-after-rollback', sourceGroup: 'upbit-wallets', kind: 'wallet', text: 'synthetic wallet fixture', at: f.now, expiresAt: f.now + 600000 });
+  assert.ok(f.storage.sql.exec('PRAGMA table_info(native_devices_v1)').toArray().some(column => column.name === 'wallets'));
+  assert.equal((await f.request('status', undefined, device.token)).status, 200);
+  assert.equal((await (await f.request('status', undefined, device.token)).json()).wallets, false);
+});
+
 test('Firebase credentials stay encrypted; mismatched projects, packages and arbitrary token endpoints are rejected', async () => {
   const f = await fixture();
   const stored = JSON.stringify([...f.storage.data.values()]);

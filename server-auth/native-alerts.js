@@ -43,11 +43,15 @@ async function nativeOpen(value, env, context) {
 const nativeRows = (storage, sql, ...args) => {
   try { return storage.sql.exec(sql, ...args).toArray(); }
   catch (error) {
-    if (!/no such table: native_/.test(error.message)) throw error;
+    if (!/no such table: native_|no such column: (?:\w+\.)?wallets\b/.test(error.message)) throw error;
     nativeTables.delete(storage); ensureNativeTables(storage);
     return storage.sql.exec(sql, ...args).toArray();
   }
 };
+export function nativeWalletNoticesEnabled(storage) {
+  ensureNativeTables(storage);
+  return nativeRows(storage, 'SELECT id FROM native_devices_v1 WHERE active = 1 AND fcm_json IS NOT NULL AND wallets = 1 LIMIT 1').length > 0;
+}
 async function syncNativeMonitoring(storage, now = Date.now()) {
   await storage.transaction(async tx => {
     const enabled = nativeRows(storage, 'SELECT id FROM native_devices_v1 WHERE active = 1 AND fcm_json IS NOT NULL AND (listings = 1 OR chains = 1 OR wallets = 1) LIMIT 1').length > 0;
