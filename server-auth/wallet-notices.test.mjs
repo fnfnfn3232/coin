@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { parseImmediateWalletNotice, walletNoticeMessages, deliverWalletNotices, WALLET_VALUE_LIMIT_KRW } from './wallet-notices.js';
+import { parseImmediateWalletNotice, walletNoticeMessages, deliverWalletNotices, WALLET_VALUE_LIMIT_KRW, walletNoticeCandidate } from './wallet-notices.js';
 import { ensureNativeTables } from './native-alerts.js';
 import { buildChainAlertExposure } from './chain-alerts.js';
 
@@ -34,8 +34,8 @@ const readExposure = async () => ({ market, exposure, revision: '' });
 test('immediate suspension recognizes official publication-start wording without confusing boilerplate or scheduled resumption', () => {
   assert.deepEqual(parseImmediateWalletNotice(notice()).symbols, ['AAA']);
   assert.equal(parseImmediateWalletNotice(notice()).scope, '입출금');
-  assert.equal(parseImmediateWalletNotice(notice({ title: '알파(AAA) 출금 일시 중단 안내' })).scope, '출금');
-  assert.equal(parseImmediateWalletNotice(notice({ title: '알파(AAA) 입금 일시 중단 안내' })).scope, '입금');
+  assert.equal(parseImmediateWalletNotice(notice({ title: '알파(AAA) 출금 일시 중단 안내', body: '출금을 일시 중단합니다.' })), null);
+  assert.equal(parseImmediateWalletNotice(notice({ title: '알파(AAA) 입금 일시 중단 안내', body: '입금 서비스를 일시 중단합니다.' })).scope, '입금');
 });
 
 test('future, scheduled, resumption, completion, cancelled and ambiguous announcements never become immediate later', () => {
@@ -64,10 +64,36 @@ test('current service wording cannot turn a later-today suspension into an immed
 });
 
 test('immediate present-tense notices do not require the literal word immediately or a standard timing field', () => {
-  for (const body of ['네트워크 블록 생성 지연으로 입출금을 일시 중단합니다.', '긴급 점검으로 출금 서비스를 일시 중단합니다.', '입금이 일시 중단되었습니다.'])
+  for (const body of ['네트워크 블록 생성 지연으로 입출금을 일시 중단합니다.', '긴급 점검으로 입금 서비스를 일시 중단합니다.', '입금이 일시 중단되었습니다.'])
     assert.ok(parseImmediateWalletNotice(notice({ body })), body);
   const title = '알파(AAA) 입출금 일시 중단 안내 (재개 예정 시각: 12/29 12:00)';
   assert.ok(parseImmediateWalletNotice(notice({ title })));
+});
+
+test('provided XCN and CFX security/network forms qualify only while the initial immediate suspension is active', () => {
+  const xcn = { title: '오닉스코인(XCN) 입출금 일시 중단 안내', first_listed_at: '2026-12-24T22:41:43+09:00',
+    body: '보안 사고 발생 정황으로 입출금 서비스를 일시 중단합니다.\n- 중단 기간 : 공지사항 등록 시점 ~ 안정성 확인 후 재개\n- 중단 사유 : 보안 사고 발생 정황' };
+  const cfx = { title: '콘플럭스(CFX) 입출금 일시 중단 안내', first_listed_at: '2026-12-13T08:06:51+09:00',
+    body: '네트워크 블록 생성 지연으로 입출금을 일시 중단합니다.\n- 중단 기간 : 공지사항 등록 시점 ~ 안정성 확인 후 재개' };
+  assert.equal(parseImmediateWalletNotice(xcn).scope, '입출금'); assert.match(parseImmediateWalletNotice(xcn).reason, /정황/);
+  assert.equal(parseImmediateWalletNotice(cfx).scope, '입출금');
+  assert.equal(parseImmediateWalletNotice({ ...cfx, title: cfx.title + ' (완료)' }), null);
+});
+
+test('provided SKY/USDS warning form is an immediate deposit suspension, not a generic warning or withdrawal suspension', () => {
+  const row = { title: '스카이프로토콜(SKY), 유에스디에스(USDS) 거래 유의 종목 지정 안내', first_listed_at: '2026-11-23T20:00:25+09:00',
+    body: '거래 유의 종목으로 지정되었으며, 이에 따라 입금 서비스가 일시 중단됩니다.\n- 입금 차단 시점 : 2026-11-23(월) 20:00 KST\n- 대상 디지털 자산 : SKY, USDS' };
+  assert.equal(walletNoticeCandidate(row.title), true);
+  const parsed = parseImmediateWalletNotice(row);
+  assert.equal(parsed.scope, '입금'); assert.deepEqual(parsed.symbols, ['SKY', 'USDS']); assert.match(parsed.reason, /유의/);
+  for (const body of ['보안 사고 관련 위험성을 경고합니다. 입금과 출금은 정상 지원됩니다.', '거래유의종목으로 지정합니다. 입금 서비스는 정상 지원합니다.', '출금 서비스를 일시 중단합니다.', '입금 서비스가 일시 중단됩니다.\n- 입금 차단 시점 : 2026-11-24 20:00 KST'])
+    assert.equal(parseImmediateWalletNotice({ ...row, body }), null, body);
+  for (const suffix of [' 해제', ' 연장', ' 예정']) assert.equal(walletNoticeCandidate(row.title.replace(' 안내', suffix)), false);
+});
+
+test('scope fields take precedence over a generic title and must include suspended deposits', () => {
+  assert.equal(parseImmediateWalletNotice(notice({ body: '- 중단 범위 : 대상 자산 출금\n- 중단 기간 : 공지 등록 시점 ~ 점검 완료' })), null);
+  assert.equal(parseImmediateWalletNotice(notice({ body: '- 중단 범위 : 대상 자산 입금\n- 중단 기간 : 공지 등록 시점 ~ 점검 완료' })).scope, '입금');
 });
 
 test('absolute suspension clocks use original publication and Korean local time, not a later observation', () => {

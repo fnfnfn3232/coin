@@ -3,7 +3,7 @@ import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
 import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";
-import { deliverWalletNotices } from './wallet-notices.js';
+import { deliverWalletNotices, walletNoticeCandidate } from './wallet-notices.js';
 import { collectExchangeNotices, exchangeNoticeText, indexNoticeSpotListings, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";
 import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";
 import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts, nativeDeliveryHealth } from "./native-alerts.js";
@@ -3230,7 +3230,7 @@ export class BoardStore {
       previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now, this.fastNotices.fetcher)
         : collectFastExchangeNotice(previous, source, rows, now), event => this.formatExchangeNotice(event, now), this.fastNotices.fetcher, now, () => this.scheduleNativeDelivery());
       if (source === 'upbit') {
-        for (const row of rows) if (/(?:입출금|입금|출금)[\s\S]*(?:중단|중지)/.test(row.title || '')) this.walletNoticeQueue.set(String(row.uuid || row.id), row);
+        for (const row of rows) if (walletNoticeCandidate(row.title || '')) this.walletNoticeQueue.set(String(row.uuid || row.id), row);
         while (this.walletNoticeQueue.size > 40) this.walletNoticeQueue.delete(this.walletNoticeQueue.keys().next().value);
         this.drainWalletNotices(now);
       }

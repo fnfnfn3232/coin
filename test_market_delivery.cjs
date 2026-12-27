@@ -4,7 +4,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 async function main() {
   const source = fs.readFileSync(path.join(__dirname, 'server-auth/cloudflare-worker.js'), 'utf8')
-    .replace("import { deliverWalletNotices } from './wallet-notices.js';", fs.readFileSync(path.join(__dirname, 'server-auth/wallet-notices.js'), 'utf8').replace(/^import .*$/gm, ''))
+    .replace("import { deliverWalletNotices, walletNoticeCandidate } from './wallet-notices.js';", fs.readFileSync(path.join(__dirname, 'server-auth/wallet-notices.js'), 'utf8').replace(/^import .*$/gm, ''))
     .replace('import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts, nativeDeliveryHealth } from "./native-alerts.js";', fs.readFileSync(path.join(__dirname, 'server-auth/native-alerts.js'), 'utf8'))
     .replace('import { publishNativeRelease, nativeReleasePublisherAllowed, NATIVE_RELEASE_LIMIT } from "./native-updates.js";', fs.readFileSync(path.join(__dirname, 'server-auth/native-updates.js'), 'utf8'))
     .replace("import { nativeUpdateResponse } from './native-updates.js';", '')

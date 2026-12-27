@@ -69,6 +69,21 @@ test('a rolled-back subscription-column migration repairs itself without resetti
   assert.equal((await (await f.request('status', undefined, device.token)).json()).wallets, false);
 });
 
+test('withdrawal-only wallet notices cannot be captured, replayed by fresh recovery, or sent from an older queue', async () => {
+  const f = await fixture(), device = await f.register();
+  await f.request('device', { fcmToken: 'synthetic-device-token-1234567890', listings: false, chains: false, wallets: true }, device.token);
+  const text = '[업비트 즉시 출금 중단 공지]\n출금만 중단되는 가상 검증 자료';
+  captureNativeAlert(f.storage, { sourceId: 'withdrawal-new', sourceGroup: 'upbit-wallets', kind: 'wallet', text, at: f.now, expiresAt: f.now + 600000 });
+  assert.equal(f.storage.sql.exec('SELECT COUNT(*) AS count FROM native_alerts_v1').toArray()[0].count, 0);
+  const id = crypto.randomUUID();
+  f.storage.sql.exec('INSERT INTO native_alerts_v1(id,source_id,source_group,kind,text,at,expires_at) VALUES (?,?,?,?,?,?,?)', id, 'withdrawal-old', 'upbit-wallets', 'wallet', text, f.now, f.now + 600000);
+  f.storage.sql.exec('INSERT INTO native_deliveries_v1(alert_id,device_id,next_at) VALUES (?,?,0)', id, device.deviceId);
+  assert.equal((await (await f.request('history?fresh=1', undefined, device.token)).json()).alerts.length, 0);
+  await flushNativeAlerts(f.storage, f.env, async () => { throw new Error('withdrawal-only must not reach Google'); }, f.now);
+  assert.equal(f.storage.sql.exec('SELECT sent_at FROM native_deliveries_v1 WHERE alert_id = ?', id).toArray()[0].sent_at, -1);
+  assert.equal((await (await f.request('history', undefined, device.token)).json()).alerts.length, 1, 'ordinary history is preserved');
+});
+
 test('Firebase credentials stay encrypted; mismatched projects, packages and arbitrary token endpoints are rejected', async () => {
   const f = await fixture();
   const stored = JSON.stringify([...f.storage.data.values()]);

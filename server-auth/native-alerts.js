@@ -63,6 +63,7 @@ async function syncNativeMonitoring(storage, now = Date.now()) {
 
 export function captureNativeAlert(storage, { sourceId, sourceGroup, kind, text, at, expiresAt }) {
   ensureNativeTables(storage);
+  if (kind === 'wallet' && text.startsWith('[업비트 즉시 출금 중단 공지]')) return;
   const subscription = { listing: 'listings', chain: 'chains', wallet: 'wallets' }[kind];
   if (!subscription) throw nativeError('native_kind_invalid');
   const devices = nativeRows(storage, `SELECT id FROM native_devices_v1 WHERE active = 1 AND fcm_json IS NOT NULL AND ${subscription} = 1`);
@@ -224,7 +225,7 @@ export async function handleNativeDevice(storage, env, request, now = Date.now()
       if (cursor && !/^[a-f0-9-]{36}$/.test(cursor)) throw nativeError('native_history_invalid');
       const fresh = url.searchParams.get('fresh') === '1';
       const policyReady = !fresh || !device.chains || nativeChainPolicyReady(await storage.get('chain-alert-config-v1'));
-      const filter = fresh ? ' AND a.expires_at > ? AND ((a.kind = \'listing\' AND ? = 1) OR (a.kind = \'chain\' AND ? = 1) OR (a.kind = \'wallet\' AND ? = 1))' : '';
+      const filter = fresh ? ' AND a.expires_at > ? AND ((a.kind = \'listing\' AND ? = 1) OR (a.kind = \'chain\' AND ? = 1) OR (a.kind = \'wallet\' AND ? = 1 AND a.text NOT LIKE \'[업비트 즉시 출금 중단 공지]%\'))' : '';
       const rows = nativeRows(storage, 'SELECT a.id, a.kind, a.text, a.at, a.expires_at AS expiresAt FROM native_alerts_v1 a JOIN native_deliveries_v1 d ON a.id = d.alert_id WHERE d.device_id = ? AND (a.at < ? OR (a.at = ? AND a.id < ?))' + filter + ' ORDER BY a.at DESC, a.id DESC LIMIT 50', device.id, before, before, cursor, ...(fresh ? [now, device.listings, policyReady ? device.chains : 0, device.wallets] : []));
       return json({ alerts: rows, nextBefore: rows.length === 50 ? rows.at(-1).at : null, nextBeforeId: rows.length === 50 ? rows.at(-1).id : null });
     }
@@ -265,6 +266,7 @@ function nativeChainPolicyReady(policy) {
 export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Date.now()) {
   ensureNativeTables(storage);
   nativeRows(storage, 'SELECT id FROM native_devices_v1 LIMIT 1');
+  storage.sql.exec("UPDATE native_alerts_v1 SET expires_at = ? WHERE kind = 'wallet' AND expires_at > ? AND text LIKE '[업비트 즉시 출금 중단 공지]%'", now, now);
   storage.sql.exec('UPDATE native_deliveries_v1 SET sent_at = -1 WHERE sent_at = 0 AND alert_id IN (SELECT id FROM native_alerts_v1 WHERE expires_at <= ?)', now);
   storage.sql.exec('DELETE FROM native_deliveries_v1 WHERE alert_id IN (SELECT id FROM native_alerts_v1 WHERE at < ?)', now - 30 * 86400000);
   storage.sql.exec('DELETE FROM native_alerts_v1 WHERE at < ?', now - 30 * 86400000);
