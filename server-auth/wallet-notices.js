@@ -1,4 +1,4 @@
-import { exchangeNoticeLines, upbitDetail } from './exchange-notices.js';
+import { exchangeNoticeLines, upbitDetail, resolveUpbitStreamNotice } from './exchange-notices.js';
 import { formatChainAlertKrw } from './chain-alerts.js';
 import { captureNativeAlert, ensureNativeTables, nativeWalletNoticesEnabled } from './native-alerts.js';
 
@@ -6,36 +6,72 @@ const KEY = 'upbit-immediate-wallet-notices-v1';
 export const WALLET_VALUE_LIMIT_KRW = 3500000000;
 const MAX_AGE = 10 * 60000;
 const candidate = title => /(?:입출금|입금|출금)[\s\S]*(?:중단|중지)/.test(title)
-  && !/재개|완료|취소|철회|예정|사전\s*안내/.test(title);
+  && !/완료|취소|철회|사전\s*안내|(?:중단|중지)\s*예정|재개\s*안내/.test(title);
 const identity = row => String(row.uuid || row.id || '').toLowerCase();
 const published = row => Date.parse(row.first_listed_at || row.listed_at) || 0;
 const revision = async row => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([row.title, row.listed_at, row.first_listed_at]))))]
   .map(value => value.toString(16).padStart(2, '0')).join('');
 
-export function parseImmediateWalletNotice(row) {
+function walletStartTime(text, publication) {
+  const iso = text.match(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/);
+  if (iso) return Number.isFinite(Date.parse(iso[0])) ? Date.parse(iso[0]) : null;
+  const base = new Date(publication + 9 * 3600000);
+  const date = text.match(/(?:(\d{4})[.\/년-]\s*)?(\d{1,2})[.\/월-]\s*(\d{1,2})(?:일)?/);
+  const clock = text.match(/(오전|오후)?\s*(\d{1,2})(?::(\d{2})|시(?!간)(?:\s*(\d{1,2})분)?)/);
+  if (!date && !clock) return null;
+  const month = date ? Number(date[2]) : base.getUTCMonth() + 1, day = date ? Number(date[3]) : base.getUTCDate();
+  let hour = clock ? Number(clock[2]) : 0;
+  if (clock?.[1] === '오후' && hour < 12) hour += 12;
+  if (clock?.[1] === '오전' && hour === 12) hour = 0;
+  const minute = clock ? Number(clock[3] || clock[4] || 0) : 0;
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+  const years = date?.[1] ? [Number(date[1])] : [base.getUTCFullYear() - 1, base.getUTCFullYear(), base.getUTCFullYear() + 1];
+  const times = years.map(year => {
+    const value = Date.UTC(year, month - 1, day, hour, minute), check = new Date(value);
+    const utc = text.match(/\bUTC(?:\s*([+-])(\d{1,2}))?\b/i), offset = utc ? utc[2] ? Number(utc[2]) * (utc[1] === '-' ? -1 : 1) : 0 : 9;
+    return check.getUTCMonth() + 1 === month && check.getUTCDate() === day && Math.abs(offset) <= 14 ? value - offset * 3600000 : null;
+  }).filter(value => value !== null);
+  return times.sort((a, b) => Math.abs(a - publication) - Math.abs(b - publication))[0] ?? null;
+}
+
+function walletNoticeDecision(row) {
   const title = String(row?.title || ''), lines = exchangeNoticeLines(row?.body), body = lines.join('\n');
-  if (!candidate(title) || !body) return null;
+  if (!candidate(title)) return {};
+  if (!body) return { retry: true };
   // Scheduled suspension stays excluded even after its announced starting time passes.
   const starts = lines.filter(line => /^(?:[-*•]\s*)?(?:(?:입출금|입금|출금)\s*)?(?:지원\s*)?(?:일시\s*)?(?:중단|중지)\s*(?:시점|시각|일시|기간|일정)\s*[:：|]/.test(line));
   const immediate = /공지(?:사항)?\s*(?:등록|게시)\s*(?:시점|시각|즉시)|즉시|현재/;
-  if (/(?:중단|중지)(?:할|될)?\s*예정|(?:내일|모레|\d+\s*(?:시간|일|분)\s*(?:뒤|후))[^.\n]*(?:입출금|입금|출금)[^.\n]*(?:중단|중지)/.test(body)) return null;
-  if (starts.some(line => !immediate.test(line))
-    || /(?:\d{1,2}[/.월]\s*\d{1,2}|\d{1,2}:\d{2}|\d+\s*(?:시간|일|분)\s*(?:뒤|후))/.test(title)) return null;
-  if (!starts.some(line => immediate.test(line))
-    && !lines.some(line => /즉시[^.\n]*(?:입출금|입금|출금)[^.\n]*(?:중단|중지)|(?:입출금|입금|출금)[^.\n]*즉시[^.\n]*(?:중단|중지)|현재[^.\n]*(?:입출금|입금|출금)[^.\n]*(?:중단|중지)(?:되었|된|되어|\s*중|\s*상태)/.test(line))) return null;
-  const symbols = [...new Set([...title.matchAll(/\(([A-Z0-9]{1,40})\)/g)].map(match => match[1]))];
+  const titleStart = title.replace(/\([^)]*재개[^)]*\)/g, '');
+  const futureTime = /내일|모레|(?:\d+|몇|한)\s*(?:시간|일|분)\s*(?:뒤|후)|(?:하루|이틀|사흘|며칠)\s*(?:뒤|후)/;
+  const startTexts = [titleStart, ...starts.map(line => line.replace(/^[^:：|]*[:：|]/, '').split(/[~～]/)[0]),
+    ...lines.filter(line => /(?:입출금|입금|출금)[^.\n]*(?:중단|중지)(?:합니다|할|되었습니다)/.test(line)).map(line => line.split(/재개/)[0])];
+  if (/(?:중단|중지)(?:할|될)?\s*예정|(?:내일|모레|\d+\s*(?:시간|일|분)\s*(?:뒤|후))[^.\n]*(?:입출금|입금|출금)[^.\n]*(?:중단|중지)/.test(body)
+    || startTexts.some(text => futureTime.test(text))) return {};
+  // Compare with original publication, never with the later polling time.
+  const clocks = startTexts.map(text => walletStartTime(text, published(row))).filter(value => value !== null);
+  if (clocks.some(value => value > published(row))) return {};
+  const action = /(?:입출금|입금|출금)(?:\s*(?:서비스|지원|처리)){0,2}(?:을|를|이|가|은|는)?\s*(?:일시(?:적으로)?\s*)?(?:중단|중지)(?:합니다|했습니다|하였습니다|되었습니다|되었|된\s*상태|되어)/;
+  if (!starts.some(line => immediate.test(line)) && !clocks.length && !lines.some(line => action.test(line)
+    || /즉시[^.\n]*(?:입출금|입금|출금)[^.\n]*(?:중단|중지)|(?:입출금|입금|출금)[^.\n]*즉시[^.\n]*(?:중단|중지)/.test(line))) return { retry: true };
+  let symbols = [...new Set([...title.matchAll(/\(([A-Z0-9]{1,40})\)/g)].map(match => match[1]))];
   // Network-wide notices may list their affected assets only in the body.
-  if (!symbols.length) {
+  {
+    const affected = [];
     const start = lines.findIndex(line => /대상\s*(?:디지털\s*)?자산|대상\s*(?:코인|종목)|지원\s*중단\s*자산/.test(line));
-    if (start >= 0) for (const line of lines.slice(start, start + 21)) {
+    if (start >= 0) for (const line of lines.slice(start, start + 1000)) {
       if (/(?:중단|중지)\s*(?:시점|기간|일시)|유의\s*사항/.test(line)) break;
-      symbols.push(...[...line.matchAll(/\(([A-Z0-9]{1,40})\)/g)].map(match => match[1]));
+      affected.push(...[...line.matchAll(/\(([A-Z0-9]{1,40})\)/g)].map(match => match[1]));
+      const list = line.replace(/^[^:：|]*[:：|]/, '').split(/[,·]/).map(part => part.trim());
+      if (list.length && list.every(part => /^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{1,40}$/.test(part))) affected.push(...list);
     }
+    if (affected.length) symbols = affected;
   }
-  if (!symbols.length) return null;
+  if (!symbols.length) return { retry: true };
   const scope = /입출금|입금\s*[·/및,]+\s*출금/.test(title) ? '입출금' : /출금/.test(title) ? '출금' : '입금';
-  return { symbols: [...new Set(symbols)], scope, title, started: starts[0] || '공지 등록 시점 즉시 중단' };
+  return { notice: { symbols: [...new Set(symbols)], scope, title, started: starts[0] || '공지 등록 시점 즉시 중단' } };
 }
+
+export function parseImmediateWalletNotice(row) { return walletNoticeDecision(row).notice || null; }
 
 export function walletNoticeMessages(notice, market, exposure, at) {
   const rows = new Map((market?.boards?.upbit || []).filter(row => row.pair === `${row.symbol}/KRW`).map(row => [row.symbol, row]));
@@ -69,6 +105,7 @@ export async function deliverWalletNotices(storage, rows, now, startedAt, readEx
     const finish = async () => storage.transaction(async tx => {
       const latest = await tx.get(KEY) || baseline;
       latest.seen[id] = { revision: stamp, at: now };
+      if (latest.refresh) delete latest.refresh[id];
       latest.seen = Object.fromEntries(Object.entries(latest.seen).sort((a, b) => b[1].at - a[1].at).slice(0, 700));
       await tx.put(KEY, latest);
     });
@@ -77,9 +114,21 @@ export async function deliverWalletNotices(storage, rows, now, startedAt, readEx
       await finish(); continue;
     }
     try {
-      const detail = typeof row.body === 'string' ? row : await upbitDetail(row, fetcher);
+      const refresh = current?.refresh?.[id];
+      const detail = typeof row.body === 'string' && !refresh ? row : /^\d+$/.test(String(row.id)) ? await upbitDetail(row, fetcher)
+        : await resolveUpbitStreamNotice({ type: 'announcement', event_type: 'UPDATED', category: 'wallet', uuid: id, title: row.title,
+          url: `https://www.upbit.com/service_center/notice?id=${id}`, first_listed_at: row.first_listed_at || row.listed_at }, fetcher, now);
       if (published(detail) !== at || now - published(detail) > MAX_AGE) throw new Error('wallet_notice_date_invalid');
-      const notice = parseImmediateWalletNotice(detail);
+      const decision = walletNoticeDecision(detail);
+      if (decision.retry) {
+        await storage.transaction(async tx => {
+          const latest = await tx.get(KEY) || baseline;
+          latest.refresh = Object.fromEntries([...Object.entries(latest.refresh || {}).filter(([, value]) => now - value < MAX_AGE), [id, now]].slice(-40));
+          await tx.put(KEY, latest);
+        });
+        throw new Error('wallet_notice_body_pending');
+      }
+      const notice = decision.notice;
       if (notice) {
         notice.id = id;
         const targets = notice.symbols.map(symbol => ({ exchange: 'upbit', symbol }));

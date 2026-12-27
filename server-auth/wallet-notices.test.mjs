@@ -41,7 +41,7 @@ test('immediate suspension recognizes official publication-start wording without
 test('future, scheduled, resumption, completion, cancelled and ambiguous announcements never become immediate later', () => {
   for (const title of ['알파(AAA) 입출금 중단 예정', '알파(AAA) 입출금 중단 안내 (완료)', '알파(AAA) 입출금 지원 재개', '알파(AAA) 입출금 중단 취소', '알파(AAA) 입출금 중단 안내 (12/29 12:00 ~)', '알파(AAA) 출금 중단 안내 (1시간 후)'])
     assert.equal(parseImmediateWalletNotice(notice({ title })), null, title);
-  for (const body of ['<p>중단 일시 : 2026-12-29 12:00 ~</p>', '<p>중단 기간 : 금일 12시부터</p>', '<p>내일 입출금을 중단할 예정입니다.</p>', '<p>현재 네트워크 점검으로 내일 입출금을 중단합니다.</p>', '<p>입출금을 일시 중단합니다.</p>', '<p>중단 시점 : 1시간 후</p>'])
+  for (const body of ['<p>중단 일시 : 2026-12-29 12:00 ~</p>', '<p>중단 기간 : 금일 20시부터</p>', '<p>내일 입출금을 중단할 예정입니다.</p>', '<p>현재 네트워크 점검으로 내일 입출금을 중단합니다.</p>', '<p>중단 시점 : 1시간 후</p>'])
     assert.equal(parseImmediateWalletNotice(notice({ body })), null, body);
 });
 
@@ -50,10 +50,31 @@ test('multi-asset and supported body asset lists retain all affected symbols', (
   assert.deepEqual(parseImmediateWalletNotice(notice({ title: '네트워크 계열 입출금 일시 중단 안내', body: notice().body + '<p>대상 디지털 자산: 알파(AAA), 베타(BBB)</p>' })).symbols, ['AAA', 'BBB']);
 });
 
+test('an explicit body asset list overrides a network ticker in the title and is not truncated after twenty rows', () => {
+  const symbols = Array.from({ length: 40 }, (_, index) => 'ASSET' + index);
+  const body = '<p>대상 디지털 자산:</p>' + symbols.map(symbol => '<p>' + symbol + '</p>').join('') + '<p>중단 시점 : 공지 등록 시점 ~ 안정성 확인 후 재개</p>';
+  assert.deepEqual(parseImmediateWalletNotice(notice({ title: '이더리움(ETH) 네트워크 계열 입출금 일시 중단 안내', body })).symbols, symbols);
+  assert.deepEqual(parseImmediateWalletNotice(notice({ body: '<p>대상 자산: AAA, BBB, CCC</p><p>입출금을 일시 중단합니다.</p>' })).symbols, ['AAA', 'BBB', 'CCC']);
+});
+
 test('current service wording cannot turn a later-today suspension into an immediate alert', () => {
-  assert.equal(parseImmediateWalletNotice(notice({ body: '현재 입출금을 정상 지원하고 있으나 금일 18시에 입출금을 중단합니다.' })), null);
+  assert.equal(parseImmediateWalletNotice(notice({ body: '현재 입출금을 정상 지원하고 있으나 금일 20시에 입출금을 중단합니다.' })), null);
   assert.equal(parseImmediateWalletNotice(notice({ body: '현재 입출금이 일시 중단된 상태입니다.' })).scope, '입출금');
   assert.equal(parseImmediateWalletNotice(notice({ body: '네트워크 점검으로 입출금을 즉시 중단합니다.' })).scope, '입출금');
+});
+
+test('immediate present-tense notices do not require the literal word immediately or a standard timing field', () => {
+  for (const body of ['네트워크 블록 생성 지연으로 입출금을 일시 중단합니다.', '긴급 점검으로 출금 서비스를 일시 중단합니다.', '입금이 일시 중단되었습니다.'])
+    assert.ok(parseImmediateWalletNotice(notice({ body })), body);
+  const title = '알파(AAA) 입출금 일시 중단 안내 (재개 예정 시각: 12/29 12:00)';
+  assert.ok(parseImmediateWalletNotice(notice({ title })));
+});
+
+test('absolute suspension clocks use original publication and Korean local time, not a later observation', () => {
+  for (const timing of ['2026-12-28 18:59', '12/28 19:00', '금일 오후 7시', '2026-12-28T10:00:00Z'])
+    assert.ok(parseImmediateWalletNotice(notice({ body: '중단 시점 : ' + timing + ' ~ 재개 시 별도 안내' })), timing);
+  for (const timing of ['2026-12-28 19:01', '12/28 20:00', '금일 오후 8시', '2026-12-28T10:01:00Z', '2026-12-28 10:01 UTC', '하루 후', '몇시간 뒤', '내일'])
+    assert.equal(parseImmediateWalletNotice(notice({ body: '중단 시점 : ' + timing + ' ~ 재개 시 별도 안내' })), null, timing);
 });
 
 test('only current Upbit KRW assets with internal valuation <= 35 eok are included with adjacent compact values', () => {
@@ -107,6 +128,20 @@ test('old notices and pre-activation rows remain silent; outages retry without c
   assert.equal(first.pending, true);
   const next = await deliverWalletNotices(storage, [notice()], now, now - 1000, readExposure);
   assert.equal(next.pending, false); assert.equal(storage.sql.exec('SELECT * FROM native_alerts_v1').toArray().length, 1);
+});
+
+test('an incomplete candidate stays retryable and reloads official content instead of being permanently filtered out', async () => {
+  const storage = new Storage(), incomplete = notice({ body: '중단 관련 상세 내용을 확인 중입니다.' });
+  const first = await deliverWalletNotices(storage, [incomplete], now, now - 1000, readExposure);
+  assert.equal(first.pending, true);
+  assert.equal((await storage.get('upbit-immediate-wallet-notices-v1')).seen['123'], undefined);
+  let reads = 0;
+  const second = await deliverWalletNotices(storage, [incomplete], now + 1000, now - 1000, readExposure, async url => {
+    reads++; assert.match(url, /^https:\/\/pub-info\.upbit\.com\/api\/v1\/announcements\/123$/);
+    return Response.json({ data: notice({ body: '입출금을 일시 중단합니다.' }) });
+  });
+  assert.equal(second.pending, false); assert.equal(reads, 1);
+  assert.equal(storage.sql.exec('SELECT * FROM native_alerts_v1').toArray().length, 1);
 });
 
 test('unsupported old apps are not sent wallet messages; invalid official detail cannot be accepted', async () => {
