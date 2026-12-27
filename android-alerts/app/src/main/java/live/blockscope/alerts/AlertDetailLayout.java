@@ -3,6 +3,11 @@ package live.blockscope.alerts;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextPaint;
+import android.text.method.LinkMovementMethod;
+import android.text.style.ClickableSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -56,7 +61,16 @@ final class AlertDetailLayout extends LinearLayout {
             body.addView(text("시가총액", 13, R.color.muted, false));
             TextView cap = text(asset.cap, test ? 26 : 28, emphasis, true); cap.setTag("listing-cap-" + asset.symbol); body.addView(cap);
             body.addView(text("해외 현물 상장", 13, R.color.muted, false));
-            TextView exchanges = text(asset.exchanges, test ? 22 : 24, test ? R.color.test_ink : R.color.ink, true); exchanges.setTag("listing-exchanges-" + asset.symbol); body.addView(exchanges);
+            TextView exchanges = text(asset.exchanges, test ? 22 : 24, test ? R.color.test_ink : R.color.ink, true); exchanges.setTag("listing-exchanges-" + asset.symbol);
+            if (listing) {
+                SpannableString links = new SpannableString(asset.exchanges);
+                for (ExchangeTradeLinks.Target target : ExchangeTradeLinks.targets(asset.symbol, asset.exchanges)) links.setSpan(new ClickableSpan() {
+                    @Override public void onClick(View widget) { ExchangeTradeLinks.open(context, target, close); }
+                    @Override public void updateDrawState(TextPaint paint) { paint.setColor(color(R.color.accent)); paint.setUnderlineText(true); }
+                }, target.start, target.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                exchanges.setText(links); exchanges.setMovementMethod(LinkMovementMethod.getInstance());
+            }
+            body.addView(exchanges);
             View line = new View(context); line.setBackgroundColor(color(R.color.line)); LayoutParams lineParams = new LayoutParams(-1, dp(1)); lineParams.topMargin = dp(12); lineParams.bottomMargin = dp(20); body.addView(line, lineParams);
         }
         body.addView(text("공지 원문", 13, R.color.muted, true));
