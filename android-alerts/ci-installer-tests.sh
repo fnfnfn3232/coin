@@ -11,6 +11,9 @@ adb shell svc wifi disable
 adb shell svc data disable
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+# A cold emulator's launcher ANR can cover Settings before the app is exercised.
+adb shell am force-stop com.google.android.apps.nexuslauncher
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$EXPECTED_INSTALLER_API"
 for scenario in legacy-allowed session-allowed session-denied session-revoke session-grant; do
     method=${scenario%-*}
