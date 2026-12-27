@@ -696,9 +696,12 @@ async function main() {
     const btcRow = () => page.locator('[data-audit-symbol="BTC"]');
     const officialBeforeEdit = JSON.stringify(reports);
     const beforeEdit = await page.evaluate(() => ({ ...upbitAuditVisibleRows.find(row => row.symbol === 'BTC') }));
+    await page.evaluate(() => { upbitAuditVisibleRows.find(row => row.symbol === 'BTC').priceKrw = 1; });
     await page.locator('[data-audit-edit="BTC"]').click();
     await page.locator('#auditLedgerInput').waitFor({ state: 'visible' });
     await page.waitForFunction(() => !document.getElementById('auditLedgerInput').disabled);
+    assert.equal(await page.evaluate(() => auditQuantityEditor.model.priceKrw), beforeEdit.priceKrw,
+      'the edit preview resolves the latest cached price instead of a stale table model');
     let releaseAuditRead;
     auditReadGate = new Promise(resolve => { releaseAuditRead = resolve; });
     const pendingAuditRead = page.waitForRequest(request => request.url().includes('/api/audit-adjustments?'));

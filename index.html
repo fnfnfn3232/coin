@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-yA8kEqKmw99J/KgC9OvdHyPCEqCTBgTaNwc+6u5eW4g='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-DIzY2veQl8M7RHKAUbTMVvXqAjcMYTAidY6wTS3gH7I='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -13118,7 +13118,7 @@
         const model = upbitAuditVisibleRows.find(row => row.symbol === symbol && row.reported);
         if (!original || !model) return;
         const dialog = document.getElementById("auditQuantityDialog");
-        const editor = { reportId: report.reportId, symbol, original: [...original], model, epoch: auditAdjustmentEpoch, busy: false };
+        const editor = { reportId: report.reportId, symbol, original: [...original], model: enrichUpbitAuditRow(model), epoch: auditAdjustmentEpoch, busy: false };
         auditQuantityEditor = editor;
         document.getElementById("auditQuantityTitle").textContent = `${model.name || symbol} · 수량 수정`;
         document.getElementById("auditQuantityPeriod").textContent = `${UpbitAuditReport.periodLabel(report)} · 비교 증감은 이전 공식 보고서 기준`;
