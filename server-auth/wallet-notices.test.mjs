@@ -50,6 +50,12 @@ test('multi-asset and supported body asset lists retain all affected symbols', (
   assert.deepEqual(parseImmediateWalletNotice(notice({ title: '네트워크 계열 입출금 일시 중단 안내', body: notice().body + '<p>대상 디지털 자산: 알파(AAA), 베타(BBB)</p>' })).symbols, ['AAA', 'BBB']);
 });
 
+test('current service wording cannot turn a later-today suspension into an immediate alert', () => {
+  assert.equal(parseImmediateWalletNotice(notice({ body: '현재 입출금을 정상 지원하고 있으나 금일 18시에 입출금을 중단합니다.' })), null);
+  assert.equal(parseImmediateWalletNotice(notice({ body: '현재 입출금이 일시 중단된 상태입니다.' })).scope, '입출금');
+  assert.equal(parseImmediateWalletNotice(notice({ body: '네트워크 점검으로 입출금을 즉시 중단합니다.' })).scope, '입출금');
+});
+
 test('only current Upbit KRW assets with internal valuation <= 35 eok are included with adjacent compact values', () => {
   assert.equal(WALLET_VALUE_LIMIT_KRW, 3500000000);
   const parsed = { ...parseImmediateWalletNotice(notice()), id: '123', symbols: ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'BTC_ONLY', 'DELISTED'] };

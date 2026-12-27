@@ -22,7 +22,7 @@ export function parseImmediateWalletNotice(row) {
   if (starts.some(line => !immediate.test(line))
     || /(?:\d{1,2}[/.월]\s*\d{1,2}|\d{1,2}:\d{2}|\d+\s*(?:시간|일|분)\s*(?:뒤|후))/.test(title)) return null;
   if (!starts.some(line => immediate.test(line))
-    && !lines.some(line => /(?:즉시|현재)[^\n]*(?:입출금|입금|출금)[^\n]*(?:중단|중지)|(?:입출금|입금|출금)[^\n]*(?:즉시|현재)[^\n]*(?:중단|중지)/.test(line))) return null;
+    && !lines.some(line => /즉시[^.\n]*(?:입출금|입금|출금)[^.\n]*(?:중단|중지)|(?:입출금|입금|출금)[^.\n]*즉시[^.\n]*(?:중단|중지)|현재[^.\n]*(?:입출금|입금|출금)[^.\n]*(?:중단|중지)(?:되었|된|되어|\s*중|\s*상태)/.test(line))) return null;
   const symbols = [...new Set([...title.matchAll(/\(([A-Z0-9]{1,40})\)/g)].map(match => match[1]))];
   // Network-wide notices may list their affected assets only in the body.
   if (!symbols.length) {
