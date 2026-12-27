@@ -43,7 +43,12 @@ public class WalletNoticeTest {
         AlertStore.Row row = row(); NotificationManager manager = context.getSystemService(NotificationManager.class);
         try {
             assertEquals("posted", AlertNotifications.show(context, row, System.currentTimeMillis() + 60000));
-            android.service.notification.StatusBarNotification notification = java.util.Arrays.stream(manager.getActiveNotifications()).filter(item -> row.id.equals(item.getTag())).findFirst().orElse(null);
+            android.service.notification.StatusBarNotification notification = null;
+            long deadline = android.os.SystemClock.elapsedRealtime() + 4000;
+            while (notification == null && android.os.SystemClock.elapsedRealtime() < deadline) {
+                notification = java.util.Arrays.stream(manager.getActiveNotifications()).filter(item -> row.id.equals(item.getTag())).findFirst().orElse(null);
+                if (notification == null) android.os.SystemClock.sleep(50);
+            }
             assertNotNull(notification); assertEquals(AlertNotifications.WALLETS, notification.getNotification().getChannelId());
             assertTrue(notification.getNotification().extras.getCharSequence("android.title").toString().contains("입출금 중단"));
             assertTrue(new AlertPresentation(row.text).assets.isEmpty());
