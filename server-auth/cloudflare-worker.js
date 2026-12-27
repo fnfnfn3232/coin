@@ -3343,7 +3343,17 @@ export class BoardStore {
       this.state.storage.get("price-difference-quotes-v1:upbit"), this.state.storage.get("price-difference-quotes-v1:bithumb")]);
     const wanted = new Set(targets.filter(target => target.exchange === "bithumb").map(target => target.symbol));
     const live = Object.fromEntries([...(this.bithumbAuditCache?.values() || [])].map(entry => entry.value).filter(row => wanted.has(row.symbol)).map(row => [row.symbol, row]));
-    return buildChainAlertExposure(market, { upbit, bithumb }, targets, Date.now(), live);
+    const now = Date.now();
+    const report = [...(Array.isArray(market?.upbitAuditReports) ? market.upbitAuditReports : []), market?.upbitAudit]
+      .filter(item => Array.isArray(item?.rows) && item.rows.length && Date.parse(item.referenceAt) > 0 && Date.parse(item.referenceAt) <= now + 60000)
+      .sort((a, b) => Date.parse(b.referenceAt) - Date.parse(a.referenceAt))[0];
+    let corrections = {};
+    if (targets.some(target => target.exchange === "upbit") && /^upbit_asset_report_\d{6}$/.test(report?.reportId || "")) {
+      const prefix = `${AUDIT_ADJUSTMENT_PREFIX}${report.reportId}:`;
+      const records = await this.state.storage.list({ prefix });
+      corrections = { reportId: report.reportId, assets: Object.fromEntries([...records].map(([key, value]) => [key.slice(prefix.length), value])) };
+    }
+    return buildChainAlertExposure(market, { upbit, bithumb }, targets, now, live, corrections);
   }
 
   async handleChainMonitorRequest() {
@@ -4341,6 +4351,8 @@ export class BoardStore {
     if (rows.length !== 1) return jsonResponse({ error: "audit_asset_not_found" }, 404, this.env);
     const ledgerQuantity = ledger === auditAdjustmentQuantity(String(rows[0][2])) ? null : ledger;
     const blockchainQuantity = blockchain === auditAdjustmentQuantity(String(rows[0][3])) ? null : blockchain;
+    const activeReport = reports.filter(item => Array.isArray(item?.rows) && item.rows.length && Date.parse(item.referenceAt) > 0 && Date.parse(item.referenceAt) <= Date.now() + 60000)
+      .sort((a, b) => Date.parse(b.referenceAt) - Date.parse(a.referenceAt))[0];
     const key = `${AUDIT_ADJUSTMENT_PREFIX}${reportId}:${symbol}`;
     const result = await this.state.storage.transaction(async storage => {
       const before = await storage.get(key);
@@ -4350,6 +4362,10 @@ export class BoardStore {
       // Keep a revision tombstone after reset so stale editors cannot resurrect removed values.
       const adjustment = { ledgerQuantity, blockchainQuantity, updatedAt: Date.now(), revision: crypto.randomUUID() };
       await storage.put(key, adjustment);
+      if (activeReport?.reportId === reportId && (before?.blockchainQuantity ?? null) !== blockchainQuantity) {
+        const config = await storage.get("chain-alert-config-v1");
+        if (config) await storage.put("chain-alert-config-v1", { ...config, exposureRevision: crypto.randomUUID() });
+      }
       return { adjustment };
     });
     return jsonResponse({ ...result, reportId, symbol }, result.error ? 409 : 200, this.env);

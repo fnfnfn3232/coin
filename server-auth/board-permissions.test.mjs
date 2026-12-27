@@ -591,6 +591,31 @@ test('Telegram holdings enrichment reuses stored market and KRW quote caches wit
   assert.equal(result['upbit:ETH'].priceAt, now);
 });
 
+test('saved current-report B corrections supply both alert valuations and an atomic queue revision; A-only and older edits do not', async () => {
+  const f = await fixture(), now = Date.now();
+  const reports = ['202610', '202607'].map((month, index) => ({ reportId: 'upbit_asset_report_' + month,
+    referenceAt: new Date(now - (index + 1) * 86400000).toISOString(), rows: [[1, 'ETH', '100', '101', '101%']] }));
+  f.store.readMarketData = async () => ({ generatedAt: now / 1000, boards: { upbit: [{ symbol: 'ETH', pair: 'ETH/KRW', priceKrw: 2 }] }, upbitAuditReports: reports });
+  await f.storage.put('price-difference-quotes-v1:upbit', { observedAt: now, prices: { ETH: 3 } });
+  await f.storage.put('chain-alert-config-v1', { id: 'synthetic-config', nativeEnabled: true, enabled: false, alertFormatVersion: 8 });
+  const body = { reportId: reports[0].reportId, symbol: 'ETH', expectedRevision: '', ledgerQuantity: '5', blockchainQuantity: '101' };
+  const aOnly = await f.request('/api/audit-adjustments', 'PUT', body, f.adminToken); assert.equal(aOnly.status, 200);
+  assert.equal((await f.storage.get('chain-alert-config-v1')).exposureRevision, undefined);
+  const saved = await (await f.request('/api/audit-adjustments', 'PUT', { ...body, expectedRevision: (await aOnly.json()).adjustment.revision, blockchainQuantity: '5.7' }, f.adminToken)).json();
+  const config = await f.storage.get('chain-alert-config-v1'); assert.ok(config.exposureRevision);
+  const value = (await f.store.readChainAlertExposure([{ exchange: 'upbit', symbol: 'ETH' }]))['upbit:ETH'];
+  assert.equal(value.quantity, '5.7'); assert.equal(value.valueKrw, 17.1); assert.equal(value.quantityModified, true);
+  assert.equal((await f.request('/api/audit-adjustments', 'PUT', { ...body, reportId: reports[1].reportId, blockchainQuantity: '999' }, f.adminToken)).status, 200);
+  assert.equal((await f.storage.get('chain-alert-config-v1')).exposureRevision, config.exposureRevision);
+  assert.equal((await f.store.readChainAlertExposure([{ exchange: 'upbit', symbol: 'ETH' }]))['upbit:ETH'].quantity, '5.7');
+  assert.equal((await f.request('/api/audit-adjustments', 'PUT', { ...body, expectedRevision: saved.adjustment.revision, ledgerQuantity: null, blockchainQuantity: null }, f.adminToken)).status, 200);
+  assert.equal((await f.store.readChainAlertExposure([{ exchange: 'upbit', symbol: 'ETH' }]))['upbit:ETH'].quantity, '101');
+  const list = f.storage.list.bind(f.storage);
+  f.storage.list = async options => { if (options.prefix.startsWith('audit-adjustment-v1:')) throw Error('synthetic correction read failure'); return list(options); };
+  await assert.rejects(() => f.store.readChainAlertExposure([{ exchange: 'upbit', symbol: 'ETH' }]), /correction read failure/);
+  assert.equal(reports[0].rows[0][3], '101');
+});
+
 test('member login commits recheck current membership, credentials and permissions after password verification', async () => {
   for (const action of ['revoke', 'board-revoke', 'board-write-revoke', 'delete', 'password-change', 'unrelated-signup']) {
     const f = await fixture({ write: true }), password = 'MemberAudit123';

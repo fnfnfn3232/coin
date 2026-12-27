@@ -252,7 +252,69 @@ test("compact Korean values retain notification thresholds without rounding them
   assert.equal(formatChainAlertKrw(null), "미확인");
 });
 
-test("Upbit and Bithumb block alerts apply their own 25 and 15 eok limits to summaries and details", async () => {
+test("only the current report's valid manual B changes alert quantities and clearly labels their source", () => {
+  const now = Date.now(), market = { generatedAt: now / 1000, boards: { upbit: [{ symbol: 'AAA', pair: 'AAA/KRW', priceKrw: 100000000 }] },
+    upbitAuditReports: [{ reportId: 'upbit_asset_report_202610', referenceAt: new Date(now - 86400000).toISOString(), rows: [[1, 'AAA', '100', '100']] }] };
+  const target = [{ exchange: 'upbit', symbol: 'AAA' }];
+  const corrections = { reportId: 'upbit_asset_report_202610', assets: { AAA: { ledgerQuantity: '5', blockchainQuantity: '5.7', updatedAt: now - 1000 } } };
+  const value = buildChainAlertExposure(market, {}, target, now, {}, corrections)['upbit:AAA'];
+  assert.equal(value.quantity, '5.7'); assert.equal(value.valueKrw, 570000000); assert.equal(value.quantityModified, true); assert.equal(value.quantityAt, now - 1000);
+  const aOnly = buildChainAlertExposure(market, {}, target, now, {}, { ...corrections, assets: { AAA: { ledgerQuantity: '5', blockchainQuantity: null } } })['upbit:AAA'];
+  assert.equal(aOnly.quantity, '100'); assert.equal(aOnly.quantityModified, false);
+  assert.equal(buildChainAlertExposure(market, {}, target, now, {}, { ...corrections, reportId: 'upbit_asset_report_202607' })['upbit:AAA'].quantity, '100');
+  for (const invalid of [{ blockchainQuantity: '-1', updatedAt: now }, { blockchainQuantity: '5', updatedAt: now + 120000 }])
+    assert.equal(buildChainAlertExposure(market, {}, target, now, {}, { ...corrections, assets: { AAA: invalid } })['upbit:AAA'].valueKrw, null);
+  assert.equal(market.upbitAuditReports[0].rows[0][3], '100');
+});
+
+test("manual quantities feed the common Telegram/native text and exclusion skips are rechecked without replaying delivered incidents", async () => {
+  const f = fixture(); await f.connect();
+  ensureNativeTables(f.storage);
+  f.storage.sql.exec('INSERT INTO native_devices_v1(id, secret_hash, name, fcm_json, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)', 'a'.repeat(32), 'synthetic', 'S23', 'synthetic-encrypted-token-not-read', f.now(), f.now());
+  const key = 'chain-alert-config-v1';
+  const exposure = async () => ({ 'upbit:AAA': { quantity: '5.7', quantityAt: f.now(), quantityModified: true, valueKrw: 570000000, priceKrw: 100000000 } });
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now(), async () => ({ 'upbit:AAA': { valueKrw: 2300000000 } }));
+  assert.equal(f.calls.length, 0);
+  let config = await f.storage.get(key);
+  await f.storage.put(key, { ...config, exposureRevision: 'manual-change-1' });
+  f.advance(60000); await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now(), exposure);
+  assert.equal(f.calls.length, 1); assert.match(f.calls[0].body.text, /보유수량\(수정됨\): 5\.7개/); assert.match(f.calls[0].body.text, /약 5\.7억원/);
+  assert.equal(f.storage.sql.exec("SELECT text FROM native_alerts_v1 WHERE kind = 'chain'").toArray()[0].text, f.calls[0].body.text);
+  config = await f.storage.get(key); assert.equal(config.appliedExposureRevision, 'manual-change-1');
+  await f.storage.put(key, { ...config, exposureRevision: 'manual-change-2' });
+  f.advance(60000); await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now(), exposure);
+  assert.equal(f.calls.length, 1, 'a quantity edit cannot replay an already delivered incident');
+});
+
+test("old pending block pages are retired after a quantity edit while Upbit listing notices and credentials survive", async () => {
+  const f = fixture(); await f.connect(); f.fail(429);
+  ensureNativeTables(f.storage);
+  f.storage.sql.exec('INSERT INTO native_devices_v1(id, secret_hash, name, fcm_json, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)', 'a'.repeat(32), 'synthetic', 'S23', 'synthetic-encrypted-token-not-read', f.now(), f.now());
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
+  const config = await f.storage.get('chain-alert-config-v1'), before = f.calls.length;
+  assert.ok((await chainAlertStatus(f.storage, f.now())).pending > 0);
+  const notice = config.id + ':exchange:upbit:pending';
+  f.storage.sql.exec("INSERT INTO chain_alert_outbox_v1(id, config_id, text, at, next_at, chain_id) VALUES (?, ?, ?, ?, ?, ?)", notice, config.id, 'prepared listing', f.now(), f.now() + 600000, 'exchange-notices');
+  await f.storage.put('chain-alert-config-v1', { ...config, alertFormatVersion: 7, exposureRevision: 'changed' });
+  f.fail(0); f.advance(120000);
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now(), async () => ({ 'upbit:AAA': { valueKrw: 2300000000 } }));
+  f.advance(60000); await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now(), async () => ({ 'upbit:AAA': { valueKrw: 2300000000 } }));
+  assert.equal(f.calls.length, before); assert.equal((await chainAlertStatus(f.storage, f.now())).pending, 1);
+  assert.equal(f.storage.sql.exec("SELECT id FROM chain_alert_outbox_v1 WHERE id = ?", notice).toArray().length, 1);
+  assert.deepEqual(pendingNativeChains(f.storage, config.id, f.now()), []);
+  assert.equal((await chainAlertStatus(f.storage, f.now())).blockAlertValueLimitsKrw.upbit, 2200000000);
+  assert.deepEqual((await f.storage.get('chain-alert-config-v1')).secret, config.secret);
+});
+
+test("a transient exposure failure retries the still-confirmed incident after recovery without sending unfiltered content", async () => {
+  const f = fixture(); await f.connect();
+  await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now(), async () => { throw Error('synthetic storage outage'); });
+  assert.equal(f.calls.length, 0);
+  f.advance(60000); await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
+  assert.equal(f.calls.length, 1);
+});
+
+test("Upbit and Bithumb block alerts apply their own 22 and 15 eok limits to summaries and details", async () => {
   const f = fixture(); await f.connect(); const value = monitor(f.now());
   value.catalogs.upbit.rows = ["BELOW", "EQUAL", "ABOVE", "UNKNOWN", "ZERO"].map(symbol => ({ symbol, name: symbol }));
   value.wallets = value.catalogs.upbit.rows.map(row => ({ symbol: row.symbol, net: "ETH", name: "Ethereum", wallet: "working" }));
@@ -260,8 +322,8 @@ test("Upbit and Bithumb block alerts apply their own 25 and 15 eok limits to sum
   for (const row of value.catalogs.bithumb.rows) value.networks[row.symbol] = { at: f.now(), networks: [{ name: "Ethereum", key: "N0100" }] };
   const exposure = async targets => {
     assert.deepEqual([...new Set(targets.map(target => target.exchange))].sort(), ["bithumb", "upbit"]);
-    return { "upbit:BELOW": { valueKrw: 2499999999 }, "upbit:EQUAL": { valueKrw: 2500000000 },
-    "upbit:ABOVE": { valueKrw: 2500000001 }, "upbit:UNKNOWN": { valueKrw: null }, "upbit:ZERO": { valueKrw: 0 },
+    return { "upbit:BELOW": { valueKrw: 2199999999 }, "upbit:EQUAL": { valueKrw: 2200000000 },
+    "upbit:ABOVE": { valueKrw: 2200000001 }, "upbit:UNKNOWN": { valueKrw: null }, "upbit:ZERO": { valueKrw: 0 },
     "bithumb:EQUAL": { valueKrw: 570000000 }, "bithumb:BLOW": { valueKrw: 1499999999 }, "bithumb:BEXACT": { valueKrw: 1500000000 },
     "bithumb:BABOVE": { valueKrw: 1500000001 }, "bithumb:BUNKNOWN": { valueKrw: null } };
   };
@@ -269,11 +331,11 @@ test("Upbit and Bithumb block alerts apply their own 25 and 15 eok limits to sum
   const text = f.calls.map(call => call.body.text).join("\n");
   assert.match(text, /업비트 원화: BELOW, ZERO/); assert.doesNotMatch(text, /ABOVE|UNKNOWN|BEXACT|업비트 · EQUAL/);
   assert.match(text, /빗썸 원화: EQUAL, BLOW/); assert.match(text, /빗썸 · EQUAL/);
-  assert.match(text, /약 24.9억원/); assert.match(text, /약 14.9억원/);
+  assert.match(text, /약 21.9억원/); assert.match(text, /약 14.9억원/);
   f.advance(60000); value.checkedAt = f.now(); value.chains.ethereum.checkedAt = f.now(); value.chains.ethereum.state = "normal";
   value.events.unshift({ id: `${f.now()}:block:ethereum`, kind: "block", state: "normal", recovered: true, at: f.now(), network: "Ethereum" });
   const before = f.calls.length;
-  await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now(), async () => Object.fromEntries(value.catalogs.upbit.rows.map(row => [`upbit:${row.symbol}`, { valueKrw: 2500000000 }])));
+  await deliverChainAlerts(f.storage, f.env, value, f.fetcher, f.now(), async () => Object.fromEntries(value.catalogs.upbit.rows.map(row => [`upbit:${row.symbol}`, { valueKrw: 2200000000 }])));
   assert.equal(f.calls.length, before, "a recovery with no eligible coin must not leak excluded names");
   const g = fixture(); await g.connect();
   await deliverAlerts(g.storage, g.env, monitor(g.now()), g.fetcher, g.now());
@@ -321,7 +383,7 @@ test("restoring Bithumb halts preserves Upbit dedup and rechecks an incident pre
     assert.equal(f.calls.length, 1);
     assert.match(f.calls[0].body.text, sent ? /업비트 원화:/ : /빗썸 원화: BONLY/);
     const current = await f.storage.get(key);
-    assert.equal(current.alertFormatVersion, 7);
+    assert.equal(current.alertFormatVersion, 8);
     assert.equal(current.chatId, config.chatId);
     assert.equal(current.since, config.since);
   }
@@ -337,7 +399,7 @@ test("upgrading the alert policy retires old unfiltered pending pages and re-eva
   f.advance(60000); await deliverChainAlerts(f.storage, f.env, monitor(f.now()), f.fetcher, f.now());
   assert.equal(f.calls.length, 1); assert.doesNotMatch(f.calls[0].body.text, /old unfiltered/);
   const current = await f.storage.get(key);
-  assert.deepEqual(current.secret, config.secret); assert.equal(current.chatId, config.chatId); assert.equal(current.alertFormatVersion, 7);
+  assert.deepEqual(current.secret, config.secret); assert.equal(current.chatId, config.chatId); assert.equal(current.alertFormatVersion, 8);
   assert.equal(f.storage.sql.exec("SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE id = ?", "old-page").toArray()[0].count, 0);
 });
 

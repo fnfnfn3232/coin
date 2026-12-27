@@ -125,6 +125,40 @@ test('Google acceptance cannot make a recovered chain eligible for history recov
   assert.equal(history.alerts.length, 1); assert.equal(history.alerts[0].expiresAt, f.now);
 });
 
+test('valuation policy changes pause chain pushes and fresh recovery while listings stay independent', async () => {
+  for (const change of [{ alertFormatVersion: 7 }, { exposureRevision: 'changed', appliedExposureRevision: '' }]) {
+    const f = await fixture(), device = await f.register();
+    captureNativeAlert(f.storage, { sourceId: 'old-chain', sourceGroup: 'config:ethereum', kind: 'chain', text: 'old quantity', at: f.now, expiresAt: f.now + 3600000 });
+    captureNativeAlert(f.storage, { sourceId: 'listing', sourceGroup: 'upbit-listings', kind: 'listing', text: 'prepared listing', at: f.now, expiresAt: f.now + 600000 });
+    const config = await f.storage.get('chain-alert-config-v1');
+    await f.storage.put('chain-alert-config-v1', { ...config, ...change });
+    const kinds = [];
+    await flushNativeAlerts(f.storage, f.env, async (url, options) => url === 'https://oauth2.googleapis.com/token'
+      ? Response.json({ access_token: 'synthetic', expires_in: 3600 })
+      : (kinds.push(JSON.parse(options.body).message.data.kind), Response.json({ name: 'accepted' })), f.now);
+    assert.deepEqual(kinds, ['listing']);
+    const fresh = await (await f.request('history?fresh=1', undefined, device.token)).json();
+    assert.deepEqual(fresh.alerts.map(row => row.kind), ['listing']);
+    assert.equal((await (await f.request('history', undefined, device.token)).json()).alerts.length, 2, 'historical records are not silently erased');
+  }
+});
+
+test('a quantity change after native work is claimed is checked again before the FCM request', async () => {
+  const f = await fixture(); await f.register();
+  captureNativeAlert(f.storage, { sourceId: 'race-chain', sourceGroup: 'config:ethereum', kind: 'chain', text: 'old quantity', at: f.now, expiresAt: f.now + 3600000 });
+  const get = f.storage.get.bind(f.storage); let reads = 0, sends = 0;
+  f.storage.get = async key => {
+    const value = await get(key);
+    if (key === 'chain-alert-config-v1' && ++reads === 2) {
+      const changed = { ...value, exposureRevision: 'changed-during-claim' }; await f.storage.put(key, changed); return changed;
+    }
+    return value;
+  };
+  await flushNativeAlerts(f.storage, f.env, async url => url === 'https://oauth2.googleapis.com/token'
+    ? Response.json({ access_token: 'synthetic', expires_in: 3600 }) : (sends++, Response.json({ name: 'unexpected' })), f.now);
+  assert.equal(sends, 0); assert.equal(reads, 2);
+});
+
 test('a rejected Google access token is evicted before the bounded delivery retry', async () => {
   const f = await fixture(); await f.register(); let oauth = 0, sends = 0;
   captureNativeAlert(f.storage, { sourceId: 'auth-repair', sourceGroup: 'upbit-listings', kind: 'listing', text: 'GUN/KRW', at: f.now, expiresAt: f.now + 600000 });

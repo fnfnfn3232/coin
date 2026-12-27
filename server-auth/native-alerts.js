@@ -51,7 +51,7 @@ async function syncNativeMonitoring(storage, now = Date.now()) {
     const enabled = nativeRows(storage, 'SELECT id FROM native_devices_v1 WHERE active = 1 AND fcm_json IS NOT NULL AND (listings = 1 OR chains = 1) LIMIT 1').length > 0;
     const current = await tx.get('chain-alert-config-v1');
     if (current) { if (Boolean(current.nativeEnabled) !== enabled) await tx.put('chain-alert-config-v1', { ...current, nativeEnabled: enabled }); }
-    else if (enabled) await tx.put('chain-alert-config-v1', { id: nativeRandom(16), nativeEnabled: true, enabled: false, chatId: '', since: now, seed: true, alertFormatVersion: 7 });
+    else if (enabled) await tx.put('chain-alert-config-v1', { id: nativeRandom(16), nativeEnabled: true, enabled: false, chatId: '', since: now, seed: true, alertFormatVersion: 8 });
   });
 }
 
@@ -213,8 +213,9 @@ export async function handleNativeDevice(storage, env, request, now = Date.now()
       const cursor = url.searchParams.get('beforeId') || '';
       if (cursor && !/^[a-f0-9-]{36}$/.test(cursor)) throw nativeError('native_history_invalid');
       const fresh = url.searchParams.get('fresh') === '1';
+      const policyReady = !fresh || !device.chains || nativeChainPolicyReady(await storage.get('chain-alert-config-v1'));
       const filter = fresh ? ' AND a.expires_at > ? AND ((a.kind = \'listing\' AND ? = 1) OR (a.kind = \'chain\' AND ? = 1))' : '';
-      const rows = nativeRows(storage, 'SELECT a.id, a.kind, a.text, a.at, a.expires_at AS expiresAt FROM native_alerts_v1 a JOIN native_deliveries_v1 d ON a.id = d.alert_id WHERE d.device_id = ? AND (a.at < ? OR (a.at = ? AND a.id < ?))' + filter + ' ORDER BY a.at DESC, a.id DESC LIMIT 50', device.id, before, before, cursor, ...(fresh ? [now, device.listings, device.chains] : []));
+      const rows = nativeRows(storage, 'SELECT a.id, a.kind, a.text, a.at, a.expires_at AS expiresAt FROM native_alerts_v1 a JOIN native_deliveries_v1 d ON a.id = d.alert_id WHERE d.device_id = ? AND (a.at < ? OR (a.at = ? AND a.id < ?))' + filter + ' ORDER BY a.at DESC, a.id DESC LIMIT 50', device.id, before, before, cursor, ...(fresh ? [now, device.listings, policyReady ? device.chains : 0] : []));
       return json({ alerts: rows, nextBefore: rows.length === 50 ? rows.at(-1).at : null, nextBeforeId: rows.length === 50 ? rows.at(-1).id : null });
     }
     if (action === 'unlink' && request.method === 'POST') {
@@ -247,6 +248,10 @@ async function nativeGoogleToken(storage, env, config, fetcher, now) {
   return value.access_token;
 }
 
+function nativeChainPolicyReady(policy) {
+  return policy?.alertFormatVersion >= 8 && (policy.exposureRevision || '') === (policy.appliedExposureRevision || '');
+}
+
 export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Date.now()) {
   ensureNativeTables(storage);
   nativeRows(storage, 'SELECT id FROM native_devices_v1 LIMIT 1');
@@ -270,6 +275,11 @@ export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Dat
   for (const item of due) {
     const row = await storage.transaction(async () => {
       const record = nativeRows(storage, 'SELECT a.*, d.attempts, v.fcm_json FROM native_deliveries_v1 d JOIN native_devices_v1 v ON v.id = d.device_id JOIN native_alerts_v1 a ON a.id = d.alert_id WHERE d.alert_id = ? AND d.device_id = ? AND d.sent_at = 0 AND d.next_at <= ? AND v.active = 1', item.alert_id, item.device_id, now)[0];
+      if (record?.kind === 'chain') {
+        const policy = await storage.get('chain-alert-config-v1');
+        if (!nativeChainPolicyReady(policy)) return null;
+        record.exposureRevision = policy.exposureRevision || '';
+      }
       if (record) storage.sql.exec('UPDATE native_deliveries_v1 SET next_at = ?, attempts = attempts + 1 WHERE alert_id = ? AND device_id = ?', now + 120000, item.alert_id, item.device_id);
       return record;
     });
@@ -277,6 +287,11 @@ export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Dat
     try {
       const fcmToken = await nativeOpen(JSON.parse(row.fcm_json), env, item.device_id);
       if (!nativeRows(storage, 'SELECT id FROM native_devices_v1 WHERE id = ? AND active = 1', item.device_id).length) continue;
+      if (row.kind === 'chain') {
+        const policy = await storage.get('chain-alert-config-v1');
+        if (!nativeChainPolicyReady(policy) || (policy.exposureRevision || '') !== row.exposureRevision) continue;
+        if (!nativeRows(storage, 'SELECT id FROM native_alerts_v1 WHERE id = ? AND expires_at > ?', row.id, now).length) continue;
+      }
       const response = await fetcher(`https://fcm.googleapis.com/v1/projects/${config.public.projectId}/messages:send`, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { token: fcmToken,
         data: { id: row.id, kind: row.kind, text: row.text, at: String(row.at), expiresAt: String(row.expires_at) },
         android: { priority: 'high', ttl: Math.max(0, Math.min(3600, Math.floor((row.expires_at - now) / 1000))) + 's', restricted_package_name: NATIVE_PACKAGE } } }) });
