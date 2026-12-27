@@ -42,7 +42,7 @@ final class AlertDetailLayout extends LinearLayout {
         int emphasis = test ? R.color.test_ink : listing ? R.color.live_ink : R.color.danger;
         GradientDrawable background = new GradientDrawable(); background.setColor(color(R.color.panel)); background.setCornerRadius(dp(overlay ? 8 : 0));
         background.setStroke(dp(test ? 1 : 2), color(test ? R.color.line : emphasis)); setBackground(background); setElevation(dp(overlay ? 12 : 0));
-        TextView mode = text(test ? "테스트 · 실제 공지 아님" : listing ? "\u2726 실제 원화상장 알림 \u2726" : "\u2726 실제 체인 중단 경보 \u2726", 14,
+        TextView mode = text(test ? "테스트 · 실제 공지 아님" : listing ? "\u2726 실제 원화상장 알림 \u2726" : row.kind.equals("wallet") ? "\u2726 실제 입출금 중단 공지 \u2726" : "\u2726 실제 체인 중단 경보 \u2726", 14,
             test ? R.color.test_ink : listing ? R.color.live_band_ink : R.color.halt_band_ink, true);
         mode.setTag("alert-mode-banner"); mode.setPadding(dp(20), dp(10), dp(20), dp(10));
         mode.setBackgroundColor(color(test ? R.color.test_band : listing ? R.color.live_band : R.color.halt_band)); addView(mode);

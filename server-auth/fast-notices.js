@@ -253,7 +253,7 @@ export class FastExchangeNotices {
         socket.addEventListener("message", event => this.launch(() => this.message(socket, event.data)));
         socket.addEventListener("close", () => { if (this.socket === socket) this.disconnect("upbit_disconnected"); });
         socket.addEventListener("error", () => { if (this.socket === socket) this.disconnect("upbit_disconnected"); });
-        socket.send(JSON.stringify([{ ticket: crypto.randomUUID() }, { type: "announcement", categories: ["trade"], include_body: true }, { format: "DEFAULT" }]));
+        socket.send(JSON.stringify([{ ticket: crypto.randomUUID() }, { type: "announcement", categories: ["trade", "wallet"], include_body: true }, { format: "DEFAULT" }]));
         socket.send("PING");
         this.connectionFailures = 0;
         this.health.upbit = { state: "connected", connectedAt: this.now(), lastMessageAt: 0, lastHeartbeatAt: 0, error: "" };
@@ -284,7 +284,7 @@ export class FastExchangeNotices {
       const value = JSON.parse(raw);
       if (value?.status === "UP") { this.health.upbit.lastHeartbeatAt = this.now(); return; }
       if (value?.error) { this.disconnect(value.error.name === "INVALID_AUTH" ? "upbit_auth_failed" : "upbit_subscription_failed"); return; }
-      if (value?.type !== "announcement" || value.category !== "trade") return;
+      if (value?.type !== "announcement" || !['trade', 'wallet'].includes(value.category)) return;
       this.health.upbit.lastMessageAt = this.now();
       if (this.pending.size >= 8 && !this.pending.has(value.uuid)) throw new Error("overflow");
       this.pending.set(value.uuid, { value, attempts: 0 });
@@ -301,7 +301,10 @@ export class FastExchangeNotices {
         try {
           const row = await resolveUpbitStreamNotice(item.value, this.fetcher, this.now());
           if (!this.active || generation !== this.generation) return;
-          if (row) await this.deliver("upbit", [row], this.now());
+          if (row) {
+            const result = await this.deliver("upbit", [row], this.now());
+            if (result?.pending) throw new Error('notice_delivery_pending');
+          }
           this.pending.delete(id); this.health.upbit.error = "";
         } catch {
           item.attempts++; if (item.attempts >= 6) this.pending.delete(id);

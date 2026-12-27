@@ -18,11 +18,11 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 final class AlertNotifications {
-    static final String LISTINGS = "upbit-listings-v1", CHAINS = "chain-stops-v1";
+    static final String LISTINGS = "upbit-listings-v1", CHAINS = "chain-stops-v1", WALLETS = "upbit-wallet-stops-v1";
     static void channels(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        for (String id : new String[]{LISTINGS, CHAINS}) {
-            NotificationChannel channel = new NotificationChannel(id, id.equals(LISTINGS) ? "업비트 원화 상장" : "체인 중단 감지", NotificationManager.IMPORTANCE_HIGH);
+        for (String id : new String[]{LISTINGS, CHAINS, WALLETS}) {
+            NotificationChannel channel = new NotificationChannel(id, id.equals(LISTINGS) ? "업비트 원화 상장" : id.equals(WALLETS) ? "업비트 즉시 입출금 중단" : "체인 중단 감지", NotificationManager.IMPORTANCE_HIGH);
             channel.enableVibration(true); channel.setVibrationPattern(new long[]{0, 250, 120, 250});
             channel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
             manager.createNotificationChannel(channel);
@@ -35,7 +35,7 @@ final class AlertNotifications {
     static String blockedReason(Context context, String kind, long expiresAt) {
         if (expiresAt <= System.currentTimeMillis()) return "expired";
         if (!allowed(context)) return "permission_blocked";
-        return channelBlocked(context, "listing".equals(kind) ? LISTINGS : CHAINS) ? "channel_blocked" : "";
+        return channelBlocked(context, AlertKinds.channel(kind)) ? "channel_blocked" : "";
     }
     static boolean channelBlocked(Context context, String id) {
         NotificationChannel channel = context.getSystemService(NotificationManager.class).getNotificationChannel(id);
@@ -64,9 +64,9 @@ final class AlertNotifications {
             emphasize(expanded, asset.exchangesStart, asset.exchangesEnd, 1.1f);
         }
         String title = presentation.assets.isEmpty() ? row.title() : presentation.primaryTitle();
-        NotificationCompat.Builder hidden = new NotificationCompat.Builder(context, row.kind.equals("listing") ? LISTINGS : CHAINS)
+        NotificationCompat.Builder hidden = new NotificationCompat.Builder(context, AlertKinds.channel(row.kind))
             .setSmallIcon(R.drawable.ic_notification).setContentTitle(row.title()).setContentText("새 알림이 도착했습니다.");
-        NotificationCompat.Builder notification = new NotificationCompat.Builder(context, row.kind.equals("listing") ? LISTINGS : CHAINS)
+        NotificationCompat.Builder notification = new NotificationCompat.Builder(context, AlertKinds.channel(row.kind))
             .setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(presentation.primarySummary()).setSubText(row.title())
             .setStyle(new NotificationCompat.BigTextStyle().setBigContentTitle(title).bigText(expanded)).setWhen(row.at).setShowWhen(true)
             .setColor(ContextCompat.getColor(context, row.isTest() ? R.color.test_ink : row.kind.equals("listing") ? R.color.live_ink : R.color.danger))

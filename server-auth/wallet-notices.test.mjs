@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { parseImmediateWalletNotice, walletNoticeMessages, deliverWalletNotices, WALLET_VALUE_LIMIT_KRW } from './wallet-notices.js';
+import { ensureNativeTables } from './native-alerts.js';
+import { buildChainAlertExposure } from './chain-alerts.js';
+
+const now = Date.parse('2026-12-28T10:00:00Z');
+const notice = (extra = {}) => ({ id: 123, title: '알파(AAA) 입출금 일시 중단 안내', first_listed_at: new Date(now).toISOString(),
+  body: '<p>알파(AAA)의 네트워크 블록 생성 지연으로 입출금을 일시 중단합니다.</p><p>- 중단 기간 : 공지사항 등록 시점 ~ 입출금 안정성 확인 후 지원 재개 안내 예정</p><p>입출금 중단 시점 전후 또는 예정되지 않은 점검 발생 시 입출금이 발생할 수 있습니다.</p>', ...extra });
+const market = { generatedAt: now / 1000, boards: { upbit: ['AAA', 'BBB', 'CCC', 'DDD', 'EEE'].map(symbol => ({ symbol, pair: symbol + '/KRW', name: symbol, priceKrw: 10 })) } };
+const exposure = Object.fromEntries([['AAA', 570000000], ['BBB', 3500000000], ['CCC', 3500000001], ['DDD', null], ['EEE', 0]].map(([symbol, valueKrw]) => [`upbit:${symbol}`, { valueKrw, quantity: '57', priceAt: now, quantityModified: true }]));
+
+class Storage {
+  constructor() {
+    this.data = new Map(); this.db = new DatabaseSync(':memory:'); this.pending = Promise.resolve();
+    this.sql = { exec: (sql, ...args) => { const stmt = this.db.prepare(sql), rows = stmt.columns().length ? stmt.all(...args) : (stmt.run(...args), []); return { toArray: () => rows }; } };
+    ensureNativeTables(this);
+    this.sql.exec("INSERT INTO native_devices_v1(id,secret_hash,name,fcm_json,wallets,created_at,last_seen) VALUES ('device','hash','S23','sealed',1,?,?)", now, now);
+  }
+  async get(key) { return structuredClone(this.data.get(key)); }
+  async put(key, value) { this.data.set(key, structuredClone(value)); }
+  transaction(callback) {
+    const next = this.pending.then(async () => {
+      const data = structuredClone(this.data); this.db.exec('SAVEPOINT fixture');
+      try { const result = await callback(this); this.db.exec('RELEASE fixture'); return result; }
+      catch (error) { this.data = data; this.db.exec('ROLLBACK TO fixture; RELEASE fixture'); throw error; }
+    });
+    this.pending = next.catch(() => {}); return next;
+  }
+}
+const readExposure = async () => ({ market, exposure, revision: '' });
+
+test('immediate suspension recognizes official publication-start wording without confusing boilerplate or scheduled resumption', () => {
+  assert.deepEqual(parseImmediateWalletNotice(notice()).symbols, ['AAA']);
+  assert.equal(parseImmediateWalletNotice(notice()).scope, '입출금');
+  assert.equal(parseImmediateWalletNotice(notice({ title: '알파(AAA) 출금 일시 중단 안내' })).scope, '출금');
+  assert.equal(parseImmediateWalletNotice(notice({ title: '알파(AAA) 입금 일시 중단 안내' })).scope, '입금');
+});
+
+test('future, scheduled, resumption, completion, cancelled and ambiguous announcements never become immediate later', () => {
+  for (const title of ['알파(AAA) 입출금 중단 예정', '알파(AAA) 입출금 중단 안내 (완료)', '알파(AAA) 입출금 지원 재개', '알파(AAA) 입출금 중단 취소', '알파(AAA) 입출금 중단 안내 (12/29 12:00 ~)', '알파(AAA) 출금 중단 안내 (1시간 후)'])
+    assert.equal(parseImmediateWalletNotice(notice({ title })), null, title);
+  for (const body of ['<p>중단 일시 : 2026-12-29 12:00 ~</p>', '<p>중단 기간 : 금일 12시부터</p>', '<p>내일 입출금을 중단할 예정입니다.</p>', '<p>현재 네트워크 점검으로 내일 입출금을 중단합니다.</p>', '<p>입출금을 일시 중단합니다.</p>', '<p>중단 시점 : 1시간 후</p>'])
+    assert.equal(parseImmediateWalletNotice(notice({ body })), null, body);
+});
+
+test('multi-asset and supported body asset lists retain all affected symbols', () => {
+  assert.deepEqual(parseImmediateWalletNotice(notice({ title: '알파(AAA), 베타(BBB) 입출금 중단 안내' })).symbols, ['AAA', 'BBB']);
+  assert.deepEqual(parseImmediateWalletNotice(notice({ title: '네트워크 계열 입출금 일시 중단 안내', body: notice().body + '<p>대상 디지털 자산: 알파(AAA), 베타(BBB)</p>' })).symbols, ['AAA', 'BBB']);
+});
+
+test('only current Upbit KRW assets with internal valuation <= 35 eok are included with adjacent compact values', () => {
+  assert.equal(WALLET_VALUE_LIMIT_KRW, 3500000000);
+  const parsed = { ...parseImmediateWalletNotice(notice()), id: '123', symbols: ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'BTC_ONLY', 'DELISTED'] };
+  const messages = walletNoticeMessages(parsed, { ...market, boards: { upbit: [...market.boards.upbit, { symbol: 'BTC_ONLY', pair: 'BTC_ONLY/BTC' }] } }, { ...exposure, 'upbit:DELISTED': exposure['upbit:AAA'], 'upbit:BTC_ONLY': exposure['upbit:AAA'] }, now);
+  const text = messages.join('\n');
+  assert.match(text, /AAA\(AAA\) · 업비트 내부시총 약 5\.7억원 · 수정됨/);
+  assert.match(text, /BBB\(BBB\) · 업비트 내부시총 약 35억원/);
+  assert.match(text, /EEE\(EEE\)/);
+  for (const symbol of ['CCC', 'DDD', 'BTC_ONLY', 'DELISTED']) assert.equal(text.includes(symbol + '('), false);
+  assert.ok(messages.every(text => text.length <= 3500));
+});
+
+test('manual report B, not A or overall coin market cap, drives suspension eligibility', () => {
+  const reportId = 'upbit_asset_report_202612';
+  const withReport = { ...market, upbitAudit: { reportId, referenceAt: new Date(now - 1000).toISOString(), rows: [[1, 'AAA', '9', '600000000']] } };
+  const corrected = buildChainAlertExposure(withReport, {}, [{ exchange: 'upbit', symbol: 'AAA' }], now, {}, { reportId, assets: { AAA: { ledgerQuantity: '999999999999', blockchainQuantity: '350000000', updatedAt: now } } });
+  const parsed = { ...parseImmediateWalletNotice(notice()), id: '123' };
+  assert.equal(walletNoticeMessages(parsed, withReport, corrected, now).length, 1);
+  assert.equal(walletNoticeMessages(parsed, withReport, buildChainAlertExposure(withReport, {}, [{ exchange: 'upbit', symbol: 'AAA' }], now), now).length, 0);
+});
+
+test('app-only durable capture deduplicates polls, streams, revisions and concurrent deliveries; no Telegram calls', async () => {
+  const storage = new Storage(); let scheduled = 0;
+  const deliver = rows => deliverWalletNotices(storage, rows, now, now - 1000, readExposure, async () => { throw new Error('no_network'); }, () => scheduled++);
+  await Promise.all([deliver([notice()]), deliver([notice()])]);
+  await deliver([notice({ listed_at: new Date(now + 1).toISOString() })]);
+  const saved = storage.sql.exec('SELECT * FROM native_alerts_v1').toArray();
+  assert.equal(saved.length, 1); assert.equal(saved[0].kind, 'wallet'); assert.match(saved[0].text, /5\.7억원/);
+  assert.equal(storage.sql.exec('SELECT * FROM native_deliveries_v1').toArray().length, 1);
+  assert.ok(scheduled > 0);
+});
+
+test('old notices and pre-activation rows remain silent; outages retry without consuming the row', async () => {
+  const storage = new Storage();
+  await deliverWalletNotices(storage, [notice({ id: 1, first_listed_at: new Date(now - 2000).toISOString() })], now, now - 1000, readExposure);
+  assert.equal(storage.sql.exec('SELECT * FROM native_alerts_v1').toArray().length, 0);
+  const first = await deliverWalletNotices(storage, [notice()], now, now - 1000, async () => { throw new Error('storage_unavailable'); });
+  assert.equal(first.pending, true);
+  const next = await deliverWalletNotices(storage, [notice()], now, now - 1000, readExposure);
+  assert.equal(next.pending, false); assert.equal(storage.sql.exec('SELECT * FROM native_alerts_v1').toArray().length, 1);
+});
+
+test('unsupported old apps are not sent wallet messages; invalid official detail cannot be accepted', async () => {
+  const storage = new Storage(); storage.sql.exec('UPDATE native_devices_v1 SET wallets = 0');
+  let reads = 0;
+  await deliverWalletNotices(storage, [notice()], now, now - 1000, async () => { reads++; return readExposure(); });
+  assert.equal(reads, 0); assert.equal(storage.sql.exec('SELECT * FROM native_alerts_v1').toArray().length, 0);
+});

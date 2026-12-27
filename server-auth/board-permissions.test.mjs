@@ -4,6 +4,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 
 const source = (await readFile(new URL("./cloudflare-worker.js", import.meta.url), "utf8"))
+  .replace("import { deliverWalletNotices } from './wallet-notices.js';", (await readFile(new URL('./wallet-notices.js', import.meta.url), 'utf8')).replace(/^import .*$/gm, ''))
   .replace('import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts, nativeDeliveryHealth } from "./native-alerts.js";', await readFile(new URL('./native-alerts.js', import.meta.url), 'utf8'))
   .replace('import { publishNativeRelease, nativeReleasePublisherAllowed, NATIVE_RELEASE_LIMIT } from "./native-updates.js";', await readFile(new URL('./native-updates.js', import.meta.url), 'utf8'))
   .replace("import { nativeUpdateResponse } from './native-updates.js';", '')

@@ -99,7 +99,7 @@ public class DisplayHealthTest {
     @Test public void inactiveSubscriptionsAndExplicitOptOutNeverGetSilentlyEnabled() throws Exception {
         pairSynthetic(); denyFullScreen(); prefs().lockPopupEnabled(false); DisplayHealth.check(context()); waitForWarning(false);
         assertFalse(prefs().lockPopupEnabled());
-        prefs().lockPopupEnabled(true); prefs().enabled("listings", false); prefs().enabled("chains", false);
+        prefs().lockPopupEnabled(true); prefs().enabled("listings", false); prefs().enabled("chains", false); prefs().enabled("wallets", false);
         DisplayHealth.check(context()); assertFalse(DisplayHealth.inspect(context()).blocked()); waitForWarning(false);
         assertFalse(prefs().enabled("listings")); assertFalse(prefs().enabled("chains"));
         prefs().enabled("chains", true); DisplayHealth.check(context()); waitForWarning(true);

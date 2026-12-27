@@ -22,24 +22,24 @@ final class DisplayHealth {
         Intent settings(Context context) {
             if ("fullscreen".equals(code)) return new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + context.getPackageName()));
             if ("notifications".equals(code)) return new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
-            if ("listing_channel".equals(code) || "chain_channel".equals(code)) return new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            if ("listing_channel".equals(code) || "chain_channel".equals(code) || "wallet_channel".equals(code)) return new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName())
-                .putExtra(Settings.EXTRA_CHANNEL_ID, "listing_channel".equals(code) ? AlertNotifications.LISTINGS : AlertNotifications.CHAINS);
+                .putExtra(Settings.EXTRA_CHANNEL_ID, AlertKinds.channel(code.replace("_channel", "")));
             return null;
         }
     }
     static Issue inspect(Context context) {
         AlertPrefs prefs = new AlertPrefs(context);
-        if (!prefs.lockPopupEnabled() || !prefs.enabled("listings") && !prefs.enabled("chains")) return new Issue("", "");
+        if (!prefs.lockPopupEnabled() || !prefs.enabled("listings") && !prefs.enabled("chains") && !prefs.enabled("wallets")) return new Issue("", "");
         if (!LockAlerts.systemAllowed(context)) return new Issue("fullscreen", "전체화면 알림 권한 꺼짐 · 화면이 꺼져 있을 때 큰 알림을 요청할 수 없습니다.");
         if (!AlertNotifications.allowed(context)) return new Issue("notifications", "휴대폰 알림 차단 · 소리·진동·큰 알림을 게시할 수 없습니다.");
         if (!prefs.enabled("preview")) return new Issue("preview", "잠금화면 내용 표시 꺼짐 · 큰 알림 내용이 표시되지 않습니다.");
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        for (String kind : new String[]{"listing", "chain"}) {
-            if (!prefs.enabled("listing".equals(kind) ? "listings" : "chains")) continue;
-            NotificationChannel channel = manager.getNotificationChannel("listing".equals(kind) ? AlertNotifications.LISTINGS : AlertNotifications.CHAINS);
+        for (String kind : new String[]{"listing", "chain", "wallet"}) {
+            if (!prefs.enabled(AlertKinds.subscription(kind))) continue;
+            NotificationChannel channel = manager.getNotificationChannel(AlertKinds.channel(kind));
             if (channel == null || channel.getImportance() < NotificationManager.IMPORTANCE_HIGH)
-                return new Issue(kind + "_channel", ("listing".equals(kind) ? "원화상장" : "체인") + " 알림 채널 중요도 확인 필요 · 큰 알림이 차단될 수 있습니다.");
+                return new Issue(kind + "_channel", AlertKinds.label(kind) + " 알림 채널 중요도 확인 필요 · 큰 알림이 차단될 수 있습니다.");
         }
         return new Issue("", "");
     }

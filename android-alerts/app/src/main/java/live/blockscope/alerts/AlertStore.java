@@ -14,7 +14,7 @@ final class AlertStore extends SQLiteOpenHelper {
         Row(String id, String kind, String text, long at) { this.id = id; this.kind = kind; this.text = text; this.at = at; }
         boolean isTest() { return text.startsWith("[테스트"); }
         String title() {
-            String title = kind.equals("listing") ? "업비트 원화상장 공지" : "체인 중단 감지";
+            String title = kind.equals("listing") ? "업비트 원화상장 공지" : kind.equals("wallet") ? "업비트 즉시 입출금 중단 공지" : "체인 중단 감지";
             return isTest() ? "[테스트] " + title : "\u2726 " + title + " \u2726";
         }
     }
@@ -39,7 +39,7 @@ final class AlertStore extends SQLiteOpenHelper {
         if (oldVersion < 3) db.execSQL("UPDATE push_claims SET seen_until = ? WHERE seen_until = 0", new Object[]{System.currentTimeMillis() + 172800000});
         claimIndexes(db);
     }
-    private boolean valid(Row row) { return row.id != null && row.id.matches("[a-fA-F0-9-]{36}") && ("listing".equals(row.kind) || "chain".equals(row.kind)) && row.text != null && row.text.length() <= 4000 && row.at > 0; }
+    private boolean valid(Row row) { return row.id != null && row.id.matches("[a-fA-F0-9-]{36}") && AlertKinds.supported(row.kind) && row.text != null && row.text.length() <= 4000 && row.at > 0; }
     synchronized boolean save(Row row) {
         if (!valid(row)) return false;
         ContentValues values = new ContentValues(); values.put("id", row.id); values.put("kind", row.kind); values.put("body", row.text); values.put("at", row.at);

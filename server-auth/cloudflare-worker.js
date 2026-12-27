@@ -3,6 +3,7 @@ import "../comparison-identity.js";
 import { parseBithumbInternalSupply, parseBithumbNetworks } from "./bithumb-audit.js";
 import { collectChainMonitor, readChainMonitor, publicChainMonitor, probeChainMonitorBatch } from "./chain-monitor.js";
 import { buildChainAlertExposure, chainAlertStatus, deliverChainAlerts, deliverExchangeAlerts, manageChainAlerts } from "./chain-alerts.js";
+import { deliverWalletNotices } from './wallet-notices.js';
 import { collectExchangeNotices, exchangeNoticeText, indexNoticeSpotListings, normalizeBinanceNoticeRelay, collectFastExchangeNotice, collectUpbitPoll, collectUpbitListingSource } from "./exchange-notices.js";
 import { FastExchangeNotices, manageUpbitNoticeKey } from "./fast-notices.js";
 import { manageNativeAlerts, handleNativeDevice, flushNativeAlerts, nativeDeliveryHealth } from "./native-alerts.js";
@@ -3222,9 +3223,19 @@ export class BoardStore {
     this.chainMonitorPromise = null;
     this.chainAlertDeliveryPromise = null;
     this.exchangeAlertPromise = null;
-    this.fastNotices = new FastExchangeNotices(state, env, (source, rows, now, transport) => deliverExchangeAlerts(state.storage, env,
+    this.walletNoticeStartedAt = Date.now();
+    this.fastNotices = new FastExchangeNotices(state, env, async (source, rows, now, transport) => {
+      const listings = await deliverExchangeAlerts(state.storage, env,
       previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now, this.fastNotices.fetcher)
-        : collectFastExchangeNotice(previous, source, rows, now), event => this.formatExchangeNotice(event, now), this.fastNotices.fetcher, now, () => this.scheduleNativeDelivery()), { pollBithumb: false });
+        : collectFastExchangeNotice(previous, source, rows, now), event => this.formatExchangeNotice(event, now), this.fastNotices.fetcher, now, () => this.scheduleNativeDelivery());
+      const wallets = source === 'upbit' ? await deliverWalletNotices(state.storage, rows, now, this.walletNoticeStartedAt,
+        async targets => {
+          const revision = (await state.storage.get('chain-alert-config-v1'))?.exposureRevision || '';
+          const exposure = await this.readChainAlertExposure(targets);
+          return { market: await this.readMarketData(), exposure, revision };
+        }, this.fastNotices.fetcher, () => this.scheduleNativeDelivery()) : null;
+      return { pending: listings?.pending || wallets?.pending, retryMs: Math.max(listings?.retryMs || 0, wallets?.retryMs || 0) };
+    }, { pollBithumb: false });
     if (state.waitUntil) state.waitUntil(this.readMarketData().catch(() => {}));
   }
 
@@ -5019,9 +5030,7 @@ export class BoardStore {
           }
           const poll = this.fastNotices.status().upbitPoll;
           let seedRows = null;
-          if (poll.state === "polling" && !poll.error) {
-            try { seedRows = JSON.parse(this.fastNotices.polls.get("upbitPoll")?.digest || "null"); } catch {}
-          }
+          // The fast feed now contains all categories; it cannot stand in for a complete trade page.
           // Stored bodies are reused only after the live feed confirms the same revision and title.
           const value = await collectUpbitListingSource(this.fastNotices.fetcher, reusable, {
             preferredHost, knownIds, seedRows, seedCheckedAt: poll.checkedAt || 0 });

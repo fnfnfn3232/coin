@@ -10,6 +10,9 @@ public final class AlertRestartReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_BOOT_COMPLETED.equals(action) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
         AppInstaller.reconcile(context);
         DisplayHealth.check(context); DisplayHealthWorker.schedule(context);
-        DeliveryWorker.reconcile(context); RegistrationWorker.reconcile(context); RecoveryWorker.schedule(context); RecoveryWorker.enqueue(context);
+        DeliveryWorker.reconcile(context);
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) RegistrationWorker.enqueue(context);
+        else RegistrationWorker.reconcile(context);
+        RecoveryWorker.schedule(context); RecoveryWorker.enqueue(context);
     }
 }

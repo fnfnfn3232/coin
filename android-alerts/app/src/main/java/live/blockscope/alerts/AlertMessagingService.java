@@ -15,8 +15,8 @@ public final class AlertMessagingService extends FirebaseMessagingService {
             AlertPrefs prefs = new AlertPrefs(this);
             if (prefs.token().isEmpty()) return;
             String kind = data.get("kind");
-            if (!"listing".equals(kind) && !"chain".equals(kind)) return;
-            if (!prefs.enabled("chain".equals(kind) ? "chains" : "listings")) return;
+            if (!AlertKinds.supported(kind)) return;
+            if (!prefs.enabled(AlertKinds.subscription(kind))) return;
             AlertStore.Row row = new AlertStore.Row(data.getOrDefault("id", ""), kind == null ? "" : kind,
                 data.getOrDefault("text", ""), Long.parseLong(data.getOrDefault("at", "0")));
             long expiresAt = Long.parseLong(data.getOrDefault("expiresAt", "0"));

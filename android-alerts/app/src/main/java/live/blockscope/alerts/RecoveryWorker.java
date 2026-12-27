@@ -48,7 +48,7 @@ public final class RecoveryWorker extends Worker {
         for (int i = 0; i < rows.length(); i++) {
             JSONObject value = rows.optJSONObject(i); if (value == null) continue;
             String kind = value.optString("kind");
-            if ((!"listing".equals(kind) && !"chain".equals(kind)) || !prefs.enabled("listing".equals(kind) ? "listings" : "chains")) continue;
+            if (!AlertKinds.supported(kind) || !prefs.enabled(AlertKinds.subscription(kind))) continue;
             long expires = value.optLong("expiresAt"); if (expires <= System.currentTimeMillis()) continue;
             if (!session.equals(AlertDelivery.session(context))) break;
             AlertStore.Row row = new AlertStore.Row(value.optString("id"), kind, value.optString("text"), value.optLong("at"));

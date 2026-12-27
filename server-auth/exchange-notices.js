@@ -186,7 +186,8 @@ export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait } = {})
 }
 
 export async function readUpbitFeed(fetcher, signal, useBackup = false) {
-  const url = useBackup ? NOTICE_SOURCES.upbit.replace("pub-info.", "api-manager.") : NOTICE_SOURCES.upbit;
+  const endpoint = NOTICE_SOURCES.upbit.replace('category=trade', 'category=all');
+  const url = useBackup ? endpoint.replace("pub-info.", "api-manager.") : endpoint;
   const rows = noticeList(await noticeJson(url, fetcher, signal, 256000), "upbit");
   if (rows.length > 20 || new Set(rows.map(upbitNoticeIdentity)).size !== rows.length) throw new Error("notice_feed_invalid");
   // Do not let changing badge flags trigger storage transactions.
@@ -278,7 +279,8 @@ export async function collectUpbitListingSource(fetcher = fetch, previous = null
   throw lastError || new Error("upbit_listing_source_unavailable");
 }
 
-async function upbitDetail(item, fetcher) {
+export async function upbitDetail(item, fetcher) {
+  if (!/^\d{1,16}$/.test(String(item.id))) throw new Error('notice_detail_invalid');
   const url = `https://pub-info.upbit.com/api/v1/announcements/${item.id}`;
   let response;
   try { response = await noticeJson(url, fetcher); }
@@ -444,7 +446,7 @@ export function normalizeBithumbNotices(payload, now = Date.now()) {
 }
 
 export async function resolveUpbitStreamNotice(message, fetcher = fetch, now = Date.now()) {
-  if (message?.type !== "announcement" || !["CREATED", "UPDATED"].includes(message.event_type) || message.category !== "trade") return null;
+  if (message?.type !== "announcement" || !["CREATED", "UPDATED"].includes(message.event_type) || !['trade', 'wallet'].includes(message.category)) return null;
   const id = String(message.uuid || ""), url = new URL(message.url || "https://invalid.invalid");
   if (!/^(?:\d{1,16}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(id)
     || url.protocol !== "https:" || !["upbit.com", "www.upbit.com"].includes(url.hostname) || url.pathname !== "/service_center/notice"
@@ -453,8 +455,9 @@ export async function resolveUpbitStreamNotice(message, fetcher = fetch, now = D
   if (!publishedAt || publishedAt > now + 60000 || now - publishedAt > 7 * 86400000) throw new Error("notice_stream_invalid");
   if (typeof message.body === "string") return { id, uuid: id, title: message.title, body: message.body, first_listed_at: new Date(publishedAt).toISOString() };
   let payload;
-  try { payload = await noticeJson(NOTICE_SOURCES.upbit, fetcher); noticeList(payload, "upbit"); }
-  catch { payload = await noticeJson(NOTICE_SOURCES.upbit.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher); noticeList(payload, "upbit"); }
+  const endpointFeed = NOTICE_SOURCES.upbit.replace('category=trade', 'category=all');
+  try { payload = await noticeJson(endpointFeed, fetcher); noticeList(payload, "upbit"); }
+  catch { payload = await noticeJson(endpointFeed.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher); noticeList(payload, "upbit"); }
   const row = payload.data.notices.find(item => upbitNoticeIdentity(item) === id.toLowerCase());
   if (!row) throw new Error("notice_stream_body_pending");
   const endpoint = `https://pub-info.upbit.com/api/v1/announcements/${row.id}`;

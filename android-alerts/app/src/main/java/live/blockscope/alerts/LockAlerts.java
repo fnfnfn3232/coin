@@ -24,9 +24,9 @@ final class LockAlerts {
         if (!prefs.enabled("preview")) return "잠금화면 내용 표시 꺼짐";
         if (!systemAllowed(context)) return "전체화면 알림 권한 허용 필요";
         if (!AlertNotifications.allowed(context)) return "휴대폰 알림 허용 필요";
-        if (!"listing".equals(kind) && !"chain".equals(kind)) return "지원하지 않는 알림 유형";
-        if (!prefs.enabled("listing".equals(kind) ? "listings" : "chains")) return "이 유형의 알림 수신 꺼짐";
-        NotificationChannel channel = context.getSystemService(NotificationManager.class).getNotificationChannel("listing".equals(kind) ? AlertNotifications.LISTINGS : AlertNotifications.CHAINS);
+        if (!AlertKinds.supported(kind)) return "지원하지 않는 알림 유형";
+        if (!prefs.enabled(AlertKinds.subscription(kind))) return "이 유형의 알림 수신 꺼짐";
+        NotificationChannel channel = context.getSystemService(NotificationManager.class).getNotificationChannel(AlertKinds.channel(kind));
         return channel != null && channel.getImportance() >= NotificationManager.IMPORTANCE_HIGH ? "" : "알림 채널 중요도 높음 확인 필요";
     }
     static Intent intent(Context context, String id, long expiresAt) {
@@ -44,7 +44,7 @@ final class LockAlerts {
         } catch (RuntimeException error) { return null; }
     }
     static String status(Context context) {
-        return "원화상장: " + status(context, "listing") + "\n체인: " + status(context, "chain");
+        return "원화상장: " + status(context, "listing") + "\n체인: " + status(context, "chain") + "\n입출금 중단: " + status(context, "wallet");
     }
     static String status(Context context, String kind) { String reason = blocked(context, kind); return reason.isEmpty() ? "요청 가능 · 실제 창 활성화는 별도 확인" : reason; }
     static String decision(Context context, String kind, long expiresAt, boolean attached) {

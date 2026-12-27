@@ -41,7 +41,7 @@ public final class RegistrationWorker extends Worker {
         if (!((AlertApplication) context).initializeFirebase()) return Result.failure();
         try {
             String token = Tasks.await(FirebaseMessaging.getInstance().getToken(), 25, TimeUnit.SECONDS);
-            new AlertApi(context).request("device", new JSONObject().put("fcmToken", token).put("listings", prefs.enabled("listings")).put("chains", prefs.enabled("chains")), true);
+            new AlertApi(context).request("device", new JSONObject().put("fcmToken", token).put("listings", prefs.enabled("listings")).put("chains", prefs.enabled("chains")).put("wallets", prefs.enabled("wallets")), true);
             prefs.acknowledgeRegistration(revision, device);
             return Result.success();
         } catch (Exception error) { return "native_unauthorized".equals(error.getMessage()) || getRunAttemptCount() >= 8 ? Result.failure() : Result.retry(); }

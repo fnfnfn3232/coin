@@ -45,7 +45,7 @@ final class AlertDelivery {
             String id = item.row.id;
             AlertPrefs prefs = new AlertPrefs(context);
             String outcome;
-            if (!item.session.equals(session(context)) || !prefs.enabled("listing".equals(item.row.kind) ? "listings" : "chains")) outcome = "disabled";
+            if (!item.session.equals(session(context)) || !prefs.enabled(AlertKinds.subscription(item.row.kind))) outcome = "disabled";
             else outcome = poster.post(context, item.row, item.expiresAt);
             boolean retry = store.finishDelivery(item, outcome);
             if (!"disabled".equals(outcome)) prefs.notificationAttempt(outcome);

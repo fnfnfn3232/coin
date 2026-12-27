@@ -43,6 +43,23 @@ async function fixture() {
   return { storage, env, now, request, pair, register };
 }
 
+test('wallet notices require explicit capable-app registration and stay independent of listing and chain subscriptions', async () => {
+  const f = await fixture(), device = await f.register();
+  const message = { sourceId: 'wallet-1', sourceGroup: 'upbit-wallets', kind: 'wallet', text: '[업비트 즉시 입출금 중단 공지]\nAAA · 업비트 내부시총 약 5.7억원', at: f.now, expiresAt: f.now + 600000 };
+  captureNativeAlert(f.storage, message);
+  assert.equal((await (await f.request('history', undefined, device.token)).json()).alerts.length, 0, 'old app cannot consume unsupported pushes');
+  assert.equal((await f.request('device', { fcmToken: 'synthetic-device-token-1234567890', listings: false, chains: false, wallets: true }, device.token)).status, 200);
+  assert.equal((await f.storage.get('chain-alert-config-v1')).nativeEnabled, true);
+  captureNativeAlert(f.storage, message);
+  const fresh = await (await f.request('history?fresh=1', undefined, device.token)).json();
+  assert.equal(fresh.alerts.length, 1); assert.equal(fresh.alerts[0].kind, 'wallet');
+  await f.request('device', { fcmToken: 'synthetic-device-token-1234567890', listings: false, chains: false, wallets: false }, device.token);
+  assert.equal((await (await f.request('history?fresh=1', undefined, device.token)).json()).alerts.length, 0);
+  assert.equal(f.storage.sql.exec('SELECT COUNT(*) AS count FROM native_deliveries_v1 WHERE sent_at = 0').toArray()[0].count, 0);
+  assert.equal((await f.storage.get('chain-alert-config-v1')).nativeEnabled, false);
+  assert.throws(() => captureNativeAlert(f.storage, { ...message, kind: 'untrusted' }), /native_kind_invalid/);
+});
+
 test('Firebase credentials stay encrypted; mismatched projects, packages and arbitrary token endpoints are rejected', async () => {
   const f = await fixture();
   const stored = JSON.stringify([...f.storage.data.values()]);

@@ -14,6 +14,8 @@ const nativeJson = value => nativeB64(new TextEncoder().encode(JSON.stringify(va
 export function ensureNativeTables(storage) {
   if (nativeTables.has(storage)) return;
   storage.sql.exec('CREATE TABLE IF NOT EXISTS native_devices_v1(id TEXT PRIMARY KEY, secret_hash TEXT NOT NULL, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, fcm_json TEXT, listings INTEGER NOT NULL DEFAULT 1, chains INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL, last_error TEXT NOT NULL DEFAULT \'\')');
+  if (!storage.sql.exec('PRAGMA table_info(native_devices_v1)').toArray().some(column => column.name === 'wallets'))
+    storage.sql.exec('ALTER TABLE native_devices_v1 ADD COLUMN wallets INTEGER NOT NULL DEFAULT 0');
   storage.sql.exec('CREATE TABLE IF NOT EXISTS native_alerts_v1(id TEXT PRIMARY KEY, source_id TEXT NOT NULL UNIQUE, source_group TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, expires_at INTEGER NOT NULL)');
   storage.sql.exec('CREATE TABLE IF NOT EXISTS native_deliveries_v1(alert_id TEXT NOT NULL, device_id TEXT NOT NULL, next_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(alert_id, device_id))');
   storage.sql.exec('CREATE INDEX IF NOT EXISTS native_delivery_due_v1 ON native_deliveries_v1(sent_at, next_at)');
@@ -48,7 +50,7 @@ const nativeRows = (storage, sql, ...args) => {
 };
 async function syncNativeMonitoring(storage, now = Date.now()) {
   await storage.transaction(async tx => {
-    const enabled = nativeRows(storage, 'SELECT id FROM native_devices_v1 WHERE active = 1 AND fcm_json IS NOT NULL AND (listings = 1 OR chains = 1) LIMIT 1').length > 0;
+    const enabled = nativeRows(storage, 'SELECT id FROM native_devices_v1 WHERE active = 1 AND fcm_json IS NOT NULL AND (listings = 1 OR chains = 1 OR wallets = 1) LIMIT 1').length > 0;
     const current = await tx.get('chain-alert-config-v1');
     if (current) { if (Boolean(current.nativeEnabled) !== enabled) await tx.put('chain-alert-config-v1', { ...current, nativeEnabled: enabled }); }
     else if (enabled) await tx.put('chain-alert-config-v1', { id: nativeRandom(16), nativeEnabled: true, enabled: false, chatId: '', since: now, seed: true, alertFormatVersion: 8 });
@@ -57,7 +59,9 @@ async function syncNativeMonitoring(storage, now = Date.now()) {
 
 export function captureNativeAlert(storage, { sourceId, sourceGroup, kind, text, at, expiresAt }) {
   ensureNativeTables(storage);
-  const devices = nativeRows(storage, `SELECT id FROM native_devices_v1 WHERE active = 1 AND fcm_json IS NOT NULL AND ${kind === 'listing' ? 'listings' : 'chains'} = 1`);
+  const subscription = { listing: 'listings', chain: 'chains', wallet: 'wallets' }[kind];
+  if (!subscription) throw nativeError('native_kind_invalid');
+  const devices = nativeRows(storage, `SELECT id FROM native_devices_v1 WHERE active = 1 AND fcm_json IS NOT NULL AND ${subscription} = 1`);
   if (!devices.length) return;
   const id = crypto.randomUUID();
   storage.sql.exec('INSERT OR IGNORE INTO native_alerts_v1(id, source_id, source_group, kind, text, at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)', id, sourceId, sourceGroup, kind, text, at, expiresAt);
@@ -79,8 +83,8 @@ export async function nativeAdminStatus(storage) {
   ensureNativeTables(storage);
   const config = await storage.get(NATIVE_CONFIG);
   return { configured: Boolean(config), packageName: NATIVE_PACKAGE, projectId: config?.public?.projectId || '',
-    devices: nativeRows(storage, 'SELECT id, name, active, fcm_json IS NOT NULL AS registered, listings, chains, created_at, last_seen, last_error FROM native_devices_v1 ORDER BY created_at DESC').map(row => ({
-      id: row.id, name: row.name, active: row.active === 1, pushRegistered: row.registered === 1, listings: row.listings === 1, chains: row.chains === 1, createdAt: row.created_at, lastSeen: row.last_seen, error: row.last_error })),
+    devices: nativeRows(storage, 'SELECT id, name, active, fcm_json IS NOT NULL AS registered, listings, chains, wallets, created_at, last_seen, last_error FROM native_devices_v1 ORDER BY created_at DESC').map(row => ({
+      id: row.id, name: row.name, active: row.active === 1, pushRegistered: row.registered === 1, listings: row.listings === 1, chains: row.chains === 1, wallets: row.wallets === 1, createdAt: row.created_at, lastSeen: row.last_seen, error: row.last_error })),
     delivery: await nativeDeliveryHealth(storage),
     pending: nativeRows(storage, 'SELECT COUNT(*) AS count FROM native_deliveries_v1 d JOIN native_alerts_v1 a ON a.id = d.alert_id JOIN native_devices_v1 v ON v.id = d.device_id WHERE d.sent_at = 0 AND v.active = 1 AND a.expires_at > ?', Date.now())[0].count };
 }
@@ -192,14 +196,16 @@ export async function handleNativeDevice(storage, env, request, now = Date.now()
     if (action === 'device' && request.method === 'POST') {
       const body = await request.json();
       if (typeof body.fcmToken !== 'string' || !/^[A-Za-z0-9_:\-]{20,4096}$/.test(body.fcmToken) || typeof body.listings !== 'boolean' || typeof body.chains !== 'boolean') throw nativeError('native_device_invalid');
+      if (body.wallets !== undefined && typeof body.wallets !== 'boolean') throw nativeError('native_device_invalid');
       const sealed = JSON.stringify(await nativeSeal(body.fcmToken, env, device.id));
-      storage.sql.exec("UPDATE native_devices_v1 SET fcm_json = ?, listings = ?, chains = ?, last_seen = ?, last_error = CASE WHEN last_error = 'native_token_expired' THEN '' ELSE last_error END WHERE id = ? AND active = 1", sealed, Number(body.listings), Number(body.chains), now, device.id);
+      storage.sql.exec("UPDATE native_devices_v1 SET fcm_json = ?, listings = ?, chains = ?, wallets = ?, last_seen = ?, last_error = CASE WHEN last_error = 'native_token_expired' THEN '' ELSE last_error END WHERE id = ? AND active = 1", sealed, Number(body.listings), Number(body.chains), Number(body.wallets === true), now, device.id);
+      storage.sql.exec("UPDATE native_deliveries_v1 SET sent_at = -1 WHERE device_id = ? AND sent_at = 0 AND alert_id IN (SELECT id FROM native_alerts_v1 WHERE (kind = 'listing' AND ? = 0) OR (kind = 'chain' AND ? = 0) OR (kind = 'wallet' AND ? = 0))", device.id, Number(body.listings), Number(body.chains), Number(body.wallets === true));
       await syncNativeMonitoring(storage, now);
       return json({ ok: true, connected: true });
     }
     if (action === 'status' && request.method === 'GET') {
       storage.sql.exec('UPDATE native_devices_v1 SET last_seen = ? WHERE id = ?', now, device.id);
-      return json({ connected: Boolean(device.fcm_json), name: device.name, listings: device.listings === 1, chains: device.chains === 1, error: device.last_error, checkedAt: now });
+      return json({ connected: Boolean(device.fcm_json), name: device.name, listings: device.listings === 1, chains: device.chains === 1, wallets: device.wallets === 1, error: device.last_error, checkedAt: now });
     }
     if (action === 'receipt' && request.method === 'POST') {
       const body = await request.json();
@@ -214,8 +220,8 @@ export async function handleNativeDevice(storage, env, request, now = Date.now()
       if (cursor && !/^[a-f0-9-]{36}$/.test(cursor)) throw nativeError('native_history_invalid');
       const fresh = url.searchParams.get('fresh') === '1';
       const policyReady = !fresh || !device.chains || nativeChainPolicyReady(await storage.get('chain-alert-config-v1'));
-      const filter = fresh ? ' AND a.expires_at > ? AND ((a.kind = \'listing\' AND ? = 1) OR (a.kind = \'chain\' AND ? = 1))' : '';
-      const rows = nativeRows(storage, 'SELECT a.id, a.kind, a.text, a.at, a.expires_at AS expiresAt FROM native_alerts_v1 a JOIN native_deliveries_v1 d ON a.id = d.alert_id WHERE d.device_id = ? AND (a.at < ? OR (a.at = ? AND a.id < ?))' + filter + ' ORDER BY a.at DESC, a.id DESC LIMIT 50', device.id, before, before, cursor, ...(fresh ? [now, device.listings, policyReady ? device.chains : 0] : []));
+      const filter = fresh ? ' AND a.expires_at > ? AND ((a.kind = \'listing\' AND ? = 1) OR (a.kind = \'chain\' AND ? = 1) OR (a.kind = \'wallet\' AND ? = 1))' : '';
+      const rows = nativeRows(storage, 'SELECT a.id, a.kind, a.text, a.at, a.expires_at AS expiresAt FROM native_alerts_v1 a JOIN native_deliveries_v1 d ON a.id = d.alert_id WHERE d.device_id = ? AND (a.at < ? OR (a.at = ? AND a.id < ?))' + filter + ' ORDER BY a.at DESC, a.id DESC LIMIT 50', device.id, before, before, cursor, ...(fresh ? [now, device.listings, policyReady ? device.chains : 0, device.wallets] : []));
       return json({ alerts: rows, nextBefore: rows.length === 50 ? rows.at(-1).at : null, nextBeforeId: rows.length === 50 ? rows.at(-1).id : null });
     }
     if (action === 'unlink' && request.method === 'POST') {
@@ -259,7 +265,7 @@ export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Dat
   storage.sql.exec('DELETE FROM native_deliveries_v1 WHERE alert_id IN (SELECT id FROM native_alerts_v1 WHERE at < ?)', now - 30 * 86400000);
   storage.sql.exec('DELETE FROM native_alerts_v1 WHERE at < ?', now - 30 * 86400000);
   storage.sql.exec('DELETE FROM native_receipts_v1 WHERE alert_id NOT IN (SELECT id FROM native_alerts_v1)');
-  const due = nativeRows(storage, 'SELECT d.alert_id, d.device_id FROM native_deliveries_v1 d JOIN native_devices_v1 v ON v.id = d.device_id JOIN native_alerts_v1 a ON a.id = d.alert_id WHERE d.sent_at = 0 AND d.next_at <= ? AND v.active = 1 AND v.fcm_json IS NOT NULL AND a.expires_at > ? ORDER BY CASE WHEN a.kind = \'listing\' THEN 0 ELSE 1 END, a.at LIMIT 8', now, now);
+  const due = nativeRows(storage, 'SELECT d.alert_id, d.device_id FROM native_deliveries_v1 d JOIN native_devices_v1 v ON v.id = d.device_id JOIN native_alerts_v1 a ON a.id = d.alert_id WHERE d.sent_at = 0 AND d.next_at <= ? AND v.active = 1 AND v.fcm_json IS NOT NULL AND a.expires_at > ? ORDER BY CASE WHEN a.kind = \'listing\' THEN 0 WHEN a.kind = \'wallet\' THEN 1 ELSE 2 END, a.at LIMIT 8', now, now);
   if (!due.length) return;
   const config = await storage.get(NATIVE_CONFIG);
   if (!config) return;
@@ -286,7 +292,8 @@ export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Dat
     if (!row) continue;
     try {
       const fcmToken = await nativeOpen(JSON.parse(row.fcm_json), env, item.device_id);
-      if (!nativeRows(storage, 'SELECT id FROM native_devices_v1 WHERE id = ? AND active = 1', item.device_id).length) continue;
+      const subscription = { listing: 'listings', chain: 'chains', wallet: 'wallets' }[row.kind];
+      if (!subscription || !nativeRows(storage, `SELECT v.id FROM native_devices_v1 v JOIN native_deliveries_v1 d ON d.device_id = v.id WHERE v.id = ? AND v.active = 1 AND v.${subscription} = 1 AND d.alert_id = ? AND d.sent_at = 0`, item.device_id, row.id).length) continue;
       if (row.kind === 'chain') {
         const policy = await storage.get('chain-alert-config-v1');
         if (!nativeChainPolicyReady(policy) || (policy.exposureRevision || '') !== row.exposureRevision) continue;

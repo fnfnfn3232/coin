@@ -65,6 +65,9 @@ public class VisualStyleTest {
     }
     private void screenshot(ActivityScenario<MainActivity> activity, String name) throws Exception {
         frame(activity); activity.onActivity(screen -> textFits(screen.getWindow().getDecorView()));
+        capture(name);
+    }
+    private void capture(String name) throws Exception {
         Bitmap image = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot(); assertNotNull(image);
         ContentValues values = new ContentValues(); values.put(MediaStore.Images.Media.DISPLAY_NAME, name + ".png");
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/png"); values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BlockscopeTests");
@@ -130,5 +133,24 @@ public class VisualStyleTest {
                 onView(withTagValue(is("update-check"))).perform(scrollTo()); screenshot(activity, "visual-narrow-updates");
             }
         } finally { shell("settings put system font_scale " + fontScale); shell("wm size " + restore); mode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM); new AlertPrefs(context()).clear(); }
+    }
+
+    @Test public void walletNoticeUsesDistinctReadableDetailInBothThemes() throws Exception {
+        Context context = context(); AlertPrefs prefs = new AlertPrefs(context); prefs.clear();
+        String id = "b02c7b89-c292-432c-90d3-588bb1db1628";
+        try {
+            for (int theme : new int[]{AppCompatDelegate.MODE_NIGHT_NO, AppCompatDelegate.MODE_NIGHT_YES}) {
+                mode(theme);
+                try (AlertStore store = new AlertStore(context)) {
+                    store.save(new AlertStore.Row(id, "wallet", "[테스트] 업비트 즉시 입출금 중단 공지\n알파(AAA) · 업비트 내부시총 약 5.7억원 · 수정됨\n화면 확인용 가상 예시 · 실제 공지 아님", System.currentTimeMillis()));
+                }
+                android.content.Intent intent = new android.content.Intent(context, MainActivity.class).putExtra("alertId", id);
+                try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(intent)) {
+                    onView(withTagValue(is("alert-kind-title"))).check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.withText(org.hamcrest.Matchers.containsString("입출금 중단"))));
+                    onView(withTagValue(is("alert-full-text"))).check((view, missing) -> { assertNull(missing); textFits(view.getRootView()); });
+                    capture("visual-wallet-detail-" + (theme == AppCompatDelegate.MODE_NIGHT_YES ? "night" : "day"));
+                }
+            }
+        } finally { mode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM); prefs.clear(); }
     }
 }

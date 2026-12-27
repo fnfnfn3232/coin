@@ -214,13 +214,13 @@ test("an incomplete public notice is retried even if the feed payload does not c
   await f.tick(2500); assert.equal(attempts, 2);
 });
 
-test("Upbit opens exactly one authenticated socket, subscribes only to trade announcements and never polls trading/private REST APIs", async () => {
+test("Upbit opens exactly one authenticated socket for trade and wallet announcements and never polls trading/private REST APIs", async () => {
   const f = await fastFixture();
   await manageUpbitNoticeKey(f.storage, f.env, "upbit-key", { accessKey: access, secretKey: secret });
   await f.monitor.sync(); await f.flush(); const socket = f.socket();
   assert.equal(socket.accepted, true); assert.equal(f.monitor.status().upbit.state, "connected");
   const subscription = JSON.parse(socket.sent[0]);
-  assert.deepEqual(subscription[1], { type: "announcement", categories: ["trade"], include_body: true }); assert.ok(socket.sent.includes("PING"));
+  assert.deepEqual(subscription[1], { type: "announcement", categories: ["trade", "wallet"], include_body: true }); assert.ok(socket.sent.includes("PING"));
   socket.message({ status: "UP" }); socket.message(streamItem()); await f.flush();
   assert.equal(f.deliveries.filter(row => row.source === "upbit" && row.transport !== "fast_poll").length, 1);
   await f.tick(2000); assert.equal(f.requests.filter(row => row.url.includes("websocket")).length, 1);
@@ -237,6 +237,19 @@ test("auth failure is explicit and reconnects conservatively; bad encryption can
   await f.tick(2000); assert.equal(f.requests.filter(row => row.url.includes("websocket")).length, 1);
   f.monitor.stop(); f.env.SESSION_SECRET = "changed-secret"; await f.monitor.sync(); await f.flush();
   assert.equal(f.monitor.status().upbit.error, "upbit_key_unavailable"); assert.equal(f.requests.filter(row => row.url.includes("websocket")).length, 1);
+});
+
+test('wallet announcements share the official socket; unrelated categories never reach delivery', async () => {
+  const f = await fastFixture({ pollBithumb: false });
+  await manageUpbitNoticeKey(f.storage, f.env, 'upbit-key', { accessKey: access, secretKey: secret });
+  await f.monitor.sync(); await f.flush();
+  f.socket().message({ ...streamItem(), category: 'wallet', title: '알파(AAA) 입출금 일시 중단 안내', body: '중단 기간 : 공지사항 등록 시점 ~ 안정성 확인 후 재개' });
+  f.socket().message({ ...streamItem(), category: 'service' }); await f.flush();
+  const rows = f.deliveries.filter(row => row.transport !== 'fast_poll');
+  assert.equal(rows.length, 1); assert.match(rows[0].rows[0].title, /입출금/);
+  assert.equal(f.requests.filter(row => /bithumb/.test(row.url)).length, 0);
+  assert.ok(f.upbitRequests.every(url => new URL(url).searchParams.get('category') === 'all'));
+  f.monitor.stop();
 });
 
 test("a restart reuses canonical notice IDs; Upbit REST and WebSocket cannot produce two different incident identities", async () => {

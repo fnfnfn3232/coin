@@ -208,7 +208,7 @@ public final class MainActivity extends AppCompatActivity {
     private void renderAlerts() {
         heading("알림 내역");
         ChipGroup group = new ChipGroup(this); group.setSingleSelection(true); group.setSelectionRequired(true);
-        String[] labels = {"전체", "상장", "체인 중단"}, values = {"", "listing", "chain"};
+        String[] labels = {"전체", "상장", "체인 중단", "입출금 중단"}, values = {"", "listing", "chain", "wallet"};
         for (int i = 0; i < labels.length; i++) {
             final String value = values[i]; Chip chip = new Chip(this); chip.setId(View.generateViewId()); chip.setText(labels[i]); chip.setTextSize(13);
             chip.setCheckable(true); chip.setChecked(filter.equals(value)); chip.setCheckedIconVisible(false); chip.setChipCornerRadius(dp(6)); chip.setChipStrokeWidth(dp(1));
@@ -253,6 +253,7 @@ public final class MainActivity extends AppCompatActivity {
         label("서버 연결", prefs.token().isEmpty() ? "연결 안 됨" : serverStatus == null ? "등록 확인 필요" : serverStatus.optBoolean("connected") ? "푸시 토큰 등록됨" : "푸시 토큰 등록 대기");
         label("휴대폰 알림", AlertNotifications.allowed(this) ? "허용됨" : "알림 허용 필요");
         label("상장 알림", prefs.enabled("listings") ? "수신" : "중지"); label("체인 중단 알림", prefs.enabled("chains") ? "수신" : "중지");
+        label("업비트 입출금 중단 알림", prefs.enabled("wallets") ? "수신" : "중지");
         heading("최근 알림");
         label("마지막 자료 동기화", time(prefs.lastSync()));
         label("마지막 실제 푸시 수신", time(prefs.lastPushAt()));
@@ -261,6 +262,7 @@ public final class MainActivity extends AppCompatActivity {
         heading("화면 표시");
         label("상장 알림 채널", channelEnabled(AlertNotifications.LISTINGS) ? "켜짐" : "꺼짐");
         label("체인 알림 채널", channelEnabled(AlertNotifications.CHAINS) ? "켜짐" : "꺼짐");
+        label("입출금 중단 알림 채널", channelEnabled(AlertNotifications.WALLETS) ? "켜짐" : "꺼짐");
         label("잠금화면 큰 알림", LockAlerts.status(this));
         label("마지막 화면 권한 점검", time(prefs.displayHealthCheckedAt()));
         label("권한 경고 게시 상태", DisplayHealth.resultText(prefs.displayWarningResult()));
@@ -291,7 +293,7 @@ public final class MainActivity extends AppCompatActivity {
         control.setTextColor(color(R.color.ink)); control.setTextSize(15); control.setMinHeight(dp(54)); control.setPadding(dp(2), dp(8), dp(2), dp(8)); control.setSingleLine(false); control.setUseMaterialThemeColors(true);
     }
     private void renderSettings() {
-        heading("알림 설정"); toggle("업비트 원화 상장", "listings", true); toggle("체인 중단 감지", "chains", true); toggle("잠금 화면에 내용 표시", "preview", false);
+        heading("알림 설정"); toggle("업비트 원화 상장", "listings", true); toggle("체인 중단 감지", "chains", true); toggle("업비트 즉시 입출금 중단", "wallets", true); toggle("잠금 화면에 내용 표시", "preview", false);
         heading("잠금·화면 꺼짐 알림");
         SwitchMaterial locked = new SwitchMaterial(this); locked.setText("잠금·화면 꺼짐에도 큰 알림"); styleToggle(locked); locked.setChecked(prefs.lockPopupEnabled());
         locked.setOnCheckedChangeListener((button, checked) -> {
