@@ -330,6 +330,11 @@ public final class MainActivity extends AppCompatActivity {
         addCommand("백그라운드 데이터 설정", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, Uri.parse("package:" + getPackageName()))));
         if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
         else addCommand("기기 연결 해제", android.R.drawable.ic_menu_close_clear_cancel, this::unlink);
+        heading("거래소 앱 연결");
+        for (ExchangeTradeLinks.Target target : ExchangeTradeLinks.targets("BTC", "바이낸스(USDT) · 게이트아이오(USDT)")) {
+            label(target.label, ExchangeTradeLinks.status(this, target));
+            addCommand(target.label + " BTC/USDT 열기", R.drawable.ui_link, () -> ExchangeTradeLinks.open(this, target, () -> { }));
+        }
         addCommand("저장된 알림 지우기", android.R.drawable.ic_menu_delete, () -> new MaterialAlertDialogBuilder(this).setTitle("알림 내역을 지울까요?").setMessage("휴대폰에 저장된 내역만 지워집니다.").setNegativeButton("취소", null).setPositiveButton("지우기", (dialog, which) -> { try (AlertStore store = new AlertStore(this)) { store.clear(); } PopupSession.clear(this); render(); }).show());
         heading("앱 업데이트");
         label("현재 설치 버전", BuildConfig.VERSION_NAME);
@@ -439,7 +444,8 @@ public final class MainActivity extends AppCompatActivity {
             + "\n전체화면 요청: " + time(prefs.fullScreenAttemptAt()) + " / " + prefs.fullScreenResult()
             + "\n큰 창 활성화: " + time(prefs.lockWindowActivatedAt())
             + "\n화면 권한 점검: " + time(prefs.displayHealthCheckedAt()) + " / " + DisplayHealth.inspect(this).code
-            + "\n권한 경고 게시: " + prefs.displayWarningResult() + AppInstaller.diagnostics(this);
+            + "\n권한 경고 게시: " + prefs.displayWarningResult() + AppInstaller.diagnostics(this)
+            + "\n거래소 앱 연결\n" + ExchangeTradeLinks.diagnostics(this);
         getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("블록스코프 표시 진단", report));
         feedback("표시 진단을 복사했습니다. 인증정보와 알림 본문은 포함하지 않습니다.", false);
     }

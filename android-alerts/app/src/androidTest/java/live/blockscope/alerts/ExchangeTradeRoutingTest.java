@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.text.Spanned;
 import android.text.style.ClickableSpan;
 import android.widget.TextView;
@@ -30,16 +31,49 @@ public class ExchangeTradeRoutingTest {
     private Context context() { return InstrumentationRegistry.getInstrumentation().getTargetContext(); }
     @Test public void allLaunchAttemptsRemainBoundToTheSelectedExchangeApp() {
         for (ExchangeTradeLinks.Target target : ExchangeTradeLinks.targets("DIA", "바이낸스(USDT) · 게이트아이오(USDT)")) {
-            CapturingContext captured = new CapturingContext(context(), 1);
-            assertTrue(ExchangeTradeLinks.launch(captured, target)); assertEquals(2, captured.attempts.size());
+            CapturingContext captured = new CapturingContext(context(), target.routes.size() - 1);
+            assertTrue(ExchangeTradeLinks.launch(captured, target)); assertEquals(target.routes.size(), captured.attempts.size());
             for (Intent attempt : captured.attempts) {
                 assertEquals(target.packageName, attempt.getPackage()); assertEquals(Intent.ACTION_VIEW, attempt.getAction());
                 assertTrue(attempt.getCategories().contains(Intent.CATEGORY_BROWSABLE));
-                assertEquals("https", attempt.getData().getScheme()); assertTrue(attempt.getData().getPath().endsWith("/trade/DIA_USDT"));
+                if (target.packageName.equals("com.binance.dev")) {
+                    assertEquals("bnc", attempt.getData().getScheme()); assertEquals("app.binance.com", attempt.getData().getHost());
+                    assertEquals("/trade/trade", attempt.getData().getPath()); assertEquals("spot", attempt.getData().getQueryParameter("at"));
+                    assertEquals("diausdt", attempt.getData().getQueryParameter("symbol"));
+                    assertEquals(java.util.Set.of("at", "symbol"), attempt.getData().getQueryParameterNames());
+                } else {
+                    assertEquals("https", attempt.getData().getScheme());
+                    assertTrue(java.util.Set.of("gate.com", "gate.io").contains(attempt.getData().getHost()));
+                    assertEquals("/trade/DIA_USDT", attempt.getData().getPath()); assertNull(attempt.getData().getQuery());
+                }
                 assertNotEquals(0, attempt.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK);
                 assertNull(attempt.getExtras()); assertNull(attempt.getSelector()); assertNull(attempt.getClipData());
             }
         }
+    }
+    @Test public void gateRoutesMatchTheOfficialAndroidManifestAndRejectTheOldWwwHosts() throws Exception {
+        IntentFilter official = new IntentFilter(Intent.ACTION_VIEW);
+        official.addCategory(Intent.CATEGORY_DEFAULT); official.addCategory(Intent.CATEGORY_BROWSABLE);
+        official.addDataScheme("https"); official.addDataAuthority("gate.com", null); official.addDataAuthority("gate.io", null);
+        ExchangeTradeLinks.Target target = ExchangeTradeLinks.targets("GUN", "게이트아이오(USDT)").get(0);
+        for (String route : target.routes) {
+            android.net.Uri uri = ExchangeTradeLinks.intent(target, route).getData();
+            assertTrue("Registered Gate app-link hosts must match the generated market URL", official.matchData(null, uri.getScheme(), uri) >= 0);
+        }
+        for (String host : new String[]{"www.gate.com", "www.gate.io"}) {
+            android.net.Uri old = android.net.Uri.parse("https://" + host + "/trade/GUN_USDT");
+            assertTrue("Regression: prefixing www makes the installed-app intent unresolvable", official.matchData(null, "https", old) < 0);
+        }
+    }
+    @Test public void symbolsAndListingLabelsCannotCreateOrdersOrArbitraryAppLinks() {
+        for (String symbol : new String[]{"BTC/USDT", "DIA?side=BUY", "BTC#x", "../BTC", "", "\u0130"})
+            assertTrue(ExchangeTradeLinks.targets(symbol, "바이낸스(USDT) · 게이트아이오(USDT)").isEmpty());
+        assertTrue(ExchangeTradeLinks.targets("DIA", "바이낸스(선물) · 게이트아이오(BTC)").isEmpty());
+        assertTrue(ExchangeTradeLinks.targets("DIA", "코인베이스(USD)").isEmpty());
+        ExchangeTradeLinks.Target target = ExchangeTradeLinks.targets("1000WHY", "바이낸스(USDT)").get(0);
+        assertEquals("1000whyusdt", ExchangeTradeLinks.intent(target, target.routes.get(0)).getData().getQueryParameter("symbol"));
+        assertThrows(IllegalArgumentException.class, () -> ExchangeTradeLinks.intent(target, "bnc://app.binance.com/trade/trade?at=futures&symbol=diausdt"));
+        assertThrows(IllegalArgumentException.class, () -> ExchangeTradeLinks.intent(target, "bnc://app.binance.com/trade/trade?at=spot&symbol=diausdt&action=BUY"));
     }
     @Test public void absentAppsNeverLaunchBrowserStoreChooserOrUnrestrictedIntent() {
         ExchangeTradeLinks.Target target = ExchangeTradeLinks.targets("GUN", "게이트아이오(USDT)").get(0);
@@ -65,7 +99,7 @@ public class ExchangeTradeRoutingTest {
                 Spanned gunText = (Spanned) gun.getText(); ClickableSpan[] gunLinks = gunText.getSpans(0, gunText.length(), ClickableSpan.class);
                 assertEquals(1, gunLinks.length); gunLinks[0].onClick(gun);
                 assertEquals(3, closed[0]); assertEquals(3, captured.attempts.size());
-                assertTrue(captured.attempts.get(0).getData().getPath().endsWith("DIA_USDT"));
+                assertEquals("diausdt", captured.attempts.get(0).getData().getQueryParameter("symbol"));
                 assertTrue(captured.attempts.get(2).getData().getPath().endsWith("GUN_USDT"));
                 assertEquals(raw, ((TextView) detail.findViewWithTag("alert-full-text")).getText().toString());
                 assertFalse(prefs.largePopupEnabled()); assertFalse(prefs.lockPopupEnabled());
