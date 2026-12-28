@@ -14,7 +14,15 @@ public class ExchangeTradeLinksTest {
         for (ExchangeTradeLinks.Target target : links) {
             assertEquals("DIA/USDT", target.pair);
             assertTrue(exchanges.substring(target.start, target.end).startsWith(target.label + "(USDT"));
-            for (String route : target.routes) { assertTrue(route.contains("/trade/DIA_USDT")); assertFalse(route.contains("futures")); }
+            if (target.packageName.equals("com.binance.dev")) {
+                assertEquals(java.util.Collections.singletonList("bnc://app.binance.com/trade/trade?at=spot&symbol=diausdt"), target.routes);
+            } else {
+                assertEquals(java.util.Arrays.asList("https://gate.com/trade/DIA_USDT", "https://gate.io/trade/DIA_USDT"), target.routes);
+            }
+            for (String route : target.routes) {
+                assertFalse(route.contains("futures"));
+                assertFalse(route.contains("action=BUY"));
+            }
         }
     }
     @Test public void invalidSymbolsAndOtherMarketsNeverProduceTradeRoutes() {
