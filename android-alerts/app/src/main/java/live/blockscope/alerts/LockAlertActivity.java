@@ -29,7 +29,7 @@ public final class LockAlertActivity extends AppCompatActivity {
             if ((BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED").equals(intent.getAction())) {
                 String id = intent.getStringExtra("alertId"); long expiry = intent.getLongExtra("expiresAt", 0);
                 if (id == null || row != null && row.id.equals(id) || expiry <= System.currentTimeMillis()) return;
-                Intent next = LockAlerts.intent(context, id, expiry);
+                Intent next = new Intent(getIntent()).putExtra("alertId", id).putExtra("expiresAt", expiry);
                 if (read(next)) { setIntent(next); configureWindow(true); render(); }
                 return;
             }
