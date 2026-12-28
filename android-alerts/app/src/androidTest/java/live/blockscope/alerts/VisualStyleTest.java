@@ -24,6 +24,8 @@ import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.scrollTo;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withTagValue;
+import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.*;
 
@@ -119,6 +121,7 @@ public class VisualStyleTest {
                     onView(withId(R.id.nav_status)).perform(click()); screenshot(activity, "visual-status-" + suffix);
                     onView(withId(R.id.nav_settings)).perform(click()); screenshot(activity, "visual-settings-" + suffix);
                     popupScreenshot(suffix);
+                    onView(withText("게이트아이오 BTC/USDT 열기")).perform(scrollTo()); screenshot(activity, "visual-exchange-links-" + suffix);
                     onView(withTagValue(is("update-check"))).perform(scrollTo()); screenshot(activity, "visual-updates-" + suffix);
                 }
                 assertFalse(prefs.lockPopupEnabled()); assertFalse(prefs.largePopupEnabled()); assertTrue(prefs.enabled("listings")); assertTrue(prefs.enabled("chains"));
@@ -142,6 +145,7 @@ public class VisualStyleTest {
                 example(); activity.recreate(); screenshot(activity, "visual-narrow-record");
                 onView(withId(R.id.nav_settings)).perform(click()); screenshot(activity, "visual-narrow-settings");
                 popupScreenshot("narrow");
+                onView(withText("게이트아이오 BTC/USDT 열기")).perform(scrollTo()); screenshot(activity, "visual-narrow-exchange-links");
                 onView(withTagValue(is("update-check"))).perform(scrollTo()); screenshot(activity, "visual-narrow-updates");
             }
         } finally { shell("settings put system font_scale " + fontScale); shell("wm size " + restore); mode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM); new AlertPrefs(context()).clear(); }
@@ -158,8 +162,8 @@ public class VisualStyleTest {
                 }
                 android.content.Intent intent = new android.content.Intent(context, MainActivity.class).putExtra("alertId", id);
                 try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(intent)) {
-                    onView(withTagValue(is("alert-kind-title"))).check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.withText(org.hamcrest.Matchers.containsString("입출금 중단"))));
-                    onView(withTagValue(is("alert-full-text"))).check((view, missing) -> { assertNull(missing); textFits(view.getRootView()); });
+                    onView(withTagValue(is("alert-kind-title"))).inRoot(isDialog()).check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.withText(org.hamcrest.Matchers.containsString("입출금 중단"))));
+                    onView(withTagValue(is("alert-full-text"))).inRoot(isDialog()).check((view, missing) -> { assertNull(missing); textFits(view.getRootView()); });
                     capture("visual-wallet-detail-" + (theme == AppCompatDelegate.MODE_NIGHT_YES ? "night" : "day"));
                 }
             }
