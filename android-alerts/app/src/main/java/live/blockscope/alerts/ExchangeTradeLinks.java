@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -26,7 +27,7 @@ final class ExchangeTradeLinks {
             label = match.group(1); pair = symbol + "/USDT"; start = match.start(); end = match.end();
             boolean binance = label.equals("바이낸스");
             packageName = binance ? "com.binance.dev" : "com.gateio.gateio";
-            routes = binance ? List.of("bnc://app.binance.com/trade/trade?at=spot&symbol=" + symbol.toLowerCase(Locale.ROOT) + "usdt")
+            routes = binance ? Collections.singletonList("bnc://app.binance.com/trade/trade?at=spot&symbol=" + symbol.toLowerCase(Locale.ROOT) + "usdt")
                 : Arrays.asList("https://gate.com/trade/" + symbol + "_USDT", "https://gate.io/trade/" + symbol + "_USDT");
         }
     }
