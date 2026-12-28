@@ -37,6 +37,9 @@ final class AlertDetailLayout extends LinearLayout {
         button.setOnClickListener(view -> click.run()); return button;
     }
     AlertDetailLayout(Context context, AlertStore.Row row, boolean overlay, int index, int count, Runnable close, Runnable previous, Runnable next, Runnable open) {
+        this(context, row, overlay, index, count, close, previous, next, open, close);
+    }
+    AlertDetailLayout(Context context, AlertStore.Row row, boolean overlay, int index, int count, Runnable close, Runnable previous, Runnable next, Runnable open, Runnable externalOpened) {
         super(context); setOrientation(VERTICAL);
         boolean test = row.isTest(), listing = row.kind.equals("listing");
         int emphasis = test ? R.color.test_ink : listing ? R.color.live_ink : R.color.danger;
@@ -65,7 +68,7 @@ final class AlertDetailLayout extends LinearLayout {
             if (listing) {
                 SpannableString links = new SpannableString(asset.exchanges);
                 for (ExchangeTradeLinks.Target target : ExchangeTradeLinks.targets(asset.symbol, asset.exchanges)) links.setSpan(new ClickableSpan() {
-                    @Override public void onClick(View widget) { ExchangeTradeLinks.open(context, target, close); }
+                    @Override public void onClick(View widget) { ExchangeTradeLinks.open(context, target, externalOpened); }
                     @Override public void updateDrawState(TextPaint paint) { paint.setColor(color(R.color.accent)); paint.setUnderlineText(true); }
                 }, target.start, target.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 exchanges.setText(links); exchanges.setMovementMethod(LinkMovementMethod.getInstance());

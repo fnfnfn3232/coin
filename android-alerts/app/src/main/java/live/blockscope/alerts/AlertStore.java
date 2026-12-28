@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class AlertStore extends SQLiteOpenHelper {
+    private final Context context;
     static final class Row {
         final String id, kind, text; final long at;
         Row(String id, String kind, String text, long at) { this.id = id; this.kind = kind; this.text = text; this.at = at; }
@@ -18,7 +19,7 @@ final class AlertStore extends SQLiteOpenHelper {
             return isTest() ? "[테스트] " + title : "\u2726 " + title + " \u2726";
         }
     }
-    AlertStore(Context context) { super(context, "alerts.db", null, 3); }
+    AlertStore(Context context) { super(context, "alerts.db", null, 3); this.context = context.getApplicationContext(); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE alerts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)");
         createPushClaims(db);
@@ -44,7 +45,7 @@ final class AlertStore extends SQLiteOpenHelper {
         if (!valid(row)) return false;
         ContentValues values = new ContentValues(); values.put("id", row.id); values.put("kind", row.kind); values.put("body", row.text); values.put("at", row.at);
         boolean inserted = getWritableDatabase().insertWithOnConflict("alerts", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1;
-        getWritableDatabase().execSQL("DELETE FROM alerts WHERE id NOT IN (SELECT id FROM alerts ORDER BY at DESC LIMIT 1000) AND id NOT IN (SELECT id FROM push_claims WHERE state = 'pending' AND expires_at > ?)", new Object[]{System.currentTimeMillis()});
+        getWritableDatabase().execSQL("DELETE FROM alerts WHERE id NOT IN (SELECT id FROM alerts ORDER BY at DESC LIMIT 1000) AND id NOT IN (SELECT id FROM push_claims WHERE state = 'pending' AND expires_at > ?) AND id <> ?", new Object[]{System.currentTimeMillis(), new AlertPrefs(context).popupId()});
         return inserted;
     }
     synchronized boolean claimPush(Row row) {

@@ -72,6 +72,9 @@ public final class MainActivity extends AppCompatActivity {
     private androidx.appcompat.app.AlertDialog updateDialog, displayHealthDialog;
     private LinearLayout displayHealthBanner; private boolean openDisplayHealth;
     private boolean awaitInstallConfirmation;
+    private boolean[] popupPreserve;
+    private final android.os.Handler popupTimer = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable popupTimeout = () -> { if (alertDialog != null) alertDialog.dismiss(); };
     private final BroadcastReceiver incoming = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) {
         if (AppInstaller.ACTION.equals(intent.getAction())) { renderUpdate(); continueInstallation(); return; }
         if (DisplayHealth.ACTION.equals(intent.getAction())) { refreshDisplayHealth(); maybePromptDisplayHealth(); return; }
@@ -125,13 +128,13 @@ public final class MainActivity extends AppCompatActivity {
             updateWork = next; updateRequested = false; renderUpdate();
         });
     }
-    @Override protected void onResume() { super.onResume(); resumed = true; AppInstaller.reconcile(this); render(); continueInstallation(); DisplayHealthWorker.schedule(this); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && UpdateTiming.due(System.currentTimeMillis(), lastRefresh, 30000)) refresh(); maybePromptDisplayHealth(); maybePromptUpdate(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; AppInstaller.reconcile(this); render(); restorePopup(); continueInstallation(); DisplayHealthWorker.schedule(this); UpdateWorker.schedule(this); if (!prefs.token().isEmpty() && UpdateTiming.due(System.currentTimeMillis(), lastRefresh, 30000)) refresh(); maybePromptDisplayHealth(); maybePromptUpdate(); }
     @Override protected void onPause() { resumed = false; super.onPause(); }
     @Override protected void onStart() { super.onStart(); IntentFilter filter = new IntentFilter(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED"); filter.addAction(UpdateWorker.ACTION); filter.addAction(DisplayHealth.ACTION); filter.addAction(AppInstaller.ACTION); ContextCompat.registerReceiver(this, incoming, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
-    @Override protected void onStop() { unregisterReceiver(incoming); super.onStop(); }
+    @Override protected void onStop() { if (!isChangingConfigurations()) leaveAlert(); unregisterReceiver(incoming); super.onStop(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); openIntent(intent); }
     @Override protected void onSaveInstanceState(@NonNull Bundle state) { state.putInt("selected", selected); state.putString("filter", filter); state.putBoolean("manualUpdatePrompt", manualUpdatePrompt); state.putLong("manualUpdateCompletion", manualUpdateAfter); super.onSaveInstanceState(state); }
-    @Override protected void onDestroy() { resumed = false; if (displayHealthDialog != null) displayHealthDialog.dismiss(); if (updateDialog != null) updateDialog.dismiss(); if (alertDialog != null) alertDialog.dismiss(); network.shutdown(); files.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() { resumed = false; popupTimer.removeCallbacksAndMessages(null); if (displayHealthDialog != null) displayHealthDialog.dismiss(); if (updateDialog != null) updateDialog.dismiss(); if (alertDialog != null) { if (isChangingConfigurations() && popupPreserve != null) popupPreserve[0] = true; alertDialog.dismiss(); } network.shutdown(); files.shutdown(); super.onDestroy(); }
     private void openIntent(Intent intent) {
         if (intent == null) return;
         try {
@@ -139,7 +142,7 @@ public final class MainActivity extends AppCompatActivity {
         if (intent.getBooleanExtra("openDisplayHealth", false)) { intent.removeExtra("openDisplayHealth"); selected = SETTINGS; openDisplayHealth = true; render(); maybePromptDisplayHealth(); return; }
         if (intent.getBooleanExtra("openUpdate", false)) { intent.removeExtra("openUpdate"); selected = SETTINGS; manualUpdatePrompt = true; manualUpdateAfter = 0; renderUpdate(); return; }
         String id = intent.getStringExtra("alertId");
-        if (id != null && !id.equals(openedAlert)) try (AlertStore store = new AlertStore(this)) { AlertStore.Row row = store.find(id); if (row != null) { openedAlert = id; detail(row); } }
+        if (id != null) { intent.removeExtra("alertId"); if (!id.equals(openedAlert)) try (AlertStore store = new AlertStore(this)) { AlertStore.Row row = store.find(id); if (row != null) detail(row); } }
         } catch (RuntimeException error) { feedback("알림 링크를 열지 못했습니다. 저장된 알림은 유지됩니다.", true); }
     }
     private TextView text(String value, int size, int tint, boolean strong) {
@@ -294,12 +297,15 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void renderSettings() {
         heading("알림 설정"); toggle("업비트 원화 상장", "listings", true); toggle("체인 중단 감지", "chains", true); toggle("업비트 즉시 입출금 중단", "wallets", true); toggle("잠금 화면에 내용 표시", "preview", false);
+        heading("알림창");
+        label("현재 표시 방식", (prefs.popupAutoClose() ? "자동 종료 · " : "수동 종료 · ") + PopupSession.LABELS[prefs.popupMode()]);
+        MaterialButton popupSettings = command("알림창 동작 선택", android.R.drawable.ic_menu_preferences, this::popupOptions); popupSettings.setTag("popup-policy"); content.addView(popupSettings);
         heading("잠금·화면 꺼짐 알림");
         SwitchMaterial locked = new SwitchMaterial(this); locked.setText("잠금·화면 꺼짐에도 큰 알림"); styleToggle(locked); locked.setChecked(prefs.lockPopupEnabled());
         locked.setOnCheckedChangeListener((button, checked) -> {
             if (!checked) { prefs.lockPopupEnabled(false); DisplayHealthWorker.schedule(this); refreshDisplayHealth(); return; }
             new MaterialAlertDialogBuilder(this).setTitle("잠금화면에 큰 알림을 표시할까요?")
-                .setMessage("잠금 상태에서도 코인명·시총·해외거래소와 공지 내용이 누구에게나 보입니다. 화면은 최대 1분 동안 표시됩니다. 휴대폰 잠금은 해제하지 않습니다.")
+                .setMessage("잠금 상태에서도 코인명·시총·해외거래소와 공지 내용이 누구에게나 보입니다. 알림창 유지 설정이 적용되며, 휴대폰 잠금은 해제하지 않습니다.")
                 .setNegativeButton("취소", (dialog, which) -> locked.setChecked(false))
                 .setOnCancelListener(dialog -> locked.setChecked(false))
                 .setPositiveButton("허용", (dialog, which) -> { prefs.lockPopupEnabled(true); DisplayHealthWorker.schedule(this); refreshDisplayHealth(); lockPermission(); }).show();
@@ -324,7 +330,7 @@ public final class MainActivity extends AppCompatActivity {
         addCommand("백그라운드 데이터 설정", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, Uri.parse("package:" + getPackageName()))));
         if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
         else addCommand("기기 연결 해제", android.R.drawable.ic_menu_close_clear_cancel, this::unlink);
-        addCommand("저장된 알림 지우기", android.R.drawable.ic_menu_delete, () -> new MaterialAlertDialogBuilder(this).setTitle("알림 내역을 지울까요?").setMessage("휴대폰에 저장된 내역만 지워집니다.").setNegativeButton("취소", null).setPositiveButton("지우기", (dialog, which) -> { try (AlertStore store = new AlertStore(this)) { store.clear(); } render(); }).show());
+        addCommand("저장된 알림 지우기", android.R.drawable.ic_menu_delete, () -> new MaterialAlertDialogBuilder(this).setTitle("알림 내역을 지울까요?").setMessage("휴대폰에 저장된 내역만 지워집니다.").setNegativeButton("취소", null).setPositiveButton("지우기", (dialog, which) -> { try (AlertStore store = new AlertStore(this)) { store.clear(); } PopupSession.clear(this); render(); }).show());
         heading("앱 업데이트");
         label("현재 설치 버전", BuildConfig.VERSION_NAME);
         toggle("앱 업데이트 자동 확인", "updates", false);
@@ -505,16 +511,48 @@ public final class MainActivity extends AppCompatActivity {
             });
         }).show();
     }
+    private void popupOptions() {
+        PopupOptionsDialog.show(this, () -> {
+            render();
+            if (prefs.popupMode() == PopupSession.PIN && (!prefs.largePopupEnabled() || !Settings.canDrawOverlays(this)))
+                new MaterialAlertDialogBuilder(this).setTitle("화면 위 표시 사용")
+                    .setMessage("다른 화면에서도 알림창을 유지하려면 큰 팝업과 다른 앱 위에 표시 권한이 필요합니다. 허용 전에는 앱 복귀 시 알림창을 복원합니다.")
+                    .setNegativeButton("나중에", null).setPositiveButton("표시 설정", (dialog, which) -> { prefs.largePopupEnabled(true); if (!Settings.canDrawOverlays(this)) overlayPermission(); else render(); }).show();
+        });
+    }
+    private void parkAlert() {
+        popupTimer.removeCallbacks(popupTimeout);
+        if (alertDialog != null) { if (popupPreserve != null) popupPreserve[0] = true; alertDialog.dismiss(); }
+    }
+    private void leaveAlert() {
+        if (alertDialog == null || openedAlert == null) return;
+        if (prefs.popupMode() == PopupSession.CLOSE) { alertDialog.dismiss(); return; }
+        if (prefs.popupMode() == PopupSession.PIN) AlertOverlayService.requestRetained(this, openedAlert);
+        parkAlert();
+    }
+    private void restorePopup() {
+        if (alertDialog != null || AlertOverlayService.isShowing()) return;
+        String id = prefs.popupId(); if (id.isEmpty()) return;
+        if (!PopupSession.held(prefs, id, System.currentTimeMillis())) { prefs.forgetPopup(id); return; }
+        try (AlertStore store = new AlertStore(this)) {
+            AlertStore.Row row = store.find(id);
+            if (row != null && prefs.enabled(AlertKinds.subscription(row.kind))) detail(row); else prefs.forgetPopup(id);
+        }
+    }
     private void detail(AlertStore.Row row) {
-        if (alertDialog != null) alertDialog.dismiss(); openedAlert = row.id;
+        parkAlert(); openedAlert = row.id;
+        stopService(new Intent(this, AlertOverlayService.class));
+        boolean[] preserve = {false}; popupPreserve = preserve;
         AppCompatDialog dialog = new AppCompatDialog(this, R.style.Theme_Blockscope_AlertDialog); dialog.supportRequestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         AlertDetailLayout body = new AlertDetailLayout(this, row, false, 0, 1, dialog::dismiss, () -> {}, () -> {},
-            () -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://fnfnfn3232.github.io/coin/"))));
+            () -> { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://fnfnfn3232.github.io/coin/"))); leaveAlert(); }, this::leaveAlert);
         ViewCompat.setOnApplyWindowInsetsListener(body, (view, insets) -> { Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets; });
-        dialog.setContentView(body); dialog.show();
+        dialog.setContentView(body); dialog.setCanceledOnTouchOutside(false); dialog.show();
         if (dialog.getWindow() != null) { dialog.getWindow().setBackgroundDrawableResource(R.color.surface); dialog.getWindow().setLayout(-1, -1); }
         alertDialog = dialog;
-        dialog.setOnDismissListener(ignored -> { if (alertDialog == dialog) { alertDialog = null; openedAlert = null; if (!isFinishing() && !isDestroyed()) maybePromptUpdate(); } });
+        long until = PopupSession.remember(this, row.id, System.currentTimeMillis() + 180000, 180000);
+        if (until > 0) popupTimer.postDelayed(popupTimeout, Math.max(0, until - System.currentTimeMillis()));
+        dialog.setOnDismissListener(ignored -> { if (alertDialog == dialog) { popupTimer.removeCallbacks(popupTimeout); if (!preserve[0]) prefs.forgetPopup(row.id); alertDialog = null; openedAlert = null; if (!isFinishing() && !isDestroyed()) maybePromptUpdate(); } });
     }
     private void installUpdate() {
         if (installing) return;

@@ -75,6 +75,16 @@ public class VisualStyleTest {
         try (java.io.OutputStream output = context().getContentResolver().openOutputStream(uri)) { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, output)); }
         finally { image.recycle(); }
     }
+    private void popupScreenshot(String suffix) throws Exception {
+        onView(withTagValue(is("popup-policy"))).perform(scrollTo(), click());
+        onView(withTagValue(is("popup-mode-2"))).perform(scrollTo(), click());
+        onView(withTagValue(is("popup-mode-2"))).check((view, missing) -> { assertNull(missing); textFits(view.getRootView()); });
+        capture("visual-popup-choices-" + suffix);
+        onView(withTagValue(is("popup-auto-close"))).perform(scrollTo());
+        capture("visual-popup-timer-" + suffix);
+        onView(withId(android.R.id.button2)).perform(click());
+        assertTrue("A screenshot draft must not change the saved auto-close policy", new AlertPrefs(context()).popupAutoClose());
+    }
     @Test public void packagedLauncherMarkHasTransparentBackgroundAndBlueSquares() throws Exception {
         Drawable icon = context().getPackageManager().getApplicationIcon(context().getPackageName());
         Bitmap bitmap = Bitmap.createBitmap(216, 216, Bitmap.Config.ARGB_8888);
@@ -108,6 +118,7 @@ public class VisualStyleTest {
                     example(); activity.recreate(); screenshot(activity, "visual-alerts-record-" + suffix);
                     onView(withId(R.id.nav_status)).perform(click()); screenshot(activity, "visual-status-" + suffix);
                     onView(withId(R.id.nav_settings)).perform(click()); screenshot(activity, "visual-settings-" + suffix);
+                    popupScreenshot(suffix);
                     onView(withTagValue(is("update-check"))).perform(scrollTo()); screenshot(activity, "visual-updates-" + suffix);
                 }
                 assertFalse(prefs.lockPopupEnabled()); assertFalse(prefs.largePopupEnabled()); assertTrue(prefs.enabled("listings")); assertTrue(prefs.enabled("chains"));
@@ -130,6 +141,7 @@ public class VisualStyleTest {
                 screenshot(activity, "visual-narrow-alerts");
                 example(); activity.recreate(); screenshot(activity, "visual-narrow-record");
                 onView(withId(R.id.nav_settings)).perform(click()); screenshot(activity, "visual-narrow-settings");
+                popupScreenshot("narrow");
                 onView(withTagValue(is("update-check"))).perform(scrollTo()); screenshot(activity, "visual-narrow-updates");
             }
         } finally { shell("settings put system font_scale " + fontScale); shell("wm size " + restore); mode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM); new AlertPrefs(context()).clear(); }

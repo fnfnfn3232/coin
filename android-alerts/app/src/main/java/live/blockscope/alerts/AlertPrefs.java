@@ -48,6 +48,13 @@ final class AlertPrefs {
     void largePopupEnabled(boolean value) { prefs.edit().putBoolean("largePopup", value).apply(); }
     boolean lockPopupEnabled() { return prefs.getBoolean("lockPopup", false); }
     void lockPopupEnabled(boolean value) { prefs.edit().putBoolean("lockPopup", value).apply(); }
+    int popupMode() { int value = prefs.getInt("popupMode", 0); return value >= 0 && value <= 2 ? value : 0; }
+    boolean popupAutoClose() { return prefs.getBoolean("popupAutoClose", true); }
+    void popupPolicy(int mode, boolean autoClose) { prefs.edit().putInt("popupMode", mode >= 0 && mode <= 2 ? mode : 0).putBoolean("popupAutoClose", autoClose).apply(); }
+    String popupId() { return prefs.getString("popupId", ""); }
+    long popupUntil() { return prefs.getLong("popupUntil", 0); }
+    void rememberPopup(String id, long until) { prefs.edit().putString("popupId", id).putLong("popupUntil", until).apply(); }
+    void forgetPopup(String id) { if (id.equals(popupId())) prefs.edit().remove("popupId").remove("popupUntil").apply(); }
     void enabled(String kind, boolean value) { prefs.edit().putBoolean(kind, value).apply(); }
     void displayHealthChecked(String code) {
         SharedPreferences.Editor change = prefs.edit().putString("displayHealthCode", code).putLong("displayHealthCheckedAt", System.currentTimeMillis());

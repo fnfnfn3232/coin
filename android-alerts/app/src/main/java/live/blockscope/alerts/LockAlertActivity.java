@@ -20,59 +20,89 @@ import androidx.core.view.WindowInsetsCompat;
 /** A user-enabled public alert surface, never the authenticated app or an unlock bypass. */
 public final class LockAlertActivity extends AppCompatActivity {
     private final Handler timer = new Handler(Looper.getMainLooper());
-    private final Runnable dismiss = this::finish;
+    private final Runnable dismiss = this::closePopup;
     private AlertStore.Row row;
     private long expiresAt, deadline;
     private boolean receiverRegistered;
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) { finish(); }
+        @Override public void onReceive(Context context, Intent intent) {
+            if ((BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED").equals(intent.getAction())) {
+                String id = intent.getStringExtra("alertId"); long expiry = intent.getLongExtra("expiresAt", 0);
+                if (id == null || row != null && row.id.equals(id) || expiry <= System.currentTimeMillis()) return;
+                Intent next = LockAlerts.intent(context, id, expiry);
+                if (read(next)) { setIntent(next); configureWindow(true); render(); }
+                return;
+            }
+            if (PopupSession.ACTION.equals(intent.getAction())) { if (read(getIntent())) render(); else closePopup(); return; }
+            if (new AlertPrefs(context).popupAutoClose()) closePopup();
+            else if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(false);
+            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        }
     };
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        boolean retained = PopupSession.held(new AlertPrefs(this), getIntent().getStringExtra("alertId"), System.currentTimeMillis());
         if (!read(getIntent())) { finish(); return; }
-        deadline = state == null ? deadline : Math.min(deadline, state.getLong("deadline", deadline));
-        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
-        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
-        ContextCompat.registerReceiver(this, screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED);
+        if (state != null && new AlertPrefs(this).popupAutoClose()) deadline = Math.min(deadline, state.getLong("deadline", deadline));
+        configureWindow(state == null && !retained);
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF); filter.addAction(PopupSession.ACTION);
+        filter.addAction(BuildConfig.APPLICATION_ID + ".ALERT_RECEIVED");
+        ContextCompat.registerReceiver(this, screenOff, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         receiverRegistered = true;
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) { @Override public void handleOnBackPressed() { closePopup(); } });
         render();
+    }
+    private void configureWindow(boolean wake) {
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(wake); }
+        else {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+            if (wake) getWindow().addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        }
     }
     private boolean read(Intent intent) {
         try {
             long expiry = intent.getLongExtra("expiresAt", 0);
             String id = intent.getStringExtra("alertId");
-            if (id == null || expiry <= System.currentTimeMillis()) return false;
+            if (id == null || expiry <= System.currentTimeMillis() && !PopupSession.held(new AlertPrefs(this), id, System.currentTimeMillis())) return false;
             AlertStore.Row next;
             try (AlertStore store = new AlertStore(this)) { next = store.find(id); }
             if (next == null || !LockAlerts.permitted(this, next.kind)) return false;
-            long until = SystemClock.elapsedRealtime() + Math.min(60000, expiry - System.currentTimeMillis());
-            if (row != null && row.id.equals(id)) until = Math.min(until, deadline);
+            long wallUntil = PopupSession.remember(this, id, expiry, 60000);
+            long until = wallUntil == 0 ? Long.MAX_VALUE : SystemClock.elapsedRealtime() + Math.max(0, wallUntil - System.currentTimeMillis());
             row = next; expiresAt = expiry; deadline = until; return true;
         } catch (RuntimeException error) { return false; }
     }
     private void render() {
-        AlertDetailLayout content = new AlertDetailLayout(this, row, true, 0, 1, this::finish, () -> { }, () -> { }, this::openApp);
+        AlertDetailLayout content = new AlertDetailLayout(this, row, true, 0, 1, this::closePopup, () -> { }, () -> { }, this::openApp, this::leavePopup);
         content.setTag("lock-alert-window");
         ViewCompat.setOnApplyWindowInsetsListener(content, (view, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets;
         });
         setContentView(content);
-        timer.removeCallbacks(dismiss); timer.postDelayed(dismiss, Math.max(0, deadline - SystemClock.elapsedRealtime()));
+        timer.removeCallbacks(dismiss); if (deadline != Long.MAX_VALUE) timer.postDelayed(dismiss, Math.max(0, deadline - SystemClock.elapsedRealtime()));
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent); setIntent(intent);
-        if (!read(intent)) { finish(); return; } render();
+        boolean fresh = (row == null || !row.id.equals(intent.getStringExtra("alertId"))) && intent.getLongExtra("expiresAt", 0) > System.currentTimeMillis();
+        if (!read(intent)) { finish(); return; } if (fresh) configureWindow(true); render();
     }
     @Override protected void onResume() {
         super.onResume();
-        if (row == null || expiresAt <= System.currentTimeMillis() || deadline <= SystemClock.elapsedRealtime() || !LockAlerts.permitted(this, row.kind)) finish();
+        if (row == null || deadline <= SystemClock.elapsedRealtime() || !LockAlerts.permitted(this, row.kind)) closePopup();
     }
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && row != null && !isFinishing() && expiresAt > System.currentTimeMillis()) new AlertPrefs(this).lockWindowActivated();
+        if (hasFocus && row != null && !isFinishing() && deadline > SystemClock.elapsedRealtime()) new AlertPrefs(this).lockWindowActivated();
     }
     @Override protected void onSaveInstanceState(Bundle state) { state.putLong("deadline", deadline); super.onSaveInstanceState(state); }
+    private void closePopup() { if (row != null) new AlertPrefs(this).forgetPopup(row.id); finish(); }
+    private void leavePopup() {
+        int mode = new AlertPrefs(this).popupMode();
+        if (mode == PopupSession.CLOSE) closePopup();
+        else { if (mode == PopupSession.PIN && row != null) AlertOverlayService.requestRetained(this, row.id); finish(); }
+    }
     private void openApp() {
         KeyguardManager keyguard = getSystemService(KeyguardManager.class);
         if (keyguard.isKeyguardLocked()) {

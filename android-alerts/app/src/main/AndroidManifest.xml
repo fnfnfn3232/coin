@@ -27,7 +27,7 @@
         </receiver>
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
         <service android:name=".AlertOverlayService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Displays an explicitly enabled, dismissible coin-alert overlay on an unlocked screen; stops after three minutes." />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Displays a user-enabled coin-alert overlay while unlocked, with selectable automatic or manual dismissal and an ongoing close action." />
         </service>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
