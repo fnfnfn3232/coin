@@ -35,6 +35,7 @@ public final class AlertOverlayService extends Service {
     private final ArrayList<AlertStore.Row> rows = new ArrayList<>();
     private WindowManager windows; private View window; private int index; private long expiresAt;
     private final Runnable dismiss = this::closePopup;
+    private final BroadcastReceiver unlocked = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) { screenOff.onReceive(context, intent); } };
     private final BroadcastReceiver screenOff = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) {
         AlertPrefs prefs = new AlertPrefs(context);
         if (PopupSession.ACTION.equals(intent.getAction()) || Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
@@ -49,8 +50,10 @@ public final class AlertOverlayService extends Service {
         super.onCreate();
         // Fulfil the foreground-start contract before a close, expiry or permission change can stop us.
         promote();
-        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF); filter.addAction(Intent.ACTION_USER_PRESENT); filter.addAction(PopupSession.ACTION);
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF); filter.addAction(PopupSession.ACTION);
         ContextCompat.registerReceiver(this, screenOff, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        // USER_PRESENT is system-protected, but its sender can be a separate privileged UID.
+        ContextCompat.registerReceiver(this, unlocked, new IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED);
     }
     static boolean isShowing() { return showing; }
     static boolean holds(String id) { return id != null && !id.isEmpty() && id.equals(heldId); }
@@ -119,7 +122,7 @@ public final class AlertOverlayService extends Service {
         long until = PopupSession.remember(this, row.id, expiresAt, 180000);
         timer.removeCallbacks(dismiss); if (until > 0) timer.postDelayed(dismiss, Math.max(0, until - System.currentTimeMillis()));
     }
-    private void forget() { if (!rows.isEmpty()) new AlertPrefs(this).forgetPopup(rows.get(index).id); }
+    private void forget() { AlertPrefs prefs = new AlertPrefs(this); prefs.forgetPopup(rows.isEmpty() ? prefs.popupId() : rows.get(index).id); }
     private void hideWindow() {
         if (window != null && windows != null) { try { windows.removeView(window); } catch (RuntimeException ignored) { } window = null; }
         showing = false;
@@ -141,6 +144,7 @@ public final class AlertOverlayService extends Service {
     @Override public void onDestroy() {
         timer.removeCallbacksAndMessages(null); showing = false; heldId = "";
         try { unregisterReceiver(screenOff); } catch (RuntimeException ignored) { }
+        try { unregisterReceiver(unlocked); } catch (RuntimeException ignored) { }
         hideWindow();
         stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy();
     }

@@ -74,7 +74,7 @@ public final class MainActivity extends AppCompatActivity {
     private boolean awaitInstallConfirmation;
     private boolean[] popupPreserve;
     private final android.os.Handler popupTimer = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable popupTimeout = () -> { if (alertDialog != null) alertDialog.dismiss(); };
+    private final Runnable popupTimeout = this::closeAlert;
     private final BroadcastReceiver incoming = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) {
         if (AppInstaller.ACTION.equals(intent.getAction())) { renderUpdate(); continueInstallation(); return; }
         if (DisplayHealth.ACTION.equals(intent.getAction())) { refreshDisplayHealth(); maybePromptDisplayHealth(); return; }
@@ -527,9 +527,14 @@ public final class MainActivity extends AppCompatActivity {
             AppCompatDialog previous = alertDialog; alertDialog = null; openedAlert = null; previous.dismiss();
         }
     }
+    private void closeAlert() {
+        if (openedAlert != null) prefs.forgetPopup(openedAlert);
+        parkAlert();
+        if (resumed && !isFinishing() && !isDestroyed()) maybePromptUpdate();
+    }
     private void leaveAlert() {
         if (alertDialog == null || openedAlert == null) return;
-        if (prefs.popupMode() == PopupSession.CLOSE) { alertDialog.dismiss(); return; }
+        if (prefs.popupMode() == PopupSession.CLOSE) { closeAlert(); return; }
         if (prefs.popupMode() == PopupSession.PIN) AlertOverlayService.requestRetained(this, openedAlert);
         parkAlert();
     }
@@ -537,7 +542,10 @@ public final class MainActivity extends AppCompatActivity {
         if (alertDialog != null || AlertOverlayService.isShowing()) return;
         String id = prefs.popupId(); if (id.isEmpty()) return;
         if (!PopupSession.held(prefs, id, System.currentTimeMillis())) { prefs.forgetPopup(id); return; }
-        if (AlertOverlayService.holds(id) && prefs.largePopupEnabled() && Settings.canDrawOverlays(this)) return;
+        if (AlertOverlayService.holds(id) && prefs.largePopupEnabled() && Settings.canDrawOverlays(this)) {
+            if (AlertOverlayService.permitted(this)) sendBroadcast(new Intent(PopupSession.ACTION).setPackage(getPackageName()));
+            return;
+        }
         try (AlertStore store = new AlertStore(this)) {
             AlertStore.Row row = store.find(id);
             if (row != null && prefs.enabled(AlertKinds.subscription(row.kind))) detail(row); else prefs.forgetPopup(id);
@@ -548,7 +556,7 @@ public final class MainActivity extends AppCompatActivity {
         stopService(new Intent(this, AlertOverlayService.class));
         boolean[] preserve = {false}; popupPreserve = preserve;
         AppCompatDialog dialog = new AppCompatDialog(this, R.style.Theme_Blockscope_AlertDialog); dialog.supportRequestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-        AlertDetailLayout body = new AlertDetailLayout(this, row, false, 0, 1, dialog::dismiss, () -> {}, () -> {},
+        AlertDetailLayout body = new AlertDetailLayout(this, row, false, 0, 1, this::closeAlert, () -> {}, () -> {},
             () -> { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://fnfnfn3232.github.io/coin/"))); leaveAlert(); }, this::leaveAlert);
         ViewCompat.setOnApplyWindowInsetsListener(body, (view, insets) -> { Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); view.setPadding(bars.left, bars.top, bars.right, bars.bottom); return insets; });
         dialog.setContentView(body); dialog.setCanceledOnTouchOutside(false); dialog.show();

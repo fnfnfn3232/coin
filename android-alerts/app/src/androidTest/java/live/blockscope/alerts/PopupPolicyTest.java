@@ -40,7 +40,11 @@ public class PopupPolicyTest {
     private void waitFor(BooleanSupplier condition) {
         long until = SystemClock.elapsedRealtime() + 8000;
         while (!condition.getAsBoolean() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50);
-        assertTrue("Popup state must settle within a bounded wait", condition.getAsBoolean());
+        AlertPrefs prefs = new AlertPrefs(context());
+        assertTrue("Popup state must settle within a bounded wait; mode=" + prefs.popupMode() + ", auto=" + prefs.popupAutoClose()
+            + ", showing=" + AlertOverlayService.isShowing() + ", held=" + AlertOverlayService.holds(prefs.popupId())
+            + ", interactive=" + context().getSystemService(android.os.PowerManager.class).isInteractive()
+            + ", locked=" + context().getSystemService(android.app.KeyguardManager.class).isKeyguardLocked(), condition.getAsBoolean());
     }
     @Before public void prepare() throws Exception {
         shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard");
@@ -56,7 +60,7 @@ public class PopupPolicyTest {
         shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard");
     }
     private AlertStore.Row row(String symbol) {
-        AlertStore.Row row = new AlertStore.Row(UUID.randomUUID().toString(), "listing", "[테스트] 업비트 원화상장\n" + symbol + "/KRW · 시총 123억원\n바이낸스", System.currentTimeMillis());
+        AlertStore.Row row = new AlertStore.Row(UUID.randomUUID().toString(), "listing", "[테스트] 업비트 원화상장\n" + symbol + "/KRW | 바이낸스(USDT) | 시총 약 123억원", System.currentTimeMillis());
         try (AlertStore store = new AlertStore(context())) { assertTrue(store.save(row)); } return row;
     }
     private Intent main(AlertStore.Row row) { return new Intent(context(), MainActivity.class).putExtra("alertId", row.id); }
@@ -118,6 +122,8 @@ public class PopupPolicyTest {
     @Test public void manualOverlayOutlivesSourceExpiryButNeverStartsAnUnseenExpiredAlert() throws Exception {
         AlertPrefs prefs = new AlertPrefs(context()); prefs.popupPolicy(PopupSession.PIN, false); prefs.largePopupEnabled(true);
         shell("appops set " + context().getPackageName() + " SYSTEM_ALERT_WINDOW allow");
+        assertThrows("Only the system may emit the exported unlock action", SecurityException.class,
+            () -> context().sendBroadcast(new Intent(Intent.ACTION_USER_PRESENT)));
         AlertStore.Row row = row("DIA"), expired = row("GUN");
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
             assertFalse(AlertOverlayService.request(context(), expired.id, System.currentTimeMillis() - 1));
@@ -154,6 +160,7 @@ public class PopupPolicyTest {
             shell("input keyevent KEYCODE_WAKEUP");
             waitFor(() -> context().getSystemService(android.os.PowerManager.class).isInteractive());
             onView(withContentDescription("큰 팝업 닫기")).perform(click()); assertTrue(prefs.popupId().isEmpty());
+            shell("wm dismiss-keyguard");
         }
     }
     @Test public void permissionRevocationBeforeServiceDispatchCannotLeaveAnUnpromotedForegroundStart() throws Exception {
