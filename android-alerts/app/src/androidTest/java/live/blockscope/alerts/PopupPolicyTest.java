@@ -19,6 +19,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withTagValue;
@@ -93,12 +94,12 @@ public class PopupPolicyTest {
         AlertPrefs prefs = new AlertPrefs(context()); prefs.popupPolicy(PopupSession.RETURN, false);
         AlertStore.Row row = row("DIA");
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(main(row))) {
-            onView(withTagValue(is("listing-pair-DIA"))).check(matches(isDisplayed()));
+            onView(withTagValue(is("listing-pair-DIA"))).inRoot(isDialog()).check(matches(isDisplayed()));
             activity.moveToState(Lifecycle.State.CREATED); assertEquals(row.id, prefs.popupId());
             activity.moveToState(Lifecycle.State.RESUMED);
-            onView(withTagValue(is("listing-pair-DIA"))).check(matches(isDisplayed()));
-            activity.recreate(); onView(withTagValue(is("listing-pair-DIA"))).check(matches(isDisplayed()));
-            onView(withContentDescription("큰 팝업 닫기")).perform(click()); assertTrue(prefs.popupId().isEmpty());
+            onView(withTagValue(is("listing-pair-DIA"))).inRoot(isDialog()).check(matches(isDisplayed()));
+            activity.recreate(); onView(withTagValue(is("listing-pair-DIA"))).inRoot(isDialog()).check(matches(isDisplayed()));
+            onView(withContentDescription("큰 팝업 닫기")).inRoot(isDialog()).perform(click()); assertTrue(prefs.popupId().isEmpty());
             activity.recreate(); assertTrue(prefs.popupId().isEmpty());
         }
     }
