@@ -537,6 +537,7 @@ public final class MainActivity extends AppCompatActivity {
         if (alertDialog != null || AlertOverlayService.isShowing()) return;
         String id = prefs.popupId(); if (id.isEmpty()) return;
         if (!PopupSession.held(prefs, id, System.currentTimeMillis())) { prefs.forgetPopup(id); return; }
+        if (AlertOverlayService.holds(id) && prefs.largePopupEnabled() && Settings.canDrawOverlays(this)) return;
         try (AlertStore store = new AlertStore(this)) {
             AlertStore.Row row = store.find(id);
             if (row != null && prefs.enabled(AlertKinds.subscription(row.kind))) detail(row); else prefs.forgetPopup(id);

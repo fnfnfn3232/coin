@@ -39,6 +39,18 @@ public class PermissionSettingsTest {
         }
     }
     private void button(String name) { onView(allOf(withText(name), isAssignableFrom(Button.class))).perform(scrollTo(), click()); }
+    private void settings(ActivityScenario<MainActivity> activity) throws Exception {
+        java.util.concurrent.CountDownLatch frame = new java.util.concurrent.CountDownLatch(1);
+        activity.onActivity(screen -> {
+            android.view.View decor = screen.getWindow().getDecorView();
+            if (android.os.Build.VERSION.SDK_INT >= 29) decor.getViewTreeObserver().registerFrameCommitCallback(() -> decor.postOnAnimation(frame::countDown));
+            else decor.postOnAnimation(frame::countDown);
+            decor.postInvalidateOnAnimation();
+        });
+        assertTrue("Settings taps must follow the first committed activity frame", frame.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        onView(withId(R.id.nav_settings)).perform(click());
+        onView(withText("알림 설정")).check(matches(isDisplayed()));
+    }
     private void destination(Intent intent, String action) {
         assertEquals(action, intent.getAction());
         assertEquals("package:" + context().getPackageName(), intent.getDataString());
@@ -65,7 +77,7 @@ public class PermissionSettingsTest {
             for (String grant : new String[]{"deny", "allow"}) {
                 shell("appops set " + context().getPackageName() + " USE_FULL_SCREEN_INTENT " + grant);
                 assertEquals("The diagnostic must reflect the independent full-screen system grant", grant.equals("allow"), LockAlerts.systemAllowed(context()));
-                activity.recreate(); onView(withId(R.id.nav_settings)).perform(click());
+                activity.recreate(); settings(activity);
                 int before = launched.size(); button(FULL_SCREEN);
                 assertEquals(before + 1, launched.size());
                 destination(launched.get(before), Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
@@ -95,7 +107,7 @@ public class PermissionSettingsTest {
             }
         };
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
-            instrumentation().addMonitor(monitor); onView(withId(R.id.nav_settings)).perform(click()); button(FULL_SCREEN);
+            instrumentation().addMonitor(monitor); settings(activity); button(FULL_SCREEN);
             assertTrue(rejected.get());
             onView(withText("전체화면 알림 설정")).check(matches(isDisplayed()));
             screenshot("permission-full-screen-fallback");
@@ -116,7 +128,7 @@ public class PermissionSettingsTest {
             }
         };
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
-            instrumentation().addMonitor(monitor); onView(withId(R.id.nav_settings)).perform(click()); button(OVERLAY);
+            instrumentation().addMonitor(monitor); settings(activity); button(OVERLAY);
             onView(withText("다른 앱 위에 표시 설정")).check(matches(isDisplayed()));
             onView(withText("앱 설정 열기")).perform(click()); assertEquals(2, launched.size());
             destination(launched.get(0), Settings.ACTION_MANAGE_OVERLAY_PERMISSION);

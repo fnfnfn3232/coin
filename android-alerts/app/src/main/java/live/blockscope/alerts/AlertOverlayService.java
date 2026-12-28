@@ -30,6 +30,7 @@ import java.util.ArrayList;
 public final class AlertOverlayService extends Service {
     private static final String CLOSE = "close", CHANNEL = "large-alert-window-v1";
     private static volatile boolean showing;
+    private static volatile String heldId = "";
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final ArrayList<AlertStore.Row> rows = new ArrayList<>();
     private WindowManager windows; private View window; private int index; private long expiresAt;
@@ -44,8 +45,15 @@ public final class AlertOverlayService extends Service {
         if (!PopupSession.retainOnInterruption(new AlertPrefs(context))) forget();
         stopSelf();
     } };
-    @Override public void onCreate() { super.onCreate(); IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF); filter.addAction(Intent.ACTION_USER_PRESENT); filter.addAction(PopupSession.ACTION); ContextCompat.registerReceiver(this, screenOff, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
+    @Override public void onCreate() {
+        super.onCreate();
+        // Fulfil the foreground-start contract before a close, expiry or permission change can stop us.
+        promote();
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF); filter.addAction(Intent.ACTION_USER_PRESENT); filter.addAction(PopupSession.ACTION);
+        ContextCompat.registerReceiver(this, screenOff, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
     static boolean isShowing() { return showing; }
+    static boolean holds(String id) { return id != null && !id.isEmpty() && id.equals(heldId); }
     static boolean permitted(Context context) {
         return new AlertPrefs(context).largePopupEnabled() && Settings.canDrawOverlays(context)
             && context.getSystemService(PowerManager.class).isInteractive() && !context.getSystemService(KeyguardManager.class).isKeyguardLocked();
@@ -71,18 +79,20 @@ public final class AlertOverlayService extends Service {
         if (row == null || !prefs.enabled(AlertKinds.subscription(row.kind)) || !retained && expires <= System.currentTimeMillis()) { stopSelf(); return START_NOT_STICKY; }
         expiresAt = retained ? prefs.popupUntil() : expires;
         try {
-            NotificationManager manager = getSystemService(NotificationManager.class);
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL, "큰 알림창 표시", NotificationManager.IMPORTANCE_LOW));
-            PendingIntent close = PendingIntent.getService(this, 0, new Intent(this, AlertOverlayService.class).setAction(CLOSE), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            android.app.Notification ongoing = new NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("큰 알림창 표시 중").setContentText(getString(R.string.app_name)).setOngoing(true).setSilent(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).addAction(android.R.drawable.ic_menu_close_clear_cancel, "닫기", close).build();
-            if (Build.VERSION.SDK_INT >= 34) startForeground(49, ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); else startForeground(49, ongoing);
             boolean duplicate = false; for (AlertStore.Row old : rows) if (old.id.equals(row.id)) duplicate = true;
             if (!duplicate) { rows.add(row); if (rows.size() > 10) rows.remove(0); }
             index = rows.size() - 1; showWindow();
         } catch (RuntimeException error) { stopSelf(); }
         return START_NOT_STICKY;
+    }
+    private void promote() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL, "큰 알림창 표시", NotificationManager.IMPORTANCE_LOW));
+        PendingIntent close = PendingIntent.getService(this, 0, new Intent(this, AlertOverlayService.class).setAction(CLOSE), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        android.app.Notification ongoing = new NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("큰 알림창 표시 중").setContentText(getString(R.string.app_name)).setOngoing(true).setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).addAction(android.R.drawable.ic_menu_close_clear_cancel, "닫기", close).build();
+        if (Build.VERSION.SDK_INT >= 34) startForeground(49, ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); else startForeground(49, ongoing);
     }
     private void showWindow() {
         if (!permitted(this) || rows.isEmpty()) { stopSelf(); return; }
@@ -90,6 +100,7 @@ public final class AlertOverlayService extends Service {
         if (window != null) { windows.removeView(window); window = null; showing = false; }
         Context context = new ContextThemeWrapper(this, R.style.Theme_Blockscope);
         AlertStore.Row row = rows.get(index);
+        heldId = row.id;
         AlertDetailLayout content = new AlertDetailLayout(context, row, true, index, rows.size(), this::closePopup,
             () -> { if (index > 0) { index--; showWindow(); } }, () -> { if (index < rows.size() - 1) { index++; showWindow(); } }, () -> openApp(row.id), this::externalOpened);
         android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
@@ -128,7 +139,7 @@ public final class AlertOverlayService extends Service {
     }
     @Override public void onTaskRemoved(Intent rootIntent) { if (!PopupSession.retainOnInterruption(new AlertPrefs(this))) forget(); stopSelf(); super.onTaskRemoved(rootIntent); }
     @Override public void onDestroy() {
-        timer.removeCallbacksAndMessages(null); showing = false;
+        timer.removeCallbacksAndMessages(null); showing = false; heldId = "";
         try { unregisterReceiver(screenOff); } catch (RuntimeException ignored) { }
         hideWindow();
         stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy();

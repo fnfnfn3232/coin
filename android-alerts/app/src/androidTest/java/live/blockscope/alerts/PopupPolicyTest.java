@@ -71,12 +71,14 @@ public class PopupPolicyTest {
                 dialog.get().getWindow().getDecorView().findViewWithTag("popup-mode-2").performClick();
                 dialog.get().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
             });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
             assertEquals(PopupSession.CLOSE, prefs.popupMode()); assertTrue(prefs.popupAutoClose());
             activity.onActivity(screen -> {
                 dialog.set(PopupOptionsDialog.show(screen, () -> { }));
                 dialog.get().getWindow().getDecorView().findViewWithTag("popup-mode-2").performClick();
                 dialog.get().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
             assertEquals(PopupSession.PIN, prefs.popupMode()); assertFalse(prefs.popupAutoClose());
             assertFalse("Saving a display policy must not grant overlay or lock-screen consent", prefs.largePopupEnabled());
             assertFalse(prefs.lockPopupEnabled());
@@ -152,6 +154,20 @@ public class PopupPolicyTest {
             shell("input keyevent KEYCODE_WAKEUP");
             waitFor(() -> context().getSystemService(android.os.PowerManager.class).isInteractive());
             onView(withContentDescription("큰 팝업 닫기")).perform(click()); assertTrue(prefs.popupId().isEmpty());
+        }
+    }
+    @Test public void permissionRevocationBeforeServiceDispatchCannotLeaveAnUnpromotedForegroundStart() throws Exception {
+        AlertPrefs prefs = new AlertPrefs(context()); prefs.largePopupEnabled(true);
+        shell("appops set " + context().getPackageName() + " SYSTEM_ALERT_WINDOW allow");
+        AlertStore.Row row = row("DIA");
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(screen -> {
+                assertTrue(AlertOverlayService.request(screen, row.id, System.currentTimeMillis() + 60000));
+                prefs.largePopupEnabled(false);
+            });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync(); SystemClock.sleep(1000);
+            waitFor(() -> !AlertOverlayService.isShowing() && !AlertOverlayService.holds(row.id));
+            assertTrue(prefs.popupId().isEmpty());
         }
     }
     @Test public void displayedManualRecordSurvivesHistoryRetentionButExplicitClearStillDeletesIt() {
