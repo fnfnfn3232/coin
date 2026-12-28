@@ -522,7 +522,10 @@ public final class MainActivity extends AppCompatActivity {
     }
     private void parkAlert() {
         popupTimer.removeCallbacks(popupTimeout);
-        if (alertDialog != null) { if (popupPreserve != null) popupPreserve[0] = true; alertDialog.dismiss(); }
+        if (alertDialog != null) {
+            if (popupPreserve != null) popupPreserve[0] = true;
+            AppCompatDialog previous = alertDialog; alertDialog = null; openedAlert = null; previous.dismiss();
+        }
     }
     private void leaveAlert() {
         if (alertDialog == null || openedAlert == null) return;

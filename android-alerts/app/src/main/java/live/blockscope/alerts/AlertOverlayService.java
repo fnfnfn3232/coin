@@ -35,11 +35,16 @@ public final class AlertOverlayService extends Service {
     private WindowManager windows; private View window; private int index; private long expiresAt;
     private final Runnable dismiss = this::closePopup;
     private final BroadcastReceiver screenOff = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) {
-        if (PopupSession.ACTION.equals(intent.getAction())) { try { showWindow(); } catch (RuntimeException error) { stopSelf(); } return; }
+        AlertPrefs prefs = new AlertPrefs(context);
+        if (PopupSession.ACTION.equals(intent.getAction()) || Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
+            if (rows.isEmpty() || !PopupSession.held(prefs, rows.get(index).id, System.currentTimeMillis())) { stopSelf(); return; }
+            try { showWindow(); } catch (RuntimeException error) { stopSelf(); } return;
+        }
+        if (prefs.popupMode() == PopupSession.PIN && !rows.isEmpty() && PopupSession.held(prefs, rows.get(index).id, System.currentTimeMillis())) { hideWindow(); return; }
         if (!PopupSession.retainOnInterruption(new AlertPrefs(context))) forget();
         stopSelf();
     } };
-    @Override public void onCreate() { super.onCreate(); IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF); filter.addAction(PopupSession.ACTION); ContextCompat.registerReceiver(this, screenOff, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
+    @Override public void onCreate() { super.onCreate(); IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF); filter.addAction(Intent.ACTION_USER_PRESENT); filter.addAction(PopupSession.ACTION); ContextCompat.registerReceiver(this, screenOff, filter, ContextCompat.RECEIVER_NOT_EXPORTED); }
     static boolean isShowing() { return showing; }
     static boolean permitted(Context context) {
         return new AlertPrefs(context).largePopupEnabled() && Settings.canDrawOverlays(context)
@@ -104,6 +109,10 @@ public final class AlertOverlayService extends Service {
         timer.removeCallbacks(dismiss); if (until > 0) timer.postDelayed(dismiss, Math.max(0, until - System.currentTimeMillis()));
     }
     private void forget() { if (!rows.isEmpty()) new AlertPrefs(this).forgetPopup(rows.get(index).id); }
+    private void hideWindow() {
+        if (window != null && windows != null) { try { windows.removeView(window); } catch (RuntimeException ignored) { } window = null; }
+        showing = false;
+    }
     private void closePopup() { forget(); stopSelf(); }
     private void externalOpened() {
         int mode = new AlertPrefs(this).popupMode();
@@ -121,7 +130,7 @@ public final class AlertOverlayService extends Service {
     @Override public void onDestroy() {
         timer.removeCallbacksAndMessages(null); showing = false;
         try { unregisterReceiver(screenOff); } catch (RuntimeException ignored) { }
-        if (window != null && windows != null) { try { windows.removeView(window); } catch (RuntimeException ignored) { } window = null; }
+        hideWindow();
         stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy();
     }
 }

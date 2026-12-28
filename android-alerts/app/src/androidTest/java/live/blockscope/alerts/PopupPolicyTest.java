@@ -123,6 +123,11 @@ public class PopupPolicyTest {
             activity.onActivity(screen -> assertTrue(AlertOverlayService.request(screen, row.id, System.currentTimeMillis() + 2000)));
             waitFor(AlertOverlayService::isShowing); SystemClock.sleep(2300);
             assertTrue(AlertOverlayService.isShowing()); assertEquals(row.id, prefs.popupId());
+            shell("input keyevent KEYCODE_SLEEP");
+            waitFor(() -> !AlertOverlayService.isShowing() && !context().getSystemService(android.os.PowerManager.class).isInteractive());
+            SystemClock.sleep(500); assertFalse(context().getSystemService(android.os.PowerManager.class).isInteractive());
+            shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard");
+            waitFor(AlertOverlayService::isShowing);
             context().startService(new Intent(context(), AlertOverlayService.class).setAction("close"));
             waitFor(() -> !AlertOverlayService.isShowing()); assertTrue(prefs.popupId().isEmpty());
         }
@@ -148,5 +153,19 @@ public class PopupPolicyTest {
             waitFor(() -> context().getSystemService(android.os.PowerManager.class).isInteractive());
             onView(withContentDescription("큰 팝업 닫기")).perform(click()); assertTrue(prefs.popupId().isEmpty());
         }
+    }
+    @Test public void displayedManualRecordSurvivesHistoryRetentionButExplicitClearStillDeletesIt() {
+        AlertPrefs prefs = new AlertPrefs(context()); prefs.popupPolicy(PopupSession.RETURN, false);
+        AlertStore.Row kept = row("DIA"); PopupSession.remember(context(), kept.id, System.currentTimeMillis() + 60000, 60000);
+        try (AlertStore store = new AlertStore(context())) {
+            android.database.sqlite.SQLiteDatabase db = store.getWritableDatabase(); db.beginTransaction();
+            try {
+                for (int i = 0; i < 1001; i++) db.execSQL("INSERT INTO alerts(id,kind,body,at) VALUES(?, 'listing', '[테스트] 로컬 내역 보존 검사', ?)", new Object[]{UUID.randomUUID().toString(), kept.at + i + 1});
+                db.setTransactionSuccessful();
+            } finally { db.endTransaction(); }
+            store.save(new AlertStore.Row(UUID.randomUUID().toString(), "listing", "[테스트] 정리 검사", kept.at + 2000));
+            assertNotNull(store.find(kept.id)); store.clear(); assertNull(store.find(kept.id));
+        }
+        PopupSession.clear(context()); assertTrue(prefs.popupId().isEmpty());
     }
 }

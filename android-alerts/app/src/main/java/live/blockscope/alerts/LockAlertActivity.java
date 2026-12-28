@@ -33,7 +33,7 @@ public final class LockAlertActivity extends AppCompatActivity {
                 if (read(next)) { setIntent(next); configureWindow(true); render(); }
                 return;
             }
-            if (PopupSession.ACTION.equals(intent.getAction())) { if (read(getIntent())) render(); else closePopup(); return; }
+            if (PopupSession.ACTION.equals(intent.getAction())) { if (row != null && PopupSession.held(new AlertPrefs(context), row.id, System.currentTimeMillis()) && read(getIntent())) render(); else closePopup(); return; }
             if (new AlertPrefs(context).popupAutoClose()) closePopup();
             else if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(false);
             else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
