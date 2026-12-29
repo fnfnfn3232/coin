@@ -50,6 +50,37 @@ test('fresh verified alternatives recover a failed preferred source; USDT peg is
   assert.equal(states(input)[0][2], 'delayed');
 });
 
+test('per-exchange listing review catches an omitted Token name even when another exchange is healthy', () => {
+  const own = local('NEWCOIN', 'bithumb', { row: row('NEWCOIN', 'Example Cloud Network') });
+  const input = audit([own], [source('coinbase', [row('NEWCOIN', 'Example Cloud Network')]),
+    source('gateio', [row('NEWCOIN', 'Example Cloud Network Token')])]);
+  const report = assessComparisonHealth(input, NOW);
+  assert.deepEqual(report.rows, [['bithumb', 'NEWCOIN', 'ok', 'coinbase']]);
+  assert.deepEqual(report.listingIdentityReview, [['bithumb', 'NEWCOIN', 'gateio',
+    'Example Cloud Network', 'Example Cloud Network Token', 'name_variant']]);
+  input.references[1].rows[0].englishName = 'A Different Project';
+  assert.equal(assessComparisonHealth(input, NOW).listingIdentityReview[0][5], 'unmatched_name');
+  input.references[1].rows[0].symbol = 'OTHER';
+  assert.deepEqual(assessComparisonHealth(input, NOW).listingIdentityReview, []);
+  const monitor = readFileSync(require.resolve('./.github/scripts/monitor-comparison.mjs'), 'utf8');
+  assert.match(monitor, /spellingOmissions\.length[\s\S]*report\.sourceChecks\.notice_catalog = false/);
+});
+
+test('reviewed ICNT name variants stay resolved even if catalog transport is stale', () => {
+  const input = audit([local('ICNT', 'upbit', { row: row('ICNT', 'Impossible Cloud Network') })],
+    [source('gateio', [row('ICNT', 'Impossible Cloud Network Token')], { catalogAt: NOW - 86400001 })]);
+  assert.deepEqual(assessComparisonHealth(input, NOW).listingIdentityReview, []);
+});
+
+test('optional identity review details are byte bounded and cannot grow the recurring health record without limit', () => {
+  const own = Array.from({ length: 300 }, (_, i) => local('ASSET' + i, 'upbit', { row: row('ASSET' + i, 'Example Network ' + i) }));
+  const report = assessComparisonHealth(audit(own, [source('gateio', own.map(item => row(item.row.symbol, item.row.englishName + ' Token')))]), NOW);
+  assert.equal(report.rows.length, 300);
+  assert.ok(report.listingIdentityReview.length > 0);
+  assert.ok(report.listingIdentityReview.length <= 200);
+  assert.ok(Buffer.byteLength(JSON.stringify(report.listingIdentityReview)) <= 12000);
+});
+
 test('domestic fallback is used only without a verified overseas identity and needs no FX', () => {
   const input = audit([local('A'), local('A', 'bithumb')], [], { fxUsable: false });
   assert.equal(states(input)[0][2], 'domestic');

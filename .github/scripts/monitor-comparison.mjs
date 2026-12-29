@@ -43,6 +43,11 @@ try {
 } catch (_error) {
   for (const key of ['news', 'telegram', 'l1fees', 'l2fees', 'market_snapshot', 'futures_listings', 'defillama']) report.sourceChecks[key] = false;
 }
+const spellingOmissions = report.listingIdentityReview.filter(row => row[5] === 'name_variant');
+if (spellingOmissions.length) {
+  report.sourceChecks.notice_catalog = false;
+  console.log(`::warning title=Listing identity review::${spellingOmissions.length} exchange-specific spelling candidates need review. Listing delivery is not paused. Details require administrator access.`);
+}
 if (process.env.GITHUB_RUN_ID && process.env.GITHUB_RUN_ATTEMPT) report.reportId = `${process.env.GITHUB_RUN_ID}:${process.env.GITHUB_RUN_ATTEMPT}`;
 const result = await request('?comparisonHealth=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(report) });
 if (result.alertVersion !== 1) throw new Error('comparison_alert_policy_not_deployed');

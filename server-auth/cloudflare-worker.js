@@ -4689,12 +4689,19 @@ export class BoardStore {
   async writeComparisonHealth(request) {
     const body = await parseJsonBody(request);
     const sourceChecks = body?.sourceChecks || {};
+    const listingIdentityReview = body?.listingIdentityReview || [];
     const states = new Set(["ok", "domestic", "delayed", "identity", "no_market", "fx"]);
     const boards = new Set(["upbit", "bithumb", "binance", "coinbase", ...Object.keys(ADDITIONAL_SPOT_SOURCES)]);
     if (!Array.isArray(body?.rows) || !body.rows.length || body.rows.length > 1200
       || !body.rows.every(row => Array.isArray(row) && row.length === 4 && ["upbit", "bithumb"].includes(row[0])
         && /^[A-Z0-9]{1,40}$/.test(row[1]) && states.has(row[2]) && (row[3] === "" || boards.has(row[3])))
       || new Set(body.rows.map(row => `${row[0]}:${row[1]}`)).size !== body.rows.length
+      || !Array.isArray(listingIdentityReview) || listingIdentityReview.length > 200
+      || new TextEncoder().encode(JSON.stringify(listingIdentityReview)).byteLength > 12000
+      || !listingIdentityReview.every(row => Array.isArray(row) && row.length === 6 && ['upbit', 'bithumb'].includes(row[0])
+        && /^[A-Z0-9]{1,40}$/.test(row[1]) && ['binance', 'coinbase', 'robinhood', 'bybit', 'bitget', 'gateio'].includes(row[2])
+        && [row[3], row[4]].every(name => typeof name === 'string' && /^[^\u0000-\u001f]{1,120}$/.test(name))
+        && ['name_variant', 'unmatched_name'].includes(row[5]))
       || typeof sourceChecks !== "object" || Array.isArray(sourceChecks)
       || Object.entries(sourceChecks).some(([key, value]) => !["binance_futures", "coinbase_futures", "bybit_futures", "futures_listings", "news", "telegram", "l1fees", "l2fees", "market_snapshot", "defillama", "notice_catalog", "notice_market_caps"].includes(key) || typeof value !== "boolean")) {
       return jsonResponse({ error: "invalid_comparison_health" }, 400, this.env);
@@ -4735,7 +4742,7 @@ export class BoardStore {
       const events = [...(previous?.events || [])];
       if (changed || newAlerts || recoveredAlerts) events.unshift({ at: checkedAt, counts, sourceChecks, newAlerts, recoveredAlerts,
         kind: counts.delayed + counts.identity + counts.fx + counts.no_market || Object.values(sourceChecks).includes(false) ? "attention" : "recovered" });
-      const payload = { checkedAt, counts, rows: body.rows, sourceChecks, signature, events: events.slice(0, 100), reportId,
+      const payload = { checkedAt, counts, rows: body.rows, sourceChecks, listingIdentityReview, signature, events: events.slice(0, 100), reportId,
         newAlerts, recoveredAlerts, activeAlerts: next.filter(item => item[4]).length,
         consecutive: changed ? 1 : (previous?.consecutive || 0) + 1 };
       await storage.put("comparison-alerts-v1", next);

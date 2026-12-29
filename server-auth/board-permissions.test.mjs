@@ -2152,6 +2152,29 @@ test("only bounded known resource source checks are accepted and their details s
   assert.deepEqual((await f.storage.get('comparison-health-v1')).events[0].sourceChecks, sourceChecks);
 });
 
+test('listing identity review is bounded and private without changing healthy per-coin or alert delivery state', async () => {
+  const f = await fixture();
+  const review = [['upbit', 'NEWCOIN', 'gateio', 'Example Network', 'Example Network Token', 'name_variant']];
+  const write = listingIdentityReview => f.store.writeComparisonHealth(new Request('https://board-store/api/market-data?comparisonHealth=1', {
+    method: 'POST', body: JSON.stringify({ rows: [['upbit', 'NEWCOIN', 'ok', 'coinbase']],
+      sourceChecks: { notice_catalog: false }, listingIdentityReview }),
+  }));
+  await f.storage.put('chain-alert-exchange-state-v1', { marker: 'keep-unchanged' });
+  assert.equal((await write(review)).status, 200);
+  const saved = await f.storage.get('comparison-health-v1');
+  assert.deepEqual(saved.listingIdentityReview, review);
+  assert.equal(saved.rows[0][2], 'ok');
+  assert.deepEqual(await f.storage.get('chain-alert-exchange-state-v1'), { marker: 'keep-unchanged' });
+  for (const invalid of [{}, Array(201).fill(review[0]),
+    Array(100).fill(['upbit', 'NEWCOIN', 'gateio', 'X'.repeat(120), 'Y'.repeat(120), 'unmatched_name']),
+    [[...review[0].slice(0, 5), 'auto_approve']],
+    [['upbit', 'NEWCOIN', 'unknown', 'Example', 'Example Token', 'name_variant']],
+    [['upbit', 'NEWCOIN', 'gateio', 'bad\nname', 'Example Token', 'name_variant']]]) {
+    assert.equal((await write(invalid)).status, 400);
+  }
+  assert.equal((await f.request('/api/admin/refresh-history', 'POST', {}, f.adminToken)).status, 401);
+});
+
 test("an empty or malformed HTTP 200 news feed cannot advance the last successful fetch time", async () => {
   const f = await fixture();
   const originalFetch = globalThis.fetch;

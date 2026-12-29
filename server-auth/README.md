@@ -18,6 +18,14 @@ checks. It applies to existing prepared records as well as refreshed ones. The
 hourly listing and five-minute cap preparation cadences are unchanged; no app
 update or real test notification is needed for this server-side correction.
 
+The existing scheduled comparison monitor also reviews rejected same-symbol names
+per exchange, even when another exchange already matches. It records bounded
+review candidates in private administrator refresh history. Unreviewed terminal
+`Token`/`Tokens` spelling differences mark the existing notice-catalog health
+check as needing attention and emit a workflow warning; the existing sustained
+incident policy remains in place. This is a review signal, not automatic identity
+approval, and never pauses listing delivery or adds requests to its fast path.
+
 ## Manual Upbit Audit Quantities
 
 `/api/audit-adjustments?reportId=upbit_asset_report_YYYYMM` reads manual quantities for a report with the existing active site session. `PUT /api/audit-adjustments` additionally requires the existing administrator authorization. Corrections are shared on the site's audit table, not private per-browser edits. Each report/symbol record contains optional `ledgerQuantity` (A), `blockchainQuantity` (B), a revision and a server timestamp. Null restores the original field. The original market snapshot and PDF rows are never rewritten. Only unambiguous symbols present in that report can be changed. Nonnegative decimal strings support 30 whole digits and 18 fractional digits; negative values, scientific notation, invalid commas and numeric JSON coercions are rejected.
