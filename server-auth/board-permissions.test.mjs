@@ -234,14 +234,16 @@ test('native app management requires an active session and fresh administrator p
   assert.equal((await f.request('/api/market-data', 'GET', undefined, 'native_' + 'a'.repeat(32) + '_' + 'b'.repeat(64))).status, 401);
 });
 
-test('listing Telegram enrichment uses only the prepared in-memory index and never waits for storage or upstream APIs', async () => {
+test('listing enrichment, including ICNT, uses only the prepared index and never waits for storage or upstream APIs', async () => {
   const f = await fixture(), original = globalThis.fetch, now = Date.now(); let reads = 0;
   globalThis.fetch = async () => { throw new Error('listing enrichment must not make an upstream request'); };
-  const event = { kind: 'upbit_krw_listing', symbols: ['DIA'], title: '디아(DIA) 원화 추가',
+  const event = { kind: 'upbit_krw_listing', symbols: ['DIA', 'ICNT'], title: '디아(DIA), 임파서블클라우드네트워크(ICNT) 원화 추가',
     url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: now, publishedAt: now };
   try {
     await f.store.writeMarketData(new Request('https://worker.example/api/market-data', { method: 'POST', body: JSON.stringify({ generatedAt: now / 1000, boards: {
       binance: [{ symbol: 'DIA', pair: 'DIA/USDT', englishName: 'DIA', koreanName: '디아', marketCapKrw: 36800000000, capSource: 'binance_exact' }], coinbase: [{ symbol: 'DIA', pair: 'DIA/USD' }],
+      upbit: [{ symbol: 'ICNT', pair: 'ICNT/KRW', englishName: 'Impossible Cloud Network', koreanName: '임파서블클라우드네트워크' }],
+      gateio: [{ symbol: 'ICNT', pair: 'ICNT/USDT', englishName: 'Impossible Cloud Network Token', marketCapKrw: 12300000000, capSource: 'spot_verified_reference' }],
     } }) }));
     f.store.readMarketData = async () => { reads++; throw new Error('must not read the snapshot for an alert'); };
     const get = f.storage.get;
@@ -252,9 +254,11 @@ test('listing Telegram enrichment uses only the prepared in-memory index and nev
         assert.ok(Array.isArray(parts), 'formatting finishes synchronously from the prepared index');
         assert.match(parts[0], /DIA\/KRW \| 바이낸스\(USDT\) · 코인베이스\(USD\)/);
         assert.match(parts[0], /시총 약 368억원/);
+        assert.match(parts[0], /ICNT\/KRW \| 게이트아이오\(USDT\).*시총 약 123억원/);
       }
       f.store.noticeSpotCatalog = null;
       assert.match(f.store.formatExchangeNotice(event, now)[0], /DIA\/KRW \| 해외 현물 미확인/);
+      assert.match(f.store.formatExchangeNotice(event, now)[0], /ICNT\/KRW \| 해외 현물 미확인/);
       assert.equal(reads, 0);
     } finally { f.storage.get = get; }
   } finally { globalThis.fetch = original; }

@@ -9,6 +9,21 @@ const context = { baseBoard: 'bithumb', referenceBoard: 'gateio' };
 const domestic = (symbol, englishName = symbol) => ({ symbol, englishName, koreanName: '\uad6d\ub0b4\ucf54\uc778', marketIdentityVerified: false });
 const gate = (symbol, englishName = symbol) => ({ symbol, englishName, paprikaId: `gate-${symbol.toLowerCase()}`, comparisonIdentity: { officialName: true } });
 
+test('ICNT official project names match without relaxing ticker or contract collision guards', () => {
+  const row = domestic('ICNT', 'Impossible Cloud Network');
+  const candidate = gate('ICNT', 'Impossible Cloud Network Token');
+  assert.equal(identity.matches(row, candidate, context), true);
+  assert.equal(identity.matches(candidate, row, { baseBoard: 'gateio', referenceBoard: 'upbit' }), true);
+  assert.equal(identity.matches(row, gate('ICNT', 'Unrelated Cloud Token'), context), false);
+  assert.equal(identity.matches(row, gate('OTHER', candidate.englishName), context), false);
+  assert.equal(identity.matches(row, { ...candidate, assetIdentityConflict: true }, context), false);
+  assert.equal(identity.matches({ ...row, marketIdentityVerified: true, coingeckoId: 'impossible-cloud-network-token' },
+    { ...candidate, marketIdentityVerified: true, coingeckoId: 'another-asset' }, context), false);
+  const contract = address => ({ contracts: [['BASE', address]] });
+  assert.equal(identity.matches({ ...row, comparisonIdentity: contract('0x' + 'a'.repeat(40)) },
+    { ...candidate, comparisonIdentity: contract('0x' + 'b'.repeat(40)) }, context), false);
+});
+
 test('browser identity asset URL changes whenever its implementation changes', () => {
   const source = fs.readFileSync(path.join(__dirname, 'comparison-identity.js'), 'utf8').replace(/\r\n/g, '\n');
   const hash = createHash('sha256').update(source).digest('hex').slice(0, 12);

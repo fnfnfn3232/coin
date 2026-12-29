@@ -546,6 +546,34 @@ test('native-only monitoring keeps both prepared listing and halt delivery when 
   assert.equal(f.calls.length, 0);
 });
 
+test('a listing schedules native delivery before waiting for a slow Telegram transport', async () => {
+  const f = fixture(); await f.connect(); ensureNativeTables(f.storage);
+  f.storage.sql.exec('INSERT INTO native_devices_v1(id, secret_hash, name, fcm_json, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
+    'b'.repeat(32), 'synthetic', 'S23', 'not-read-in-capture-test', f.now(), f.now());
+  let release, entered, scheduled = false;
+  const gate = new Promise(resolve => { release = resolve; });
+  const sending = new Promise(resolve => { entered = resolve; });
+  const text = 'ICNT/KRW | 게이트아이오(USDT) | 시총 미확인';
+  const fetcher = async (url, options) => {
+    assert.ok(url.endsWith('/sendMessage'), 'no optional market requests run in listing delivery');
+    assert.equal(scheduled, true, 'native scheduling must not depend on Telegram response time');
+    entered(); await gate;
+    return f.fetcher(url, options);
+  };
+  const event = { ...exchangeEvent(f.now()), symbols: ['ICNT'] };
+  const pending = deliverExchangeAlerts(f.storage, f.env,
+    async () => ({ sources: { upbit: { checkedAt: f.now() } }, events: [event] }), () => [text], fetcher, f.now(), () => {
+      assert.equal(f.storage.sql.exec('SELECT COUNT(*) AS count FROM native_deliveries_v1 WHERE sent_at = 0').toArray()[0].count, 1);
+      scheduled = true;
+    });
+  try {
+    await Promise.race([sending, pending.then(() => { throw new Error('expected an in-flight Telegram request'); })]);
+    assert.equal(f.calls.filter(call => call.method === 'sendMessage').length, 0);
+    assert.equal(f.storage.sql.exec('SELECT text FROM native_alerts_v1').toArray()[0].text, text);
+  } finally { release(); await pending; }
+  assert.equal(f.calls.filter(call => call.method === 'sendMessage').length, 1);
+});
+
 test("long-running notice history is atomically chunked below the value limit without resetting deduplication", async () => {
   const f = fixture(); await f.connect();
   const revisions = Object.fromEntries(Array.from({ length: 700 }, (_, i) => [i, "한글".repeat(90)]));

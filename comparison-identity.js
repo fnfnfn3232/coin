@@ -18,6 +18,7 @@
     US: ["talus", "talusnetwork"], BILL: ["billions", "billionsnetwork"], SIX: ["six", "sixnetwork"],
     HUNT: ["hunt", "hunttown"],
     PCI: ["paycoin", "payprotocolpaycoin"], DEBIT: ["teller", "tellerfinance"],
+    ICNT: ["impossiblecloudnetwork", "impossiblecloudnetworktoken"],
   };
   const chains = { ETH: "ethereum", ERC20: "ethereum", BSC: "bsc", BEP20: "bsc", ARBEVM: "arbitrum",
     ARBITRUM: "arbitrum", BASEEVM: "base", BASE: "base", SOL: "solana", SOLANA: "solana" };

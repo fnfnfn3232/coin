@@ -285,6 +285,27 @@ test('listing identity rejects ticker collisions and supports the existing revie
   assert.doesNotMatch(text, /게이트아이오\(/);
 });
 
+test('ICNT Gate USDT spot enrichment accepts the verified official name variant from the prepared catalog', () => {
+  const event = { kind: 'upbit_krw_listing', symbols: ['ICNT'], title: '임파서블클라우드네트워크(ICNT) 신규 거래지원 (KRW 마켓)',
+    url: 'https://www.upbit.com/service_center/notice?id=999', detectedAt: at, publishedAt: at };
+  const row = { exchange: 'gateio', symbol: 'ICNT', pair: 'ICNT/USDT', englishName: 'Impossible Cloud Network Token',
+    spotTradingStartAt: 1751536800, marketIdentityVerified: true, marketCapKrw: 12300000000, capSource: 'spot_verified_reference' };
+  const source = patch => ({ generatedAt: at / 1000, boards: {
+    upbit: [{ symbol: 'ICNT', pair: 'ICNT/KRW', englishName: 'Impossible Cloud Network', koreanName: '임파서블클라우드네트워크' }],
+    gateio: [{ ...row, ...patch }] } });
+  const prepared = indexNoticeSpotListings(source());
+  const text = exchangeNoticeText(event, prepared, { now: at });
+  assert.match(text, /ICNT\/KRW \| 게이트아이오\(USDT\)/);
+  assert.match(text, /시총 약 123억원/);
+  for (const patch of [{ englishName: 'Unrelated Cloud Token' }, { pair: 'ICNT/BTC' }, { contractType: 'PERPETUAL' },
+    { spotTradingEndAt: at / 1000 - 1 }, { spotTradingStartAt: at / 1000 + 60 }]) {
+    assert.doesNotMatch(exchangeNoticeText(event, indexNoticeSpotListings(source(patch)), { now: at }), /게이트아이오\(/);
+  }
+  const retained = indexNoticeSpotListings({ generatedAt: at / 1000 + 86400, boards: { upbit: source().boards.upbit, gateio: [] } },
+    { previousListings: prepared.noticeSpotInventory });
+  assert.match(exchangeNoticeText(event, retained, { now: at + 86400000 }), /게이트아이오\(USDT·이전 확인\)/);
+});
+
 test('large multi-coin listings retain every asset and the source URL in bounded Telegram parts', () => {
   const symbols = Array.from({ length: 100 }, (_, i) => `COIN${i}`);
   const event = { kind: 'upbit_krw_listing', symbols, title: '여러 코인 원화 추가', detail: '일정'.repeat(350),

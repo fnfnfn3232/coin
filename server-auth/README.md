@@ -1,5 +1,23 @@
 # Server-side login option
 
+## Listing Alert Priority And ICNT Identity
+
+Listing messages use the prepared in-memory exchange index and preformatted KRW caps.
+They do not wait for a snapshot read, a new overseas listing request or a cap refresh.
+Missing optional data stays unknown without postponing the verified announcement.
+Native delivery is scheduled after durable enqueue, before awaiting Telegram transport.
+Regression tests cover blocked optional reads, absent catalogs and a stalled Telegram response.
+
+Upbit's public [market list](https://api.upbit.com/v1/market/all) names ICNT
+`Impossible Cloud Network`; Gate's official
+[ICNT spot pair](https://api.gateio.ws/api/v4/spot/currency_pairs/ICNT_USDT) and
+[currency metadata](https://api.gateio.ws/api/v4/spot/currencies/ICNT) use
+`Impossible Cloud Network Token`. The reviewed ICNT-only alias accepts these two
+names without weakening symbol, contract-address or verified-identifier conflict
+checks. It applies to existing prepared records as well as refreshed ones. The
+hourly listing and five-minute cap preparation cadences are unchanged; no app
+update or real test notification is needed for this server-side correction.
+
 ## Manual Upbit Audit Quantities
 
 `/api/audit-adjustments?reportId=upbit_asset_report_YYYYMM` reads manual quantities for a report with the existing active site session. `PUT /api/audit-adjustments` additionally requires the existing administrator authorization. Corrections are shared on the site's audit table, not private per-browser edits. Each report/symbol record contains optional `ledgerQuantity` (A), `blockchainQuantity` (B), a revision and a server timestamp. Null restores the original field. The original market snapshot and PDF rows are never rewritten. Only unambiguous symbols present in that report can be changed. Nonnegative decimal strings support 30 whole digits and 18 fractional digits; negative values, scientific notation, invalid commas and numeric JSON coercions are rejected.
