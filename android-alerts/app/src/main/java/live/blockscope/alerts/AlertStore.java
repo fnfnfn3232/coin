@@ -60,8 +60,8 @@ final class AlertStore extends SQLiteOpenHelper {
         long now = System.currentTimeMillis();
         AlertPrefs prefs = new AlertPrefs(context);
         String popup = PopupSession.held(prefs, prefs.popupId(), now) ? prefs.popupId() : "";
-        // Delivery payloads and a live popup can outlive the visible history, not its limit.
-        db.execSQL("DELETE FROM alerts WHERE id NOT IN (SELECT id FROM alerts ORDER BY at DESC, id DESC LIMIT " + HISTORY_LIMIT + ") AND id NOT IN (SELECT id FROM push_claims WHERE state = 'pending' AND (attempts < 3 OR lease_until > ?) AND expires_at > ?) AND id <> ?", new Object[]{now, now, popup});
+        // Fresh notification intents and a live popup must still resolve their payloads.
+        db.execSQL("DELETE FROM alerts WHERE id NOT IN (SELECT id FROM alerts ORDER BY at DESC, id DESC LIMIT " + HISTORY_LIMIT + ") AND id NOT IN (SELECT id FROM push_claims WHERE expires_at > ?) AND id <> ?", new Object[]{now, popup});
         db.delete("push_claims", "seen_until < ?", new String[]{String.valueOf(now)});
     }
     synchronized boolean claimPush(Row row) {

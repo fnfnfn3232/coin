@@ -69,6 +69,8 @@ public class HistoryRetentionTest {
             assertNotNull(store.find(pending.id)); assertNotNull(store.find(held.id));
             AlertStore.Delivery delivery = store.beginDelivery(pending.id, now); assertNotNull(delivery);
             assertFalse(store.finishDelivery(delivery, "posted"));
+            store.prune(); assertNotNull("A fresh notification's click/full-screen intent still needs its body", store.find(pending.id));
+            store.getWritableDatabase().execSQL("UPDATE push_claims SET expires_at = ? WHERE id = ?", new Object[]{now - 1, pending.id});
             store.prune(); assertNull(store.find(pending.id)); assertNotNull(store.find(held.id));
             prefs.forgetPopup(held.id); store.prune(); assertNull(store.find(held.id)); assertEquals(30, count(store, "alerts"));
         }
@@ -91,7 +93,9 @@ public class HistoryRetentionTest {
             AlertStore.Delivery last = store.beginDelivery(old.id, now); assertNotNull(last);
             for (int i = 2; i < 100; i++) store.save(row(i, now + i));
             assertNotNull(store.find(old.id));
-            assertFalse(store.finishDelivery(last, "failed")); store.prune(); assertNull(store.find(old.id));
+            assertFalse(store.finishDelivery(last, "failed"));
+            store.getWritableDatabase().execSQL("UPDATE push_claims SET expires_at = ? WHERE id = ?", new Object[]{now - 1, old.id});
+            store.prune(); assertNull(store.find(old.id));
         }
     }
     @Test public void concurrentStoresKeepOnlyThirtyWithoutLosingPendingDelivery() throws Exception {
