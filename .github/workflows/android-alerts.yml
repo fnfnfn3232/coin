@@ -2,7 +2,7 @@ name: Android Alert App
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'verify/android-alerts-*']
     paths: ['android-alerts/**', '.github/workflows/android-alerts.yml']
 permissions:
   contents: read
