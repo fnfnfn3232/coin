@@ -213,6 +213,7 @@ jobs:
           path: installer-evidence
           retention-days: 14
   publish:
+    if: github.ref == 'refs/heads/main'
     needs: [apk, device-tests, upgrade-compatibility, installer-compatibility]
     runs-on: ubuntu-latest
     timeout-minutes: 8
