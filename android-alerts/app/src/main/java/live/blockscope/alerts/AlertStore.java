@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class AlertStore extends SQLiteOpenHelper {
+    static final int HISTORY_LIMIT = 30;
     private final Context context;
     static final class Row {
         final String id, kind, text; final long at;
@@ -19,10 +20,14 @@ final class AlertStore extends SQLiteOpenHelper {
             return isTest() ? "[테스트] " + title : "\u2726 " + title + " \u2726";
         }
     }
-    AlertStore(Context context) { super(context, "alerts.db", null, 3); this.context = context.getApplicationContext(); }
+    AlertStore(Context context) { super(context, "alerts.db", null, 4); this.context = context.getApplicationContext(); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE alerts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)");
+        historyIndex(db);
         createPushClaims(db);
+    }
+    private void historyIndex(SQLiteDatabase db) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS alerts_recent ON alerts(at DESC, id DESC)");
     }
     private void createPushClaims(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS push_claims(id TEXT PRIMARY KEY, state TEXT NOT NULL DEFAULT 'done', expires_at INTEGER NOT NULL DEFAULT 0, seen_until INTEGER NOT NULL DEFAULT 0, session TEXT NOT NULL DEFAULT '', lease TEXT NOT NULL DEFAULT '', lease_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0)");
@@ -39,14 +44,25 @@ final class AlertStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 3) db.execSQL("UPDATE push_claims SET seen_until = ? WHERE seen_until = 0", new Object[]{System.currentTimeMillis() + 172800000});
         claimIndexes(db);
+        historyIndex(db);
+        prune(db);
     }
     private boolean valid(Row row) { return row.id != null && row.id.matches("[a-fA-F0-9-]{36}") && AlertKinds.supported(row.kind) && row.text != null && row.text.length() <= 4000 && row.at > 0; }
     synchronized boolean save(Row row) {
         if (!valid(row)) return false;
         ContentValues values = new ContentValues(); values.put("id", row.id); values.put("kind", row.kind); values.put("body", row.text); values.put("at", row.at);
         boolean inserted = getWritableDatabase().insertWithOnConflict("alerts", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1;
-        getWritableDatabase().execSQL("DELETE FROM alerts WHERE id NOT IN (SELECT id FROM alerts ORDER BY at DESC LIMIT 1000) AND id NOT IN (SELECT id FROM push_claims WHERE state = 'pending' AND expires_at > ?) AND id <> ?", new Object[]{System.currentTimeMillis(), new AlertPrefs(context).popupId()});
+        prune(getWritableDatabase());
         return inserted;
+    }
+    synchronized void prune() { prune(getWritableDatabase()); }
+    private void prune(SQLiteDatabase db) {
+        long now = System.currentTimeMillis();
+        AlertPrefs prefs = new AlertPrefs(context);
+        String popup = PopupSession.held(prefs, prefs.popupId(), now) ? prefs.popupId() : "";
+        // Delivery payloads and a live popup can outlive the visible history, not its limit.
+        db.execSQL("DELETE FROM alerts WHERE id NOT IN (SELECT id FROM alerts ORDER BY at DESC, id DESC LIMIT " + HISTORY_LIMIT + ") AND id NOT IN (SELECT id FROM push_claims WHERE state = 'pending' AND (attempts < 3 OR lease_until > ?) AND expires_at > ?) AND id <> ?", new Object[]{now, now, popup});
+        db.delete("push_claims", "seen_until < ?", new String[]{String.valueOf(now)});
     }
     synchronized boolean claimPush(Row row) {
         if (!valid(row)) return false;
@@ -111,7 +127,7 @@ final class AlertStore extends SQLiteOpenHelper {
     }
     List<Row> rows(String kind) {
         ArrayList<Row> rows = new ArrayList<>();
-        try (Cursor cursor = getReadableDatabase().query("alerts", null, kind.isEmpty() ? null : "kind = ?", kind.isEmpty() ? null : new String[]{kind}, null, null, "at DESC", "200")) {
+        try (Cursor cursor = getReadableDatabase().rawQuery("SELECT * FROM (SELECT * FROM alerts ORDER BY at DESC, id DESC LIMIT " + HISTORY_LIMIT + ")" + (kind.isEmpty() ? "" : " WHERE kind = ?") + " ORDER BY at DESC, id DESC", kind.isEmpty() ? null : new String[]{kind})) {
             while (cursor.moveToNext()) rows.add(new Row(cursor.getString(cursor.getColumnIndexOrThrow("id")), cursor.getString(cursor.getColumnIndexOrThrow("kind")), cursor.getString(cursor.getColumnIndexOrThrow("body")), cursor.getLong(cursor.getColumnIndexOrThrow("at"))));
         }
         return rows;

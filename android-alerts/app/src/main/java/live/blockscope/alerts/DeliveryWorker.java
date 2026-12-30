@@ -29,7 +29,7 @@ public final class DeliveryWorker extends Worker {
         Context context = getApplicationContext(); String id = getInputData().getString("id");
         try {
             if (id == null) {
-                try (AlertStore store = new AlertStore(context)) { for (String pending : store.pendingIds()) enqueue(context, pending, false); }
+                try (AlertStore store = new AlertStore(context)) { store.prune(); for (String pending : store.pendingIds()) enqueue(context, pending, false); }
                 return Result.success();
             }
             if (!id.matches("[a-fA-F0-9-]{36}")) return Result.failure();

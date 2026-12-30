@@ -25,7 +25,7 @@ final class AlertDelivery {
             try {
                 if (item != null) postClaimed(context, store, item, overlayAllowed, poster);
             } finally {
-                try { scheduler.enqueue(context, row.id, overlayAllowed); } catch (RuntimeException ignored) { /* A restart also reconciles the durable row. */ }
+                try { if (store.pending(row.id)) scheduler.enqueue(context, row.id, overlayAllowed); } catch (RuntimeException ignored) { /* A restart also reconciles the durable row. */ }
             }
             return true;
         }

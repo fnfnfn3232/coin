@@ -324,6 +324,7 @@ public final class MainActivity extends AppCompatActivity {
         addCommand("휴대폰 알림 허용", R.drawable.ic_notification, this::notificationPermission);
         addCommand("상장 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.LISTINGS));
         addCommand("체인 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.CHAINS));
+        addCommand("입출금 중단 알림 소리·팝업", android.R.drawable.ic_menu_preferences, () -> channelSettings(AlertNotifications.WALLETS));
         addCommand("휴대폰 테스트 알림", R.drawable.ic_notification, this::localTest);
         addCommand("앱 배터리·백그라운드 설정", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
         addCommand("배터리 최적화 목록", android.R.drawable.ic_menu_preferences, () -> systemSetting(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
