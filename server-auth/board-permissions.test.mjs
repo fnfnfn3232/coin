@@ -171,7 +171,10 @@ test('a warning-title deposit suspension retries separately without holding the 
   f.store.drainWalletNotices(now); await f.store.walletNoticeDelivery;
   assert.equal(f.store.walletNoticeQueue.size, 0);
   assert.equal(f.storage.sql.exec("SELECT COUNT(*) AS count FROM native_alerts_v1 WHERE kind = 'wallet'").toArray()[0].count, 1);
-  assert.match(f.storage.sql.exec("SELECT text FROM native_alerts_v1 WHERE kind = 'wallet'").toArray()[0].text, /^\[업비트 즉시 입금 중단 공지\]/);
+  const message = f.storage.sql.exec("SELECT text FROM native_alerts_v1 WHERE kind = 'wallet'").toArray()[0].text;
+  assert.match(message, /^\[업비트 유의종목 지정\]/);
+  assert.match(message, /공지에서 즉시 입금 중단도 확인됨/);
+  assert.match(message, /업비트 내부시총 약 5.7억원/);
 });
 
 test('private app release endpoints cannot be read or published with ordinary site sessions', async () => {
