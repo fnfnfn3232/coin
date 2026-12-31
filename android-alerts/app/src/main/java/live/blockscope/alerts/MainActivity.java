@@ -211,7 +211,7 @@ public final class MainActivity extends AppCompatActivity {
     private void renderAlerts() {
         heading("알림 내역");
         ChipGroup group = new ChipGroup(this); group.setSingleSelection(true); group.setSelectionRequired(true);
-        String[] labels = {"전체", "상장", "체인 중단", "입출금 중단"}, values = {"", "listing", "chain", "wallet"};
+        String[] labels = {"전체", "상장", "체인 중단", "중단·유의"}, values = {"", "listing", "chain", "wallet"};
         for (int i = 0; i < labels.length; i++) {
             final String value = values[i]; Chip chip = new Chip(this); chip.setId(View.generateViewId()); chip.setText(labels[i]); chip.setTextSize(13);
             chip.setCheckable(true); chip.setChecked(filter.equals(value)); chip.setCheckedIconVisible(false); chip.setChipCornerRadius(dp(6)); chip.setChipStrokeWidth(dp(1));
@@ -262,6 +262,8 @@ public final class MainActivity extends AppCompatActivity {
             "원화 상장 코인 · 내부시총 업비트 22억원 미만, 빗썸 15억원 미만");
         alertScope("업비트 즉시 입금 중단", "wallets", AlertNotifications.WALLETS,
             "원화 상장 · 내부시총 35억원 이하 · 입금 또는 입출금 동시 중단만 해당\n중단 예정·출금만 중단·빗썸 공지는 제외");
+        alertScope("업비트 유의종목 지정", "wallets", AlertNotifications.WALLETS,
+            "KRW·BTC 마켓 신규 지정 · 내부시총 35억원 이하 · 해제·연장 제외");
         heading("최근 알림");
         label("마지막 자료 동기화", time(prefs.lastSync()));
         label("마지막 실제 푸시 수신", time(prefs.lastPushAt()));
@@ -310,7 +312,7 @@ public final class MainActivity extends AppCompatActivity {
         control.setTextColor(color(R.color.ink)); control.setTextSize(15); control.setMinHeight(dp(54)); control.setPadding(dp(2), dp(8), dp(2), dp(8)); control.setSingleLine(false); control.setUseMaterialThemeColors(true);
     }
     private void renderSettings() {
-        heading("알림 설정"); toggle("업비트 원화 상장", "listings", true); toggle("체인 중단 감지", "chains", true); toggle("업비트 즉시 입출금 중단", "wallets", true); toggle("잠금 화면에 내용 표시", "preview", false);
+        heading("알림 설정"); toggle("업비트 원화 상장", "listings", true); toggle("체인 중단 감지", "chains", true); toggle("업비트 입금 중단·유의종목 지정", "wallets", true); toggle("잠금 화면에 내용 표시", "preview", false);
         heading("알림창");
         label("현재 표시 방식", (prefs.popupAutoClose() ? "자동 종료 · " : "수동 종료 · ") + PopupSession.LABELS[prefs.popupMode()]);
         MaterialButton popupSettings = command("알림창 동작 선택", android.R.drawable.ic_menu_preferences, this::popupOptions); popupSettings.setTag("popup-policy"); content.addView(popupSettings);

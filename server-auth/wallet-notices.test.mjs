@@ -31,6 +31,22 @@ class Storage {
 }
 const readExposure = async () => ({ market, exposure, revision: '' });
 
+test('new warning without deposit suspension includes KRW and BTC only, once each with internal valuation', async () => {
+  const storage = new Storage();
+  const row = notice({ title: '알파(AAA), 비비(BBB), 씨(CCC) 거래유의종목 지정 안내', body: '거래유의종목으로 지정합니다.' });
+  const names = Object.fromEntries(['AAA','BBB','CCC'].map((symbol, i) => [symbol, {symbol, active:true, source:'upbit_market_all',
+    markets: [['KRW-AAA','BTC-AAA'],['BTC-BBB'],['USDT-CCC']][i]}]));
+  const snapshot = {boards:{upbit:market.boards.upbit.slice(0,1)}, upbitAssetNames:names,
+    upbitAuditMarket:{BBB:{symbol:'BBB',source:'upbit_audit_market',price:{market:'BTC-BBB',priceKrw:100}}}};
+  const read = async () => ({market:snapshot,exposure:{...exposure,'upbit:BBB':{quantity:'35000000',valueKrw:null}},revision:''});
+  for (let i = 0; i < 2; i++) await deliverWalletNotices(storage,[row],now,now,read);
+  const alerts = storage.sql.exec('SELECT text FROM native_alerts_v1').toArray();
+  assert.equal(alerts.length,1); assert.match(alerts[0].text,/\[업비트 유의종목 지정\]/);
+  assert.match(alerts[0].text,/KRW·BTC · 업비트 내부시총 약 5.7억원/);
+  assert.match(alerts[0].text,/BTC · 업비트 내부시총 약 35억원/);
+  assert.doesNotMatch(alerts[0].text,/USDT ·|중단 시점/);
+});
+
 test('immediate suspension recognizes official publication-start wording without confusing boilerplate or scheduled resumption', () => {
   assert.deepEqual(parseImmediateWalletNotice(notice()).symbols, ['AAA']);
   assert.equal(parseImmediateWalletNotice(notice()).scope, '입출금');

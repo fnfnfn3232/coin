@@ -85,17 +85,35 @@ function walletNoticeDecision(row) {
 
 export function parseImmediateWalletNotice(row) { return walletNoticeDecision(row).notice || null; }
 
+function designation(row) {
+  const title = String(row.title || '');
+  const match = /(?:거래\s*)?유의\s*종목\s*(?:으로\s*)?지정/.exec(title);
+  if (!match || !walletNoticeCandidate(title) || /검토|가능성|예고|해제|연장|예정/.test(title)) return null;
+  const symbols = [...new Set([...title.slice(0, match.index).matchAll(/\(([A-Z0-9]{1,40})\)/g)].map(m => m[1]))];
+  return symbols.length ? { title, symbols, warning: true } : null;
+}
+
 export function walletNoticeMessages(notice, market, exposure, at) {
   const rows = new Map((market?.boards?.upbit || []).filter(row => row.pair === `${row.symbol}/KRW`).map(row => [row.symbol, row]));
   const details = notice.symbols.flatMap(symbol => {
-    if (!rows.has(symbol)) return [];
-    const info = exposure[`upbit:${symbol}`], value = info?.valueKrw;
+    const asset = market?.upbitAssetNames?.[symbol];
+    const official = asset?.symbol === symbol && asset.source === 'upbit_market_all';
+    const quotes = notice.warning && official ? ['KRW', 'BTC'].filter(q => asset.active === true && asset.markets?.includes(q + '-' + symbol)) : rows.has(symbol) ? ['KRW'] : [];
+    if (!quotes.length) return [];
+    const info = exposure[`upbit:${symbol}`];
+    let value = info?.valueKrw;
+    if (notice.warning && value == null && quotes.includes('BTC') && info?.quantity != null) {
+      const audit = market?.upbitAuditMarket?.[symbol], price = audit?.price;
+      if (audit?.source === 'upbit_audit_market' && audit.symbol === symbol && price?.market === 'BTC-' + symbol && Number(price.priceKrw) > 0)
+        value = Number(info.quantity) * Number(price.priceKrw);
+    }
     if (!Number.isFinite(value) || value < 0 || value > WALLET_VALUE_LIMIT_KRW) return [];
-    const name = String(rows.get(symbol).name || rows.get(symbol).koreanName || symbol).replace(/[\r\n]/g, ' ').slice(0, 100);
+    const name = String(rows.get(symbol)?.name || rows.get(symbol)?.koreanName || asset?.koreanName || symbol).replace(/[\r\n]/g, ' ').slice(0, 100);
+    if (notice.warning) return [`${name}(${symbol}) · ${quotes.join('·')} · 업비트 내부시총 약 ${formatChainAlertKrw(value)}${info.quantityModified ? ' · 수정됨' : ''}`];
     return [`${name}(${symbol}) · 업비트 내부시총 약 ${formatChainAlertKrw(value)}${info.quantityModified ? ' · 수정됨' : ''}\n보유수량: ${info.quantity ?? '미확인'}개\n평가가격 기준: ${new Date(info.priceAt).toISOString()}${info.priceStale ? ' · 이전 가격' : ''}`];
   });
-  const header = `[업비트 즉시 ${notice.scope} 중단 공지]\n${notice.title.slice(0, 200)}\n${notice.reason ? '사유: ' + notice.reason.slice(0, 100) + '\n' : ''}`;
-  const footer = `\n\n중단 시점: ${notice.started.slice(0, 140)}\n내부시총은 보유수량×참조가격인 평가액이며 실시간 보유수량이 아닙니다.\nhttps://www.upbit.com/service_center/notice?id=${notice.id}`;
+  const header = (notice.warning ? '[업비트 유의종목 지정]' : `[업비트 즉시 ${notice.scope} 중단 공지]`) + '\n' + notice.title.slice(0, 200) + '\n' + (notice.reason ? '사유: ' + notice.reason.slice(0, 100) + '\n' : '');
+  const footer = (notice.warning ? '' : `\n\n중단 시점: ${notice.started.slice(0, 140)}`) + `\n내부시총은 보유수량×참조가격인 평가액이며 실시간 보유수량이 아닙니다.\nhttps://www.upbit.com/service_center/notice?id=${notice.id}`;
   const bytes = text => new TextEncoder().encode(text).byteLength;
   const pages = []; let page = header;
   for (const detail of details) {
@@ -132,7 +150,8 @@ export async function deliverWalletNotices(storage, rows, now, startedAt, readEx
           url: `https://www.upbit.com/service_center/notice?id=${id}`, first_listed_at: row.first_listed_at || row.listed_at }, fetcher, now);
       if (published(detail) !== at || now - published(detail) > MAX_AGE) throw new Error('wallet_notice_date_invalid');
       const decision = walletNoticeDecision(detail);
-      if (decision.retry) {
+      const warning = designation(detail);
+      if (decision.retry && !warning) {
         await storage.transaction(async tx => {
           const latest = await tx.get(KEY) || baseline;
           latest.refresh = Object.fromEntries([...Object.entries(latest.refresh || {}).filter(([, value]) => now - value < MAX_AGE), [id, now]].slice(-40));
@@ -140,8 +159,9 @@ export async function deliverWalletNotices(storage, rows, now, startedAt, readEx
         });
         throw new Error('wallet_notice_body_pending');
       }
-      const notice = decision.notice;
+      const notice = warning || decision.notice;
       if (notice) {
+        if (warning && decision.notice) notice.reason = '공지에서 즉시 ' + decision.notice.scope + ' 중단도 확인됨';
         notice.id = id;
         const targets = notice.symbols.map(symbol => ({ exchange: 'upbit', symbol }));
         const { market, exposure, revision: exposureRevision } = await readExposure(targets);

@@ -15,8 +15,10 @@ final class AlertStore extends SQLiteOpenHelper {
         final String id, kind, text; final long at;
         Row(String id, String kind, String text, long at) { this.id = id; this.kind = kind; this.text = text; this.at = at; }
         boolean isTest() { return text.startsWith("[테스트"); }
+        boolean isDesignation() { return kind.equals("wallet") && text.startsWith("[업비트 유의종목 지정]"); }
         String title() {
             String title = kind.equals("listing") ? "업비트 원화상장 공지" : kind.equals("wallet") ? "업비트 즉시 입출금 중단 공지" : "체인 중단 감지";
+            if (isDesignation()) title = "업비트 유의종목 지정";
             return isTest() ? "[테스트] " + title : "\u2726 " + title + " \u2726";
         }
     }
