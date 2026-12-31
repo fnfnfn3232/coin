@@ -78,6 +78,13 @@ public class AppSmokeTest {
             decor.postInvalidateOnAnimation();
         });
         assertTrue("The cold-start app window must commit a real frame before input or screenshots", frame.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        java.util.concurrent.atomic.AtomicBoolean focused = new java.util.concurrent.atomic.AtomicBoolean();
+        long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
+        do {
+            activity.onActivity(screen -> focused.set(screen.hasWindowFocus()));
+            if (!focused.get()) android.os.SystemClock.sleep(50);
+        } while (!focused.get() && android.os.SystemClock.elapsedRealtime() < deadline);
+        assertTrue("The cold-start window must have input focus before tapping navigation", focused.get());
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
     }
     @Test public void allViewsRenderOfflineAndNotificationsDeduplicate() throws Exception {

@@ -138,7 +138,10 @@ public class PopupPolicyTest {
             shell("input keyevent KEYCODE_WAKEUP"); shell("wm dismiss-keyguard");
             waitFor(AlertOverlayService::isShowing);
             context().startService(new Intent(context(), AlertOverlayService.class).setAction("close"));
-            waitFor(() -> !AlertOverlayService.isShowing()); assertTrue(prefs.popupId().isEmpty());
+            waitFor(() -> !AlertOverlayService.isShowing() && prefs.popupId().isEmpty());
+            SystemClock.sleep(500);
+            assertFalse("An explicit close must not reopen a retained popup", AlertOverlayService.isShowing());
+            assertTrue("An explicit close must clear the retained session", prefs.popupId().isEmpty());
         }
     }
     @Test public void manualLockWindowSurvivesSourceExpiryAndAcceptsNewContentWithoutReposting() throws Exception {
