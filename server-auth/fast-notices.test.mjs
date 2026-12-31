@@ -164,12 +164,16 @@ test("Upbit 429 suspends only Upbit, including backup, until Retry-After", async
   assert.equal(f.monitor.status().upbitPoll.intervalMs, 10000);
   f.upbitFail(0); await f.tick(15000);
   assert.equal(f.monitor.status().bithumb.intervalMs, 2500);
-  for (let i = 0; i < 380; i++) {
+  const last429 = f.monitor.status().upbitPoll.last429At;
+  assert.equal(last429, f.now() - 15000);
+  assert.equal(f.monitor.status().upbitPoll.rateLimitStage, "feed");
+  for (let i = 0; i < 16; i++) {
     await f.tick(2500);
     assert.ok(f.monitor.status().upbitPoll.intervalMs >= 2500);
   }
   assert.equal(f.monitor.status().upbitPoll.intervalMs, 2500);
   assert.equal(f.monitor.status().upbitPoll.lastIntervalMs, 2500);
+  assert.equal(f.monitor.status().upbitPoll.last429At, last429);
 });
 
 test("public Upbit poll loads only unseen listing details, filters mixed markets and deduplicates socket IDs", async () => {
@@ -208,7 +212,7 @@ test("an incomplete public notice is retried even if the feed payload does not c
   };
   await f.monitor.sync();
   assert.equal(f.monitor.status().upbitPoll.state, "backoff");
-  await f.tick(5000);
+  await f.tick(2500);
   assert.equal(attempts, 2);
   assert.equal(f.monitor.status().upbitPoll.state, "polling");
   await f.tick(2500); assert.equal(attempts, 2);

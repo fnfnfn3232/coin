@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-DIzY2veQl8M7RHKAUbTMVvXqAjcMYTAidY6wTS3gH7I='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-tjoIyOyDhZTf6Xt8KW3eeg4quGlLf9xh2dTR0RCU8qs='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -15124,9 +15124,11 @@
           const stream = fast?.upbit, live = stream?.state === "connected";
           const upbit = live ? "실시간 연결됨" : pollLabel(fast?.upbitPoll);
           const socketError = stream?.error ? ` · WebSocket: ${upbitErrors[stream.error] || "연결 확인 필요"}` : "";
+          const limit = fast?.upbitPoll;
+          const lastLimit = limit?.last429At ? ` · 마지막 429(${limit.rateLimitStage === "detail" ? "본문" : "목록"}) ${monitorTime(limit.last429At)} · 당시 재시도 가능 ${monitorTime(limit.retryAt)}` : "";
           const lastCheck = poll => poll?.checkedAt ? ` · ${monitorTime(poll.checkedAt)}` : "";
           document.getElementById("upbitNoticeAdminStatus").textContent = !status.enabled ? "" :
-            `업비트: ${upbit}${live ? (stream.lastMessageAt ? ` · 마지막 공지 ${monitorTime(stream.lastMessageAt)}` : "") : lastCheck(fast?.upbitPoll)}${socketError}`;
+            `업비트: ${upbit}${live ? (stream.lastMessageAt ? ` · 마지막 공지 ${monitorTime(stream.lastMessageAt)}` : "") : lastCheck(fast?.upbitPoll)}${socketError}${lastLimit}`;
           const source = status.exchangeSources?.upbit;
           const delayed = source && (source.error || !source.checkedAt || Date.now() - source.checkedAt > 180000);
           const collection = status.connected && status.exchangeNoticeVersion ? ` · 업비트 공지 ${!source ? "대기 중" : delayed ? "수집 지연" : "수집 중"}` : "";

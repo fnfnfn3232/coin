@@ -159,25 +159,35 @@ export class FastExchangeNotices {
       const digest = JSON.stringify(rows);
       if (digest !== job.digest) {
         const delivered = await this.deliver(upbit ? "upbit" : "bithumb", rows, this.now(), "fast_poll");
-        if (delivered?.pending) throw Object.assign(new Error("notice_market_pending"), { retryMs: delivered.retryMs || 0 });
+        if (delivered?.pending) throw Object.assign(new Error("notice_market_pending"), { retryMs: delivered.retryMs || 0, pending: true });
         if (!this.active || this.generation !== generation) return;
         job.digest = digest;
       }
       job.failures = 0;
       // Avoid immediately returning to the rejected rate after a single success.
       job.stableSince ??= started;
-      if (job.intervalMs > FAST_INTERVAL && started - job.stableSince >= FAST_RECOVERY_MS) {
-        job.intervalMs = Math.max(FAST_INTERVAL, job.intervalMs - FAST_INTERVAL);
+      job.successes = (job.successes || 0) + 1;
+      if (job.intervalMs > FAST_INTERVAL && (upbit ? job.successes >= 3 : started - job.stableSince >= FAST_RECOVERY_MS)) {
+        job.intervalMs = Math.max(FAST_INTERVAL, upbit ? job.intervalMs / 2 : job.intervalMs - FAST_INTERVAL);
+        job.successes = 0;
         job.stableSince = started;
       }
-      this.health[key] = { state: "polling", intervalMs: job.intervalMs, checkedAt: this.now(), error: "", source,
+      this.health[key] = { ...job.rateLimit, state: "polling", intervalMs: job.intervalMs, checkedAt: this.now(), error: "", source,
         pollCount: job.count, lastIntervalMs, nextAt: started + job.intervalMs };
     } catch (error) {
       if (!this.active || this.generation !== generation) return;
       job.stableSince = null;
+      job.successes = 0;
       if (error.retryMs) job.intervalMs = Math.min(20000, job.intervalMs * 2);
-      const delay = Math.max(error.retryMs || 0, job.intervalMs, Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, ++job.failures)));
-      this.health[key] = { ...this.health[key], state: "backoff", intervalMs: job.intervalMs, nextAt: this.now() + delay,
+      job.failures++;
+      const retryNextTick = error.pending && !error.retryMs && job.failures === 1;
+      const delay = Math.max(error.retryMs || 0, job.intervalMs, Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, job.failures)));
+      if (upbit && error.retryMs) {
+        const last429At = this.now();
+        job.rateLimit = { last429At, retryAt: last429At + delay, rateLimitStage: error.pending ? "detail" : "feed" };
+        console.warn("upbit_notice_429", JSON.stringify(job.rateLimit));
+      }
+      this.health[key] = { ...this.health[key], ...job.rateLimit, state: "backoff", intervalMs: job.intervalMs, nextAt: retryNextTick ? started + job.intervalMs : this.now() + delay,
         error: (upbit ? "upbit" : "bithumb") + (error.retryMs ? "_rate_limited" : "_unavailable") };
     } finally {
       job.controller = null;
