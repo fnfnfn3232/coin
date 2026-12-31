@@ -255,8 +255,13 @@ public final class MainActivity extends AppCompatActivity {
         label("기기", Build.MANUFACTURER + " " + Build.MODEL);
         label("서버 연결", prefs.token().isEmpty() ? "연결 안 됨" : serverStatus == null ? "등록 확인 필요" : serverStatus.optBoolean("connected") ? "푸시 토큰 등록됨" : "푸시 토큰 등록 대기");
         label("휴대폰 알림", AlertNotifications.allowed(this) ? "허용됨" : "알림 허용 필요");
-        label("상장 알림", prefs.enabled("listings") ? "수신" : "중지"); label("체인 중단 알림", prefs.enabled("chains") ? "수신" : "중지");
-        label("업비트 입출금 중단 알림", prefs.enabled("wallets") ? "수신" : "중지");
+        heading("내 알림 대상");
+        alertScope("업비트 원화 상장", "listings", AlertNotifications.LISTINGS,
+            "KRW가 포함된 신규 거래지원 · BTC·USDT만 추가되는 공지는 제외");
+        alertScope("체인 중단", "chains", AlertNotifications.CHAINS,
+            "원화 상장 코인 · 내부시총 업비트 22억원 미만, 빗썸 15억원 미만");
+        alertScope("업비트 즉시 입금 중단", "wallets", AlertNotifications.WALLETS,
+            "원화 상장 · 내부시총 35억원 이하 · 입금 또는 입출금 동시 중단만 해당\n중단 예정·출금만 중단·빗썸 공지는 제외");
         heading("최근 알림");
         label("마지막 자료 동기화", time(prefs.lastSync()));
         label("마지막 실제 푸시 수신", time(prefs.lastPushAt()));
@@ -284,6 +289,15 @@ public final class MainActivity extends AppCompatActivity {
         if (serverStatus != null && !serverStatus.optString("error").isEmpty()) label("푸시 상태", errorText(serverStatus.optString("error")));
         addCommand("연결 다시 확인", android.R.drawable.ic_popup_sync, this::refresh);
         if (prefs.token().isEmpty()) addCommand("기기 연결", android.R.drawable.ic_menu_add, this::pairDialog);
+    }
+    private void alertScope(String title, String preference, String channel, String scope) {
+        String state = !prefs.enabled(preference) ? "설정 꺼짐"
+            : !AlertNotifications.allowed(this) ? "휴대폰 알림 차단"
+            : !channelEnabled(channel) ? "알림 채널 차단"
+            : prefs.token().isEmpty() ? "기기 연결 필요"
+            : serverStatus == null || !serverStatus.optBoolean("connected") ? "서버 등록 확인 필요"
+            : "수신 설정 켜짐";
+        label(title + " · " + state, scope);
     }
     private boolean channelEnabled(String id) {
         return !AlertNotifications.channelBlocked(this, id);
