@@ -149,6 +149,33 @@ test("a slow feed cannot block the other or start overlapping reads on the next 
   assert.equal(f.deliveries.at(-1).source, "bithumb");
 });
 
+test("429 count survives restart, respects cooldown and expires after a rolling day", async () => {
+  const f = await fastFixture({ pollBithumb: false });
+  await f.monitor.sync();
+  f.upbitFail(429);
+  await f.tick(2500);
+  const first = f.now();
+  let now = first + 2500;
+  const monitor = new FastExchangeNotices({ storage: f.storage }, f.env, async () => {}, {
+    pollBithumb: false, fetcher: f.monitor.fetcher, now: () => now
+  });
+  await monitor.sync();
+  assert.equal(f.upbitRequests.length, 2);
+  assert.equal(monitor.status().upbitPoll.limitCount24h, 1);
+  assert.ok(monitor.skipMinutePolls(now).includes("upbit"));
+  now = first + 15000;
+  await monitor.sync();
+  assert.equal(monitor.status().upbitPoll.limitCount24h, 2);
+  f.upbitFail(0);
+  now += 15000;
+  await monitor.sync();
+  assert.equal(monitor.status().upbitPoll.state, "polling");
+  now = first + 86400000;
+  assert.equal(monitor.status().upbitPoll.limitCount24h, 1);
+  now += 15000;
+  assert.equal(monitor.status().upbitPoll.limitCount24h, 0);
+});
+
 test("Upbit 429 suspends only Upbit, including backup, until Retry-After", async () => {
   const f = await fastFixture(); f.upbitFail(429); await f.monitor.sync();
   assert.equal(f.monitor.status().upbitPoll.error, "upbit_rate_limited");

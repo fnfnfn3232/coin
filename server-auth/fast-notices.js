@@ -2,6 +2,7 @@ import { normalizeBithumbNotices, resolveUpbitStreamNotice, readUpbitFeed, notic
 
 const FAST_KEY = "chain-alert-upbit-key-v1";
 const FAST_STATUS = "chain-alert-fast-status-v1";
+const LIMIT_HISTORY = "chain-alert-upbit-limits-v1";
 const FAST_INTERVAL = 2500;
 const FAST_RECOVERY_MS = 5 * 60000;
 const fastValidKey = value => typeof value === "string" && /^[A-Za-z0-9_-]{20,200}$/.test(value);
@@ -60,12 +61,27 @@ export class FastExchangeNotices {
     return task;
   }
 
-  status() { return structuredClone(this.health); }
+  status() {
+    const result = structuredClone(this.health);
+    const cutoff = this.now() - 86400000;
+    const events = this.limits || [];
+    const first = events.findIndex(at => at > cutoff);
+    if (this.limits) result.upbitPoll.limitCount24h = first < 0 ? 0 : events.length - first;
+    return result;
+  }
 
   async persist(force = false) {
     const now = this.now();
-    if (!force && now - (this.persistedAt || 0) < 30000) return;
+    if (!force && !this.limitDirty && now - (this.persistedAt || 0) < 30000) return;
     this.persistedAt = now;
+    if (this.limitDirty) {
+      this.limitDirty = false;
+      try {
+        await this.state.storage.put(LIMIT_HISTORY, this.limitHistory);
+      } catch {
+        this.limitDirty = true;
+      }
+    }
     await this.state.storage.put(FAST_STATUS, { ...this.status(), checkedAt: now });
   }
 
@@ -115,6 +131,22 @@ export class FastExchangeNotices {
     if (await this.state.storage.getAlarm() !== next) await this.state.storage.setAlarm(next);
     this.nextTick = next;
     const record = await this.state.storage.get(FAST_KEY);
+    if (!this.limits) {
+      this.limitHistory = await this.state.storage.get(LIMIT_HISTORY);
+      this.limits = this.limitHistory?.events || [];
+    }
+    if (!this.polls.has("upbitPoll")) {
+      const previous = this.limitHistory;
+      if (previous?.last429At) {
+        const { last429At, rateLimitStage, retryAt } = previous;
+        const rateLimit = { last429At, rateLimitStage, retryAt };
+        const waiting = retryAt > now;
+        const intervalMs = waiting ? previous.intervalMs : FAST_INTERVAL;
+        this.polls.set("upbitPoll", { failures: 0, count: 0, intervalMs, rateLimit });
+        Object.assign(this.health.upbitPoll, rateLimit, waiting
+          ? { state: "backoff", error: "upbit_rate_limited", nextAt: retryAt, intervalMs } : {});
+      }
+    }
     if ((record?.id || "") !== (this.keyId || "")) {
       const socket = this.socket; this.socket = null;
       try { socket?.close(1000, "key_changed"); } catch {}
@@ -184,7 +216,11 @@ export class FastExchangeNotices {
       const delay = Math.max(error.retryMs || 0, job.intervalMs, Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, job.failures)));
       if (upbit && error.retryMs) {
         const last429At = this.now();
+        this.limits = (this.limits || []).filter(at => at > last429At - 86400000);
+        this.limits.push(last429At);
+        this.limitDirty = true;
         job.rateLimit = { last429At, retryAt: last429At + delay, rateLimitStage: error.pending ? "detail" : "feed" };
+        this.limitHistory = { ...job.rateLimit, intervalMs: job.intervalMs, events: this.limits };
         console.warn("upbit_notice_429", JSON.stringify(job.rateLimit));
       }
       this.health[key] = { ...this.health[key], ...job.rateLimit, state: "backoff", intervalMs: job.intervalMs, nextAt: retryNextTick ? started + job.intervalMs : this.now() + delay,

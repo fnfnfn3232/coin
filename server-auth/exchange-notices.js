@@ -160,7 +160,7 @@ export function noticeRetryDelay(response) {
 }
 
 export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait } = {}) {
-  const next = new Map(), blocked = new Map();
+  const next = new Map();
   const pause = wait || ((ms, signal) => new Promise((resolve, reject) => {
     const done = () => { signal?.removeEventListener("abort", abort); resolve(); };
     const timer = setTimeout(done, ms);
@@ -171,15 +171,17 @@ export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait } = {})
   return async (url, options = {}) => {
     const host = new URL(url).hostname;
     if (!["pub-info.upbit.com", "api-manager.upbit.com"].includes(host)) return fetcher(url, options);
-    const at = Math.max(now(), next.get(host) || 0);
-    next.set(host, at + 1200);
-    if (at > now()) await pause(at - now(), options.signal);
-    while ((blocked.get(host) || 0) > now()) await pause(blocked.get(host) - now(), options.signal);
+    // A cooldown can expire for multiple waiters at once. Claim a slot only at dispatch.
+    for (;;) {
+      const delay = (next.get(host) || 0) - now();
+      if (delay <= 0) break;
+      await pause(delay, options.signal);
+    }
     options.signal?.throwIfAborted();
+    next.set(host, now() + 1200);
     const response = await fetcher(url, options);
     if (response.status === 429) {
-      blocked.set(host, now() + noticeRetryDelay(response));
-      next.set(host, Math.max(next.get(host) || 0, blocked.get(host)));
+      next.set(host, Math.max(next.get(host) || 0, now() + noticeRetryDelay(response)));
     }
     return response;
   };

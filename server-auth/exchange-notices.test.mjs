@@ -5,6 +5,28 @@ import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, pa
 
 const at = Date.parse("2026-12-15T10:00:00Z");
 
+test("concurrent requests cannot burst together when Retry-After expires", async () => {
+  let clock = 1000;
+  const calls = [], waits = [];
+  const fetcher = createUpbitNoticeFetcher(async () => {
+    calls.push(clock);
+    return new Response("", { status: calls.length === 1 ? 429 : 200 });
+  }, { now: () => clock, wait: ms => new Promise(resolve => waits.push({ ms, resolve })) });
+  const url = "https://pub-info.upbit.com/api/v1/announcements";
+  const first = fetcher(url);
+  const pending = [fetcher(url), fetcher(url)];
+  await first;
+  clock += 10000;
+  waits.splice(0).forEach(item => item.resolve());
+  await Promise.resolve();
+  assert.deepEqual(calls, [1000, 11000]);
+  assert.equal(waits[0].ms, 1200);
+  clock += 1200;
+  waits.shift().resolve();
+  await Promise.all(pending);
+  assert.deepEqual(calls, [1000, 11000, 12200]);
+});
+
 test("fast polls and listing reads share start spacing and upstream retry-after without pacing unrelated APIs", async () => {
   let clock = 1000, limited = false;
   const calls = [];
