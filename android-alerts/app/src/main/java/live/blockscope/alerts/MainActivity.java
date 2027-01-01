@@ -245,6 +245,7 @@ public final class MainActivity extends AppCompatActivity {
             metadata.setSpan(new android.text.style.ForegroundColorSpan(color(R.color.muted)), category.length(), metadata.length(), 0);
             metadata.setSpan(new android.text.style.RelativeSizeSpan(0.92f), category.length(), metadata.length(), 0);
             TextView meta = text("", 12, tone, false); meta.setText(metadata); item.addView(meta);
+            item.addView(text(row.timing(), 13, R.color.muted, false));
             TextView summary = text(row.text, 15, R.color.ink, false); summary.setMaxLines(4); summary.setEllipsize(android.text.TextUtils.TruncateAt.END); summary.setPadding(0, dp(8), 0, 0); item.addView(summary);
             item.setOnClickListener(view -> detail(row)); item.setFocusable(true); item.setContentDescription(row.title() + ", " + time(row.at) + ", 상세 보기");
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.bottomMargin = dp(10); content.addView(item, params);

@@ -34,6 +34,20 @@ public class HistoryRetentionTest {
         try (AlertStore store = new AlertStore(context())) { store.clear(); }
     }
     @After public void cleanup() { prepare(); }
+    @Test public void syncAndRepeatedDeliveryKeepFirstPushTiming() {
+        long now = System.currentTimeMillis();
+        AlertStore.Row item = row(2, now);
+        try (AlertStore store = new AlertStore(context())) {
+            assertTrue(store.save(item));
+            assertEquals(0L, store.find(item.id).receivedAt);
+            assertFalse(store.save(new AlertStore.Row(item.id, item.kind, item.text, now, now + 1650, now + 1280)));
+            assertFalse(store.save(new AlertStore.Row(item.id, item.kind, item.text, now, now + 4000, now + 3000)));
+            assertFalse(store.save(item));
+            assertEquals(now + 1650, store.find(item.id).receivedAt);
+            assertTrue(store.rows("").get(0).timing().contains("1.65초"));
+            assertTrue(store.find(item.id).timing().contains("0.37초"));
+        }
+    }
     private int count(AlertStore store, String table) {
         try (Cursor c = store.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM " + table, null)) { assertTrue(c.moveToFirst()); return c.getInt(0); }
     }
@@ -128,7 +142,7 @@ public class HistoryRetentionTest {
         }
         try (AlertStore store = new AlertStore(context)) {
             assertEquals(30, store.rows("").size()); assertEquals(30, count(store, "alerts"));
-            assertEquals(4, store.getReadableDatabase().getVersion()); assertFalse(store.claimPush(row(0, now)));
+            assertEquals(5, store.getReadableDatabase().getVersion()); assertFalse(store.claimPush(row(0, now)));
             assertTrue(new AlertPrefs(context).lockPopupEnabled());
         }
     }

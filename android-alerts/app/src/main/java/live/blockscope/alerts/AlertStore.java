@@ -13,7 +13,20 @@ final class AlertStore extends SQLiteOpenHelper {
     private final Context context;
     static final class Row {
         final String id, kind, text; final long at;
-        Row(String id, String kind, String text, long at) { this.id = id; this.kind = kind; this.text = text; this.at = at; }
+        final long receivedAt, sentAt;
+        Row(String id, String kind, String text, long at) { this(id, kind, text, at, 0, 0); }
+        Row(String id, String kind, String text, long at, long receivedAt, long sentAt) {
+            this.id = id; this.kind = kind; this.text = text; this.at = at;
+            this.receivedAt = receivedAt; this.sentAt = sentAt;
+        }
+        private String seconds(long ms) { return String.format(java.util.Locale.KOREA, "%.2f초", ms / 1000.0); }
+        String timing() {
+            if (receivedAt == 0) return "푸시 수신 시각 미기록";
+            if (receivedAt < at || sentAt > receivedAt) return "기기 시각 차이로 지연 측정 불가";
+            String start = isTest() ? "테스트 생성" : kind.equals("chain") ? "감지" : "공지";
+            return start + " → 기기 수신 약 " + seconds(receivedAt - at)
+                + (sentAt >= at ? "\n발송 요청까지 " + seconds(sentAt - at) + " · 요청 후 " + seconds(receivedAt - sentAt) : "");
+        }
         boolean isTest() { return text.startsWith("[테스트"); }
         boolean isDesignation() { return kind.equals("wallet") && text.startsWith("[업비트 유의종목 지정]"); }
         String title() {
@@ -22,9 +35,9 @@ final class AlertStore extends SQLiteOpenHelper {
             return isTest() ? "[테스트] " + title : "\u2726 " + title + " \u2726";
         }
     }
-    AlertStore(Context context) { super(context, "alerts.db", null, 4); this.context = context.getApplicationContext(); }
+    AlertStore(Context context) { super(context, "alerts.db", null, 5); this.context = context.getApplicationContext(); }
     @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE alerts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE alerts(id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, received_at INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0)");
         historyIndex(db);
         createPushClaims(db);
     }
@@ -40,6 +53,10 @@ final class AlertStore extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX IF NOT EXISTS push_claims_pending ON push_claims(state, expires_at)");
     }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE alerts ADD COLUMN received_at INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE alerts ADD COLUMN sent_at INTEGER NOT NULL DEFAULT 0");
+        }
         if (oldVersion < 2) createPushClaims(db);
         else if (oldVersion < 3) {
             for (String column : new String[]{"state TEXT NOT NULL DEFAULT 'done'", "expires_at INTEGER NOT NULL DEFAULT 0", "seen_until INTEGER NOT NULL DEFAULT 0", "session TEXT NOT NULL DEFAULT ''", "lease TEXT NOT NULL DEFAULT ''", "lease_until INTEGER NOT NULL DEFAULT 0", "attempts INTEGER NOT NULL DEFAULT 0"}) db.execSQL("ALTER TABLE push_claims ADD COLUMN " + column);
@@ -53,7 +70,11 @@ final class AlertStore extends SQLiteOpenHelper {
     synchronized boolean save(Row row) {
         if (!valid(row)) return false;
         ContentValues values = new ContentValues(); values.put("id", row.id); values.put("kind", row.kind); values.put("body", row.text); values.put("at", row.at);
+        values.put("received_at", row.receivedAt); values.put("sent_at", row.sentAt);
         boolean inserted = getWritableDatabase().insertWithOnConflict("alerts", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+        if (!inserted && row.receivedAt > 0) getWritableDatabase().execSQL(
+            "UPDATE alerts SET received_at = ?, sent_at = ? WHERE id = ? AND received_at = 0",
+            new Object[]{row.receivedAt, row.sentAt, row.id});
         prune(getWritableDatabase());
         return inserted;
     }
@@ -127,16 +148,21 @@ final class AlertStore extends SQLiteOpenHelper {
             while (c.moveToNext()) result.add(c.getString(0));
         } return result;
     }
+    private Row readRow(Cursor c) {
+        return new Row(c.getString(c.getColumnIndexOrThrow("id")), c.getString(c.getColumnIndexOrThrow("kind")),
+            c.getString(c.getColumnIndexOrThrow("body")), c.getLong(c.getColumnIndexOrThrow("at")),
+            c.getLong(c.getColumnIndexOrThrow("received_at")), c.getLong(c.getColumnIndexOrThrow("sent_at")));
+    }
     List<Row> rows(String kind) {
         ArrayList<Row> rows = new ArrayList<>();
         try (Cursor cursor = getReadableDatabase().rawQuery("SELECT * FROM (SELECT * FROM alerts ORDER BY at DESC, id DESC LIMIT " + HISTORY_LIMIT + ")" + (kind.isEmpty() ? "" : " WHERE kind = ?") + " ORDER BY at DESC, id DESC", kind.isEmpty() ? null : new String[]{kind})) {
-            while (cursor.moveToNext()) rows.add(new Row(cursor.getString(cursor.getColumnIndexOrThrow("id")), cursor.getString(cursor.getColumnIndexOrThrow("kind")), cursor.getString(cursor.getColumnIndexOrThrow("body")), cursor.getLong(cursor.getColumnIndexOrThrow("at"))));
+            while (cursor.moveToNext()) rows.add(readRow(cursor));
         }
         return rows;
     }
     Row find(String id) {
         try (Cursor cursor = getReadableDatabase().query("alerts", null, "id = ?", new String[]{id}, null, null, null, "1")) {
-            return cursor.moveToFirst() ? new Row(cursor.getString(cursor.getColumnIndexOrThrow("id")), cursor.getString(cursor.getColumnIndexOrThrow("kind")), cursor.getString(cursor.getColumnIndexOrThrow("body")), cursor.getLong(cursor.getColumnIndexOrThrow("at"))) : null;
+            return cursor.moveToFirst() ? readRow(cursor) : null;
         }
     }
     void clear() {
