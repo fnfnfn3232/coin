@@ -28,11 +28,22 @@ public final class AlertMessagingService extends FirebaseMessagingService {
             try (AlertStore store = new AlertStore(this)) {
                 store.save(row);
                 AlertDelivery.accept(this, row, expiresAt, message.getPriority() == RemoteMessage.PRIORITY_HIGH);
-                if (store.find(row.id) != null) {
+                AlertStore.Row saved = store.find(row.id);
+                if (saved != null) {
                     prefs.pushReceived();
                     ReceiptWorker.enqueue(this, row.id);
+                    if (saved.receivedAt == receivedAt && saved.slowPush()) checkForGaps();
                 }
             }
         } catch (Exception ignored) { /* Invalid push data cannot launch an activity or erase local history. */ }
+    }
+
+    // A reconnect can deliver many delayed pushes together. Check once per burst.
+    private static long lastGapCheck = -1;
+    private void checkForGaps() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (lastGapCheck >= 0 && now - lastGapCheck < 60000) return;
+        RecoveryWorker.enqueue(this);
+        lastGapCheck = now;
     }
 }

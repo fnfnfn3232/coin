@@ -20,11 +20,18 @@ final class AlertStore extends SQLiteOpenHelper {
             this.receivedAt = receivedAt; this.sentAt = sentAt;
         }
         private String seconds(long ms) { return String.format(java.util.Locale.KOREA, "%.2f초", ms / 1000.0); }
+        boolean slowNotice() {
+            return !isTest() && !"chain".equals(kind) && at > 0 && receivedAt >= at
+                && receivedAt >= sentAt && receivedAt - at >= 5000;
+        }
+        boolean slowPush() {
+            return slowNotice() && sentAt >= at && receivedAt - sentAt >= 5000;
+        }
         String timing() {
             if (receivedAt == 0) return "푸시 수신 시각 미기록";
             if (receivedAt < at || sentAt > receivedAt) return "기기 시각 차이로 지연 측정 불가";
             String start = isTest() ? "테스트 생성" : kind.equals("chain") ? "감지" : "공지";
-            return start + " → 기기 수신 약 " + seconds(receivedAt - at)
+            return (slowNotice() ? "지연 감지 · " : "") + start + " → 기기 수신 약 " + seconds(receivedAt - at)
                 + (sentAt >= at ? "\n발송 요청까지 " + seconds(sentAt - at) + " · 요청 후 " + seconds(receivedAt - sentAt) : "");
         }
         boolean isTest() { return text.startsWith("[테스트"); }

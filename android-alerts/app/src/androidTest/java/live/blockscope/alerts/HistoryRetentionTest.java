@@ -34,6 +34,17 @@ public class HistoryRetentionTest {
         try (AlertStore store = new AlertStore(context())) { store.clear(); }
     }
     @After public void cleanup() { prepare(); }
+    @Test public void separateNoticeDelayFromPushDelay() {
+        AlertStore.Row early = new AlertStore.Row("a", "listing", "notice", 1000, 5999, 1100);
+        assertFalse(early.slowNotice());
+        AlertStore.Row server = new AlertStore.Row("a", "listing", "notice", 1000, 6000, 5900);
+        assertTrue(server.timing().contains("지연 감지"));
+        assertFalse(server.slowPush());
+        assertTrue(new AlertStore.Row("a", "wallet", "notice", 1000, 6100, 1100).slowPush());
+        assertFalse(new AlertStore.Row("a", "listing", "notice", 1000, 6100, 6200).slowNotice());
+        assertFalse(new AlertStore.Row("a", "listing", "[테스트]", 1000, 6100, 1100).slowNotice());
+        assertFalse(new AlertStore.Row("a", "chain", "notice", 1000, 6100, 1100).slowNotice());
+    }
     @Test public void syncAndRepeatedDeliveryKeepFirstPushTiming() {
         long now = System.currentTimeMillis();
         AlertStore.Row item = row(2, now);
