@@ -227,8 +227,15 @@ test('FCM delivery authenticates only with Google, targets the registered packag
     const message = JSON.parse(options.body).message;
     assert.equal(message.token, 'synthetic-device-token-1234567890'); assert.equal(message.android.priority, 'high'); assert.equal(message.android.restricted_package_name, 'live.blockscope.alerts');
     assert.equal(message.data.text, 'prepared text'); assert.ok(message.data.id);
+    assert.ok(Number(message.data.sentAt) > 0);
     return Response.json({ name: 'projects/test-alerts/messages/synthetic' });
   };
+  let warming;
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now, task => { warming = task; });
+  await warming;
+  assert.equal(oauth, 1); assert.equal(sends, 0);
+  await flushNativeAlerts(f.storage, f.env, fetcher, f.now + 60000, () => assert.fail('unexpected refresh'));
+  assert.equal(oauth, 1);
   captureNativeAlert(f.storage, { sourceId: 'one', sourceGroup: 'upbit-listings', kind: 'listing', text: 'prepared text', at: f.now, expiresAt: f.now + 600000 });
   await Promise.all([flushNativeAlerts(f.storage, f.env, fetcher, f.now), flushNativeAlerts(f.storage, f.env, fetcher, f.now)]);
   assert.equal(sends, 1);

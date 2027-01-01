@@ -3263,10 +3263,26 @@ export class BoardStore {
     this.state.waitUntil?.(this.walletNoticeDelivery);
   }
 
-  scheduleNativeDelivery() {
-    if (!this.nativeDeliveryPromise) this.nativeDeliveryPromise = flushNativeAlerts(this.state.storage, this.env)
-      .catch(() => { console.error('native_delivery_failed'); }).finally(() => { this.nativeDeliveryPromise = null; });
-    if (this.state.waitUntil) this.state.waitUntil(this.nativeDeliveryPromise);
+  async flushDeviceQueue(warm) {
+    await flushNativeAlerts(this.state.storage, this.env, fetch, Date.now(), warm ? task => this.state.waitUntil(task) : null);
+  }
+
+  scheduleNativeDelivery(warm = false) {
+    if (this.nativeDeliveryPromise) {
+      if (!warm) this.nativeDeliveryPending = true;
+      return;
+    }
+    const task = this.flushDeviceQueue(warm)
+      .catch(() => { console.error('native_delivery_failed'); }).finally(() => {
+        this.nativeDeliveryPromise = null;
+        if (this.nativeDeliveryPending) {
+          this.nativeDeliveryPending = false;
+          this.scheduleNativeDelivery();
+          return this.nativeDeliveryPromise;
+        }
+      });
+    this.nativeDeliveryPromise = task;
+    if (this.state.waitUntil) this.state.waitUntil(task);
   }
 
   readNoticeSpotInventory() {
@@ -6626,7 +6642,7 @@ export class BoardStore {
       return jsonResponse({ ok: true, checkedAt: value.checkedAt, errors: value.errors }, 200, this.env);
     }
     if (request.method === "POST" && url.hostname === "board-store" && url.pathname === "/internal/exchange-alerts-warm") {
-      this.scheduleNativeDelivery();
+      this.scheduleNativeDelivery(true);
       await this.refreshExchangeAlerts();
       return jsonResponse({ ok: true }, 200, this.env);
     }

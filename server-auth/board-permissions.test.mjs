@@ -148,6 +148,19 @@ async function fixture({ read = true, write = false } = {}) {
   return { store, storage, member, request, rawRequest, post, adminToken, memberToken, adminPassword, env };
 }
 
+test('push arriving during delivery drains immediately and concurrent wakeups coalesce', async () => {
+  const { store } = await fixture();
+  let release, calls = 0;
+  store.flushDeviceQueue = async () => { if (++calls === 1) await new Promise(resolve => { release = resolve; }); };
+  store.scheduleNativeDelivery();
+  const first = store.nativeDeliveryPromise;
+  store.scheduleNativeDelivery(); store.scheduleNativeDelivery();
+  assert.equal(calls, 1);
+  release(); await first;
+  assert.equal(calls, 2);
+  assert.equal(store.nativeDeliveryPromise, null);
+});
+
 test('a warning-title deposit suspension retries separately without holding the listing fast-feed callback', { timeout: 5000 }, async () => {
   const f = await fixture(), now = Date.now();
   await f.storage.put('chain-alert-config-v1', { id: 'native-only', nativeEnabled: true, enabled: false, since: now - 60000 });

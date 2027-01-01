@@ -246,9 +246,9 @@ async function nativePrivateKey(pem) {
     return await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
   } catch { throw nativeError('native_configuration_invalid'); }
 }
-async function nativeGoogleToken(storage, env, config, fetcher, now) {
+async function nativeGoogleToken(storage, env, config, fetcher, now, margin = 60000) {
   const old = nativeTokens.get(storage);
-  if (old?.id === config.id && old.until > now + 60000) return old.token;
+  if (old?.id === config.id && old.until > now + margin) return old.token;
   const account = await nativeOpen(config.secret, env, config.id), seconds = Math.floor(now / 1000);
   const unsigned = nativeJson({ alg: 'RS256', typ: 'JWT' }) + '.' + nativeJson({ iss: account.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: seconds, exp: seconds + 3600 });
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', await nativePrivateKey(account.private_key), new TextEncoder().encode(unsigned));
@@ -263,7 +263,7 @@ function nativeChainPolicyReady(policy) {
   return policy?.alertFormatVersion >= 8 && (policy.exposureRevision || '') === (policy.appliedExposureRevision || '');
 }
 
-export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Date.now()) {
+export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Date.now(), warm = null) {
   ensureNativeTables(storage);
   nativeRows(storage, 'SELECT id FROM native_devices_v1 LIMIT 1');
   storage.sql.exec("UPDATE native_alerts_v1 SET expires_at = ? WHERE kind = 'wallet' AND expires_at > ? AND text LIKE '[업비트 즉시 출금 중단 공지]%'", now, now);
@@ -272,7 +272,15 @@ export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Dat
   storage.sql.exec('DELETE FROM native_alerts_v1 WHERE at < ?', now - 30 * 86400000);
   storage.sql.exec('DELETE FROM native_receipts_v1 WHERE alert_id NOT IN (SELECT id FROM native_alerts_v1)');
   const due = nativeRows(storage, 'SELECT d.alert_id, d.device_id FROM native_deliveries_v1 d JOIN native_devices_v1 v ON v.id = d.device_id JOIN native_alerts_v1 a ON a.id = d.alert_id WHERE d.sent_at = 0 AND d.next_at <= ? AND v.active = 1 AND v.fcm_json IS NOT NULL AND a.expires_at > ? ORDER BY CASE WHEN a.kind = \'listing\' THEN 0 WHEN a.kind = \'wallet\' THEN 1 ELSE 2 END, a.at LIMIT 8', now, now);
-  if (!due.length) return;
+  if (!due.length) {
+    if (warm && !(nativeTokens.get(storage)?.until > now + 180000)
+      && nativeRows(storage, 'SELECT id FROM native_devices_v1 WHERE active = 1 AND fcm_json IS NOT NULL AND (listings = 1 OR wallets = 1 OR chains = 1) LIMIT 1').length) {
+      const config = await storage.get(NATIVE_CONFIG);
+      if (config) warm(nativeGoogleToken(storage, env, config, fetcher, now, 180000)
+        .catch(() => { console.warn('native_token_warm_failed'); }));
+    }
+    return;
+  }
   const config = await storage.get(NATIVE_CONFIG);
   if (!config) return;
   let token;
@@ -306,7 +314,7 @@ export async function flushNativeAlerts(storage, env, fetcher = fetch, now = Dat
         if (!nativeRows(storage, 'SELECT id FROM native_alerts_v1 WHERE id = ? AND expires_at > ?', row.id, now).length) continue;
       }
       const response = await fetcher(`https://fcm.googleapis.com/v1/projects/${config.public.projectId}/messages:send`, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8000), headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { token: fcmToken,
-        data: { id: row.id, kind: row.kind, text: row.text, at: String(row.at), expiresAt: String(row.expires_at) },
+        data: { id: row.id, kind: row.kind, text: row.text, at: String(row.at), expiresAt: String(row.expires_at), sentAt: String(Date.now()) },
         android: { priority: 'high', ttl: Math.max(0, Math.min(3600, Math.floor((row.expires_at - now) / 1000))) + 's', restricted_package_name: NATIVE_PACKAGE } } }) });
       if (response.ok) {
         await response.body?.cancel();
