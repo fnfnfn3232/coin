@@ -312,8 +312,18 @@ export async function upbitDetail(item, fetcher) {
   return detail;
 }
 
-export async function collectUpbitPoll(previous, rows, now, fetcher = fetch) {
+// Only trust an original, single-asset listing with an explicit quote list.
+// A combined announcement may list different assets in different markets.
+function confirmedKrwTitle(row) {
+  if (row.body || !row.first_listed_at || (row.listed_at && row.listed_at !== row.first_listed_at)) return false;
+  const title = noticeClean(row.title);
+  const match = /^[가-힣a-zA-Z0-9 .&+'_-]{1,80}\(([A-Z0-9]{1,30})\)\s*신규\s*거래\s*지원(?:\s*안내)?\s*\(((?:KRW|BTC|USDT|원화)(?:\s*[,·]\s*(?:KRW|BTC|USDT)){0,2})\s*마켓\)$/.exec(title);
+  return Boolean(match && /\bKRW\b|원화/.test(match[2]) && !/취소|철회|연기|변경|정정/.test(title));
+}
+
+export async function collectUpbitPoll(previous, rows, now, fetcher = fetch, prioritize = false) {
   const old = previous.upbit || {}, seen = old.seen || {}, items = [];
+  const details = [];
   let pending = false, retryMs = 0;
   for (const row of [...rows].reverse()) {
     const id = upbitNoticeIdentity(row);
@@ -322,6 +332,16 @@ export async function collectUpbitPoll(previous, rows, now, fetcher = fetch) {
       items.push(row);
       continue;
     }
+    if (!seen[id] && confirmedKrwTitle(row)) items.push(row);
+    else details.push(row);
+  }
+  if (prioritize && items.length && details.length) {
+    const ready = collectFastExchangeNotice(previous, "upbit", items, now, "fast_poll");
+    if (ready.events.length) {
+      return { ...ready, followUp: next => collectUpbitPoll(next, [...details].reverse(), now, fetcher) };
+    }
+  }
+  for (const row of details) {
     try {
       const detail = await upbitDetail(row, fetcher);
       const published = noticePublished(detail, "upbit");

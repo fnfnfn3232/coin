@@ -465,6 +465,7 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
   const previous = await readExchangeState(storage);
   const reusable = previous?.configId === config.id && previous.since === config.since;
   const result = await collectNotices(reusable && previous.sources?.upbit ? { upbit: previous.sources.upbit } : {}, fetcher, now);
+  let captureFailed = false;
   const events = result.events.filter(event => event.source === "upbit" && event.kind === "upbit_krw_listing" && event.id.startsWith("upbit:"));
   const messages = await Promise.all(events.map(async event => {
     const formatted = await formatNotice(event), parts = Array.isArray(formatted) ? formatted : [formatted];
@@ -486,14 +487,26 @@ export async function deliverExchangeAlerts(storage, env, collectNotices, format
       `${config.id}:exchange:${event.id}${part ? `:part:${String(part).padStart(5, '0')}` : ''}`, config.id, parts[part], event.publishedAt, now, 0, ALERT_EXCHANGE_QUEUE);
     if (accepted) for (const { event, parts } of messages) for (let part = 0; part < parts.length; part++) try {
       captureNativeAlert(storage, { sourceId: `${config.id}:exchange:${event.id}:${part}`, sourceGroup: 'upbit-listings', kind: 'listing', text: parts[part], at: event.publishedAt, expiresAt: event.publishedAt + 10 * 60000 });
-    } catch { console.error('native_capture_failed'); }
+    } catch {
+      captureFailed = true;
+      console.error('native_capture_failed');
+    }
+    // Keep the previous cursor so the next poll retries failed captures. Both queues have stable IDs.
+    if (captureFailed) return;
     const upbit = accepted ? nextUpbit : latestUpbit;
     await writeExchangeState(tx, { configId: config.id, since: config.since, checkedAt: Math.max(now, latest?.checkedAt || 0),
       sources: upbit ? { upbit } : {} });
   });
   if (messages.length) try { afterEnqueue(); } catch { console.error('native_schedule_failed'); }
-  await flushAlertQueue(storage, env, config, [ALERT_EXCHANGE_QUEUE], fetcher, now);
-  return { pending: result.pending === true, retryMs: result.retryMs || 0 };
+  const sending = flushAlertQueue(storage, env, config, [ALERT_EXCHANGE_QUEUE], fetcher, now);
+  if (result.followUp && !captureFailed) {
+    // The first transaction has committed. Resolve mixed listings without waiting for Telegram.
+    const [, remaining] = await Promise.all([sending,
+      deliverExchangeAlerts(storage, env, result.followUp, formatNotice, fetcher, now, afterEnqueue)]);
+    return remaining;
+  }
+  await sending;
+  return { pending: captureFailed || result.pending === true, retryMs: result.retryMs || 0 };
 }
 
 async function flushAlertQueue(storage, env, config, active, fetcher, now) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { buildChainAlertExposure, formatChainAlertKrw, manageChainAlerts, chainAlertStatus, deliverExchangeAlerts, deliverChainAlerts as deliverAlerts } from "./chain-alerts.js";
-import { exchangeNoticeText } from "./exchange-notices.js";
+import { exchangeNoticeText, collectUpbitPoll } from "./exchange-notices.js";
 import { ensureNativeTables, pendingNativeChains } from './native-alerts.js';
 
 // Ordinary delivery fixtures have a verified small valuation; explicit callbacks exercise missing and excluded values.
@@ -544,6 +544,59 @@ test('native-only monitoring keeps both prepared listing and halt delivery when 
   assert.equal(f.storage.sql.exec('SELECT COUNT(*) AS count FROM native_alerts_v1').toArray()[0].count, 2);
   assert.equal(f.storage.sql.exec('SELECT COUNT(*) AS count FROM chain_alert_outbox_v1 WHERE sent_at = 0').toArray()[0].count, 0);
   assert.equal(f.calls.length, 0);
+});
+
+test("a confirmed KRW title queues before a mixed announcement hits 429, then recovers exactly once", async () => {
+  const f = fixture(); await f.connect(); ensureNativeTables(f.storage);
+  f.storage.sql.exec('INSERT INTO native_devices_v1(id, secret_hash, name, fcm_json, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
+    'b'.repeat(32), 'synthetic', 'S23', 'fixture', f.now(), f.now());
+  const alerts = () => f.storage.sql.exec('SELECT text FROM native_alerts_v1 ORDER BY rowid').toArray().map(row => row.text);
+  const format = event => event.symbols.join(",");
+  const run = (rows, fetcher) => deliverExchangeAlerts(f.storage, f.env,
+    previous => collectUpbitPoll(previous, rows, f.now(), fetcher, true), format, f.fetcher, f.now());
+  await run([{id:1, title:"baseline"}]);
+  f.calls.length = 0; f.advance(1000);
+  const first_listed_at = new Date(f.now()).toISOString();
+  const one = {id:2, first_listed_at, title:"디아(DIA) 신규 거래지원 안내 (KRW, BTC 마켓)"};
+  const mixed = {id:3, first_listed_at, title:"알파(AAA), 베타(BBB) 신규 거래지원 안내 (KRW, BTC 마켓)"};
+  const calls = [], captured = [];
+  let fail = true;
+  const fetcher = async url => {
+    calls.push(url); captured.push(alerts());
+    if (fail) return new Response("", {status:429});
+    return Response.json({data:{...mixed, body:"<table><tr><th>자산</th><th>마켓</th></tr><tr><td>(AAA)</td><td>BTC</td></tr><tr><td>(BBB)</td><td>KRW</td></tr></table>"}});
+  };
+  const result = await run([one, mixed], fetcher);
+  assert.equal(result.pending, true);
+  assert.ok(result.retryMs >= 10000);
+  assert.deepEqual(captured, [["DIA"]]);
+  fail = false; f.advance(15000);
+  await run([one, mixed], fetcher);
+  await run([one, mixed], fetcher);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(url => url.endsWith("/3")));
+  assert.deepEqual(alerts(), ["DIA", "BBB"]);
+  assert.equal(f.calls.filter(call => call.method === "sendMessage").length, 2);
+});
+
+test("native queue insertion failure preserves the listing for retry without repeating Telegram", async () => {
+  const f = fixture(); await f.connect(); ensureNativeTables(f.storage);
+  f.storage.sql.exec('INSERT INTO native_devices_v1(id, secret_hash, name, fcm_json, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
+    'f'.repeat(32), 'synthetic', 'S23', 'fixture', f.now(), f.now());
+  const run = rows => deliverExchangeAlerts(f.storage, f.env,
+    previous => collectUpbitPoll(previous, rows, f.now(), async () => { throw Error("unexpected body"); }, true),
+    () => "DIA/KRW", f.fetcher, f.now());
+  await run([{id:1, title:"baseline"}]);
+  f.calls.length = 0; f.advance(1000);
+  const rows = [{id:2, first_listed_at:new Date(f.now()).toISOString(), title:"디아(DIA) 신규 거래지원 안내 (KRW 마켓)"}];
+  f.storage.db.exec("CREATE TRIGGER fail_push BEFORE INSERT ON native_deliveries_v1 BEGIN SELECT RAISE(ABORT, 'fixture'); END");
+  assert.equal((await run(rows)).pending, true);
+  f.storage.db.exec("DROP TRIGGER fail_push");
+  f.advance(2500);
+  assert.equal((await run(rows)).pending, false);
+  await run(rows);
+  assert.equal(f.storage.sql.exec("SELECT COUNT(*) AS n FROM native_deliveries_v1").toArray()[0].n, 1);
+  assert.equal(f.calls.filter(call => call.method === "sendMessage").length, 1);
 });
 
 test('a listing schedules native delivery before waiting for a slow Telegram transport', async () => {

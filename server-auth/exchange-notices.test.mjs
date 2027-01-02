@@ -207,6 +207,29 @@ test("old pinned listings and old notices revised now cannot become new domestic
   }
 });
 
+test("only unambiguous fresh KRW titles bypass detail; stale, mixed, revisions and other markets stay guarded", async () => {
+  const previous = { upbit: { checkedAt: at - 1000, startedAt: at - 60000, seen: {} } };
+  const notice = {id:123, first_listed_at:new Date(at).toISOString(), title:"디아(DIA) 신규 거래지원 안내 (KRW, BTC, USDT 마켓)"};
+  let count = 0;
+  const fetcher = async () => { count++; return new Response("", {status:429}); };
+  const result = await collectUpbitPoll(previous, [notice], at, fetcher);
+  assert.deepEqual(result.events[0].symbols, ["DIA"]);
+  assert.equal((await collectUpbitPoll({}, [notice], at, fetcher)).events.length, 0);
+  assert.equal((await collectUpbitPoll(previous, [notice], at + 601000, fetcher)).events.length, 0);
+  assert.equal(count, 0);
+  for (const item of [
+    {...notice, title:"디아(DIA) 신규 거래지원 안내 (BTC, USDT 마켓)"},
+    {...notice, title:"디아(DIA), 베타(BBB) 신규 거래지원 안내 (KRW, BTC 마켓)"},
+    {...notice, title:"디아(DIA) 신규 거래지원 안내"},
+    {...notice, listed_at:new Date(at + 1000).toISOString()}
+  ]) {
+    const pending = await collectUpbitPoll(previous, [item], at, fetcher);
+    assert.equal(pending.events.length, 0);
+    assert.equal(pending.pending, true);
+  }
+  assert.equal(count, 4);
+});
+
 test("one mixed listing alerts every KRW asset; revisions alert only newly added KRW assets", async () => {
   const title = "알파(AAA), 베타(BBB), 감마(CCC), 델타(DDD) 신규 거래지원 안내";
   const table = markets => "<table><tr><th>자산</th><th>마켓</th></tr>" + markets.map(([s, m]) => `<tr><td>(${s})</td><td>${m}</td></tr>`).join("") + "</table>";

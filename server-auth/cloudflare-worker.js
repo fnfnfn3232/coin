@@ -3227,7 +3227,7 @@ export class BoardStore {
     this.walletNoticeQueue = new Map();
     this.fastNotices = new FastExchangeNotices(state, env, async (source, rows, now, transport) => {
       const listings = await deliverExchangeAlerts(state.storage, env,
-      previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now, this.fastNotices.fetcher)
+      previous => source === "upbit" && transport === "fast_poll" ? collectUpbitPoll(previous, rows, now, this.fastNotices.fetcher, true)
         : collectFastExchangeNotice(previous, source, rows, now), event => this.formatExchangeNotice(event, now), this.fastNotices.fetcher, now, () => this.scheduleNativeDelivery());
       if (source === 'upbit') {
         for (const row of rows) if (walletNoticeCandidate(row.title || '')) this.walletNoticeQueue.set(String(row.uuid || row.id), row);
