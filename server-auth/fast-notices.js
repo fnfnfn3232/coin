@@ -194,8 +194,15 @@ export class FastExchangeNotices {
     // A background read must not consume the spacing needed by the next feed request.
     const due = poll.nextAt || this.nextTick;
     if (!due || due <= now) return 250;
-    const recovering = poll.intervalMs > FAST_INTERVAL || now - poll.last429At < 60000;
-    const usedGap = recovering && lastBackground > 0 && lastBackground >= poll.checkedAt;
+    const rejected = Math.max(poll.last429At || 0, this.lastRejection?.at || 0);
+    if (rejected && now - rejected < 60000) return rejected + 60000 - now;
+    const budget = job?.budget;
+    if (budget?.until > now && Math.ceil(60000 / poll.intervalMs) >= budget.count) {
+      // Allow one checkpoint after prolonged contention, never inside the cooldown.
+      const retry = Math.max(lastBackground, job.contendedSince) + LIMIT_RELAPSE_MS;
+      if (retry > now) return Math.min(retry, budget.until) - now;
+    }
+    const usedGap = poll.intervalMs > FAST_INTERVAL && lastBackground > 0 && lastBackground >= poll.checkedAt;
     if (poll.state === "backoff" || usedGap || due - now < spacing + 50) return due - now + 100;
     return 0;
   }
@@ -204,7 +211,7 @@ export class FastExchangeNotices {
     return ["upbit", "bithumb"].filter(source => {
       const key = source === "upbit" ? "upbitPoll" : source, health = this.health[key];
       return this.polls.get(key)?.controller || (health.state === "polling" && now - health.checkedAt < Math.max(15000, health.intervalMs + 5000))
-        || (health.error === source + "_rate_limited" && health.nextAt > now);
+        || (health.error === source + "_rate_limited" && health.nextAt + (source === "upbit" && this.active ? FAST_INTERVAL * 2 : 0) > now);
     });
   }
 
@@ -219,6 +226,7 @@ export class FastExchangeNotices {
     try {
       const { rows, source } = upbit ? await this.readUpbit(job) : await this.readBithumb(job.controller.signal);
       if (!this.active || this.generation !== generation) return;
+      if (upbit) job.accepted = [...(job.accepted || []).filter(at => at > started - 60000), started];
       if (upbit && rows.length) this.latestFeed = { source, rows, at: this.now(), intervalMs: job.intervalMs };
       const digest = JSON.stringify(rows);
       if (digest !== job.digest) {
@@ -251,11 +259,21 @@ export class FastExchangeNotices {
         // After repeated rejections probe one step faster, not twice as fast.
         // Hold the safer cadence, never pause collection for the hold duration.
         const now = this.now(), previous = this.limitHistory;
-        const recurring = this.limits?.at(-2) > now - LIMIT_RELAPSE_MS
+        const accepted = (job.accepted || []).filter(at => at > now - 60000);
+        // Estimate a temporary safe cadence from successful reads, not from retries.
+        const cleanWindow = !error.pending && accepted.length >= 4 && accepted.length < 24
+          && !(previous?.last429At > now - 60000);
+        const recurring = cleanWindow || this.limits?.at(-2) > now - LIMIT_RELAPSE_MS
           || (previous?.holdUntil > 0 && previous.holdUntil > now - 60000);
         job.holdMs = 0;
         if (recurring) {
           job.intervalMs = Math.min(20000, attemptedMs + FAST_INTERVAL);
+          if (cleanWindow) {
+            const target = Math.ceil(60000 / accepted.length / FAST_INTERVAL) * FAST_INTERVAL;
+            job.intervalMs = Math.max(job.intervalMs, target);
+            if (!(job.budget?.until >= now)) job.contendedSince = now;
+            job.budget = { count: accepted.length, until: now + LIMIT_RELAPSE_MS, reset: accepted[0] + 60000 };
+          }
           job.holdMs = previous?.holdMs && now - previous.holdUntil <= 120000
             ? Math.min(LIMIT_RELAPSE_MS, previous.holdMs * 2) : 120000;
         }
@@ -263,7 +281,9 @@ export class FastExchangeNotices {
       }
       job.failures++;
       const retryNextTick = error.pending && !error.retryMs && job.failures === 1;
-      const delay = Math.max(error.retryMs || 0, job.intervalMs, Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, job.failures)));
+      const windowWait = error.retryMs && !error.pending && job.failures > 1 ? (job.budget?.reset || 0) - this.now() : 0;
+      const delay = Math.max(error.retryMs || 0, job.intervalMs, windowWait,
+        Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, job.failures)));
       if (upbit && error.retryMs) {
         const last429At = this.now();
         this.limits = (this.limits || []).filter(at => at > last429At - 86400000);

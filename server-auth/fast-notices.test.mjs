@@ -164,12 +164,45 @@ test("auxiliary reads fit between polls, never in the reserved window, in flight
   release(); await f.flush();
   f.upbitFail(429); await f.tick(2500);
   assert.ok(delay(0) >= 15000);
+  assert.ok(f.monitor.skipMinutePolls(f.now() + 15000).includes("upbit"));
+  assert.ok(!f.monitor.skipMinutePolls(f.now() + 21000).includes("upbit"));
   f.upbitFail(0); await f.tick(15000);
-  assert.equal(delay(1200), 0);
+  assert.equal(delay(1200), 43800);
   assert.ok(f.monitor.backgroundWait(f.now() + 2400, 1200, f.now() + 1200) > 2600);
   const lastBackground = f.now() + 1200;
   await f.tick(5000);
-  assert.equal(f.monitor.backgroundWait(f.now() + 1200, 1200, lastBackground), 0);
+  assert.ok(f.monitor.backgroundWait(f.now() + 1200, 1200, lastBackground) > 0);
+  for (let i = 0; i < 16; i++) await f.tick(2500);
+  assert.equal(delay(1200), 0);
+});
+
+test("scarce shared quota: reserve capacity for live notices without starving checkpoints", async t => {
+  let now = fastAt, lastBackground = 0, last = now, gap = 0, limited = 0, success = 0, extra = 0;
+  const starts = [];
+  const monitor = new FastExchangeNotices({}, {}, async () => {}, { now: () => now });
+  monitor.active = true;
+  monitor.readUpbit = async () => {
+    while (starts.length && starts[0] <= now - 60000) starts.shift();
+    if (starts.length >= 4) {
+      limited++;
+      throw Object.assign(new Error("notice_http_429"), { retryMs: 10000 });
+    }
+    gap = Math.max(gap, now - last);
+    last = now;
+    starts.push(now);
+    success++;
+    return { rows: [{ id: 1 }] };
+  };
+  for (let i = 0; i < 1440; i++, now += 2500) {
+    await monitor.poll("upbitPoll", now);
+    if (i % 120 === 12 && !monitor.backgroundWait(now + 1200, 1200, lastBackground)) {
+      lastBackground = now + 1200;
+      starts.push(lastBackground);
+      extra++;
+    }
+  }
+  t.diagnostic(JSON.stringify({ limited, success, gap, extra }));
+  assert.ok(limited < 15 && success >= 187 && gap <= 60000 && extra > 0);
 });
 
 test("429 count survives restart, respects cooldown and expires after a rolling day", async () => {
