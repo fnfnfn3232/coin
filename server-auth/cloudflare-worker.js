@@ -3359,7 +3359,7 @@ export class BoardStore {
     if (!this.exchangeAlertPromise) this.exchangeAlertPromise = this.fastNotices.sync().then(() => deliverExchangeAlerts(this.state.storage, this.env,
       async (sources, fetcher, now) => {
         const skip = this.fastNotices.skipMinutePolls(now);
-        return collectExchangeNotices(sources, fetcher, now, {}, [...skip, "bithumb", "binance_spot", "binance_futures", "binance_tags"]);
+        return collectExchangeNotices(sources, this.fastNotices.fetcher, now, {}, [...skip, "bithumb", "binance_spot", "binance_futures", "binance_tags"]);
       }, event => this.formatExchangeNotice(event), fetch, Date.now(), () => this.scheduleNativeDelivery()))
       .finally(() => { this.exchangeAlertPromise = null; });
     return this.exchangeAlertPromise;
@@ -5073,12 +5073,8 @@ export class BoardStore {
                 && /^\d{1,20}$/.test(id || "")) knownIds.push(id);
             } catch { /* Only verified official notice URLs establish the checkpoint. */ }
           }
-          const poll = this.fastNotices.status().upbitPoll;
-          let seedRows = null;
-          // The fast feed now contains all categories; it cannot stand in for a complete trade page.
-          // Stored bodies are reused only after the live feed confirms the same revision and title.
           const value = await collectUpbitListingSource(this.fastNotices.fetcher, reusable, {
-            preferredHost, knownIds, seedRows, seedCheckedAt: poll.checkedAt || 0 });
+            preferredHost, knownIds, latestFeed: () => this.fastNotices.latestFeed });
           this.upbitListingSourceCache = value;
           const bounded = { ...value, notices: [] };
           for (const notice of value.notices) {

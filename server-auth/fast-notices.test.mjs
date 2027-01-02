@@ -176,6 +176,48 @@ test("429 count survives restart, respects cooldown and expires after a rolling 
   assert.equal(monitor.status().upbitPoll.limitCount24h, 0);
 });
 
+test("sustained Upbit limits: avoid rapid relapse and catch every notice after cooldown", async t => {
+  const storage = new FastMemory(), seen = new Set(), delays = [];
+  let now = fastAt, last = 0, blocked = 0, limited = 0, previous = 0, early = 0;
+  const feed = [{ id: 1, title: "baseline" }];
+  await storage.put("chain-alert-config-v1", { id: "adaptive", since: now, nativeEnabled: true });
+  const monitor = new FastExchangeNotices({ storage }, {}, async (_, rows) => {
+    const result = collectFastExchangeNotice(previous || {}, "upbit", rows, now, "fast_poll");
+    previous = result.sources;
+    for (const event of result.events) {
+      delays.push(now - event.publishedAt);
+      seen.add(event.id);
+    }
+  }, { pollBithumb: false, now: () => now, fetcher: async () => {
+    if (now < blocked) early++;
+    if (now - last < 5000 && now - fastAt < 3600000) {
+      limited++; blocked = now + 10000;
+      return new Response("", { status: 429 });
+    }
+    last = now;
+    return Response.json({ success: true, data: { notices: feed } });
+  } });
+  for (let tick = 0; tick < 1440; tick++) {
+    if (tick % 12 === 1 + Math.floor(tick / 12) % 5) {
+      feed.unshift({ id: 10000 + tick, title: "신규(NEW) 신규 거래지원 안내 (KRW 마켓)",
+        first_listed_at: new Date(now - (tick * 137 % 2500)).toISOString() });
+      feed.length = Math.min(feed.length, 20);
+    }
+    await monitor.sync();
+    now += 2500;
+  }
+  t.diagnostic(JSON.stringify({ limited, delivered: delays.length, unique: seen.size,
+    meanMs: Math.round(delays.reduce((a, b) => a + b, 0) / delays.length), maxMs: Math.max(...delays) }));
+  assert.equal(delays.length, 120);
+  assert.equal(early, 0);
+  assert.equal(seen.size, 120);
+  assert.ok(limited <= 12);
+  assert.ok(Math.max(...delays) < 15000);
+  assert.ok(delays.reduce((a, b) => a + b, 0) / delays.length < 3500);
+  for (let tick = 0; tick < 400; tick++) { await monitor.sync(); now += 2500; }
+  assert.equal(monitor.status().upbitPoll.intervalMs, 2500);
+});
+
 test("Upbit 429 suspends only Upbit, including backup, until Retry-After", async () => {
   const f = await fastFixture(); f.upbitFail(429); await f.monitor.sync();
   assert.equal(f.monitor.status().upbitPoll.error, "upbit_rate_limited");

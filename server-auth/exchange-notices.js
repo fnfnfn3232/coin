@@ -197,7 +197,7 @@ export async function readUpbitFeed(fetcher, signal, useBackup = false) {
 }
 
 export async function collectUpbitListingSource(fetcher = fetch, previous = null,
-  { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), preferredHost = "", knownIds = [], seedRows = null, seedCheckedAt = 0 } = {}) {
+  { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), preferredHost = "", knownIds = [], seedRows = null, seedCheckedAt = 0, latestFeed } = {}) {
   const signal = AbortSignal.timeout(30000);
   const cached = new Map((previous?.notices || []).map(row => [String(row.id), row]));
   const known = new Set([...knownIds, ...cached.keys()]);
@@ -231,7 +231,7 @@ export async function collectUpbitListingSource(fetcher = fetch, previous = null
         } catch (error) {
           if (page === 1) throw error;
           incomplete = true;
-          if (error.retryMs) break;
+          if (error.retryMs) { rateError = error; break; }
         }
       }
       if (known.size && !caughtUp) incomplete = true;
@@ -260,11 +260,15 @@ export async function collectUpbitListingSource(fetcher = fetch, previous = null
           if (error.retryMs) { rateError = error; break; }
         }
       } };
-      await loadBodies();
+      if (!rateError) await loadBodies();
       if (!rateError) {
         try {
-          const payload = await read(`${endpoint}?os=web&page=1&per_page=20&category=all`, 256000);
-          for (const item of noticeList(payload, "upbit")) rows.set(String(item.id), item);
+          // Only background reconciliation can reuse the all-category page, never the alert poll.
+          const feed = latestFeed?.(), age = Date.now() - feed?.at;
+          const fresh = feed?.source === (host === "pub-info.upbit.com" ? "pub_info" : "api_manager")
+            && age >= 0 && age <= 5000 && feed.rows?.length;
+          const all = fresh ? feed.rows : noticeList(await read(`${endpoint}?os=web&page=1&per_page=20&category=all`, 256000), "upbit");
+          for (const item of all) rows.set(String(item.id), item);
           await loadBodies();
         } catch (error) {
           fallbackError = /^notice_http_\d{3}$/.test(error?.message || "") ? error.message : "notice_fallback_unavailable";
@@ -459,13 +463,19 @@ export async function resolveUpbitStreamNotice(message, fetcher = fetch, now = D
   let payload;
   const endpointFeed = NOTICE_SOURCES.upbit.replace('category=trade', 'category=all');
   try { payload = await noticeJson(endpointFeed, fetcher); noticeList(payload, "upbit"); }
-  catch { payload = await noticeJson(endpointFeed.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher); noticeList(payload, "upbit"); }
+  catch (error) {
+    if (error.retryMs) throw error;
+    payload = await noticeJson(endpointFeed.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher); noticeList(payload, "upbit");
+  }
   const row = payload.data.notices.find(item => upbitNoticeIdentity(item) === id.toLowerCase());
   if (!row) throw new Error("notice_stream_body_pending");
   const endpoint = `https://pub-info.upbit.com/api/v1/announcements/${row.id}`;
   let detail;
   try { detail = (await noticeJson(endpoint, fetcher)).data; }
-  catch { detail = (await noticeJson(endpoint.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher)).data; }
+  catch (error) {
+    if (error.retryMs) throw error;
+    detail = (await noticeJson(endpoint.replace("pub-info.upbit.com", "api-manager.upbit.com"), fetcher)).data;
+  }
   if (!detail || upbitNoticeIdentity(detail) !== id.toLowerCase() || typeof detail.body !== "string") throw new Error("notice_detail_invalid");
   return detail;
 }

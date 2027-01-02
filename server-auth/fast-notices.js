@@ -4,6 +4,7 @@ const FAST_KEY = "chain-alert-upbit-key-v1";
 const FAST_STATUS = "chain-alert-fast-status-v1";
 const LIMIT_HISTORY = "chain-alert-upbit-limits-v1";
 const FAST_INTERVAL = 2500;
+const LIMIT_RELAPSE_MS = 10 * 60000;
 const FAST_RECOVERY_MS = 5 * 60000;
 const fastValidKey = value => typeof value === "string" && /^[A-Za-z0-9_-]{20,200}$/.test(value);
 const fastBase64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -89,7 +90,7 @@ export class FastExchangeNotices {
     this.active = false; this.generation++;
     for (const name of ["pollTimer", "reconnectTimer", "pendingTimer"]) { if (this[name] !== undefined) this.cancel(this[name]); this[name] = undefined; }
     for (const job of this.polls.values()) job.controller?.abort();
-    this.polls.clear(); this.nextTick = 0;
+    this.polls.clear(); this.nextTick = 0; this.latestFeed = null;
     this.abortSocket?.abort(); this.pending.clear();
     const socket = this.socket; this.socket = null;
     try { socket?.close(1000, "monitor_stopped"); } catch { /* The peer may already be closed. */ }
@@ -141,8 +142,9 @@ export class FastExchangeNotices {
         const { last429At, rateLimitStage, retryAt } = previous;
         const rateLimit = { last429At, rateLimitStage, retryAt };
         const waiting = retryAt > now;
-        const intervalMs = waiting ? previous.intervalMs : FAST_INTERVAL;
-        this.polls.set("upbitPoll", { failures: 0, count: 0, intervalMs, rateLimit });
+        const holdUntil = previous.holdUntil || 0;
+        const intervalMs = waiting || holdUntil > now ? previous.intervalMs : FAST_INTERVAL;
+        this.polls.set("upbitPoll", { failures: 0, count: 0, intervalMs, rateLimit, holdUntil });
         Object.assign(this.health.upbitPoll, rateLimit, waiting
           ? { state: "backoff", error: "upbit_rate_limited", nextAt: retryAt, intervalMs } : {});
       }
@@ -188,6 +190,7 @@ export class FastExchangeNotices {
     try {
       const { rows, source } = upbit ? await this.readUpbit(job) : await this.readBithumb(job.controller.signal);
       if (!this.active || this.generation !== generation) return;
+      if (upbit && rows.length) this.latestFeed = { source, rows, at: this.now() };
       const digest = JSON.stringify(rows);
       if (digest !== job.digest) {
         const delivered = await this.deliver(upbit ? "upbit" : "bithumb", rows, this.now(), "fast_poll");
@@ -199,8 +202,9 @@ export class FastExchangeNotices {
       // Avoid immediately returning to the rejected rate after a single success.
       job.stableSince ??= started;
       job.successes = (job.successes || 0) + 1;
-      if (job.intervalMs > FAST_INTERVAL && (upbit ? job.successes >= 3 : started - job.stableSince >= FAST_RECOVERY_MS)) {
-        job.intervalMs = Math.max(FAST_INTERVAL, upbit ? job.intervalMs / 2 : job.intervalMs - FAST_INTERVAL);
+      if (job.intervalMs > FAST_INTERVAL && (upbit ? job.successes >= 3 && started >= (job.holdUntil || 0) : started - job.stableSince >= FAST_RECOVERY_MS)) {
+        const gradual = !upbit || job.holdUntil;
+        job.intervalMs = Math.max(FAST_INTERVAL, gradual ? job.intervalMs - FAST_INTERVAL : job.intervalMs / 2);
         job.successes = 0;
         job.stableSince = started;
       }
@@ -210,7 +214,22 @@ export class FastExchangeNotices {
       if (!this.active || this.generation !== generation) return;
       job.stableSince = null;
       job.successes = 0;
-      if (error.retryMs) job.intervalMs = Math.min(20000, job.intervalMs * 2);
+      const attemptedMs = job.intervalMs;
+      if (error.retryMs) job.intervalMs = Math.min(20000, attemptedMs * 2);
+      if (upbit && error.retryMs) {
+        // After repeated rejections probe one step faster, not twice as fast.
+        // Hold the safer cadence, never pause collection for the hold duration.
+        const now = this.now(), previous = this.limitHistory;
+        const recurring = this.limits?.at(-2) > now - LIMIT_RELAPSE_MS
+          || (previous?.holdUntil > 0 && previous.holdUntil > now - 60000);
+        job.holdMs = 0;
+        if (recurring) {
+          job.intervalMs = Math.min(20000, attemptedMs + FAST_INTERVAL);
+          job.holdMs = previous?.attemptedMs === attemptedMs && previous.holdMs
+            ? Math.min(LIMIT_RELAPSE_MS, previous.holdMs * 2) : 120000;
+        }
+        job.holdUntil = job.holdMs ? now + job.holdMs : 0;
+      }
       job.failures++;
       const retryNextTick = error.pending && !error.retryMs && job.failures === 1;
       const delay = Math.max(error.retryMs || 0, job.intervalMs, Math.min(60000, FAST_INTERVAL * 2 ** Math.min(5, job.failures)));
@@ -220,8 +239,10 @@ export class FastExchangeNotices {
         this.limits.push(last429At);
         this.limitDirty = true;
         job.rateLimit = { last429At, retryAt: last429At + delay, rateLimitStage: error.pending ? "detail" : "feed" };
-        this.limitHistory = { ...job.rateLimit, intervalMs: job.intervalMs, events: this.limits };
-        console.warn("upbit_notice_429", JSON.stringify(job.rateLimit));
+        this.limitHistory = { ...job.rateLimit, intervalMs: job.intervalMs, attemptedMs,
+          holdUntil: job.holdUntil, holdMs: job.holdMs, events: this.limits };
+        console.warn("upbit_notice_429", JSON.stringify({ ...job.rateLimit, attemptedMs, lastIntervalMs,
+          nextIntervalMs: job.intervalMs, holdUntil: job.holdUntil, retryMs: error.retryMs }));
       }
       this.health[key] = { ...this.health[key], ...job.rateLimit, state: "backoff", intervalMs: job.intervalMs, nextAt: retryNextTick ? started + job.intervalMs : this.now() + delay,
         error: (upbit ? "upbit" : "bithumb") + (error.retryMs ? "_rate_limited" : "_unavailable") };

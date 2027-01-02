@@ -100,6 +100,29 @@ test("a rate-limited listing source stops instead of trying another host or requ
   assert.equal(calls.length, 1);
 });
 
+test("background updates reuse only a recent matching all-category feed, never instead of trade", async () => {
+  const row = { id: 123, title: "notice", first_listed_at: new Date(at).toISOString() };
+  for (const [source, age, expected] of [["pub_info", 1000, 0], ["api_manager", 1000, 1], ["pub_info", 10000, 1]]) {
+    const calls = [];
+    await collectUpbitListingSource(async url => {
+      calls.push(url);
+      return Response.json({ success: true, data: { notices: [row] } });
+    }, null, { wait: async () => {}, knownIds: ["123"], latestFeed: () => ({ source, rows: [row], at: Date.now() - age }) });
+    assert.equal(calls.filter(url => url.includes("category=trade")).length, 1);
+    assert.equal(calls.filter(url => url.includes("category=all")).length, expected);
+  }
+});
+
+test("background pagination stops on 429 before initiating any further body requests", async () => {
+  const calls = [];
+  await assert.rejects(collectUpbitListingSource(async url => {
+    calls.push(url);
+    if (url.includes("page=2&")) return new Response("", { status: 429 });
+    return Response.json({ success: true, data: { notices: [{ id: 123, title: "알파(AAA) 신규 거래지원 안내" }] } });
+  }, null, { wait: async () => {} }), error => error.retryMs >= 10000);
+  assert.equal(calls.length, 2);
+});
+
 test("fresh official fast-feed observations are reused, while stale observations require a real feed read", async () => {
   const title = "알파(AAA) 신규 거래지원 안내 (BTC 마켓)", date = new Date(at).toISOString();
   for (const age of [1000, 120000]) {
