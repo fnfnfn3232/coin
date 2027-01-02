@@ -149,6 +149,29 @@ test("a slow feed cannot block the other or start overlapping reads on the next 
   assert.equal(f.deliveries.at(-1).source, "bithumb");
 });
 
+test("auxiliary reads fit between polls, never in the reserved window, in flight or during recovery", async () => {
+  const f = await fastFixture({ pollBithumb: false });
+  const delay = offset => f.monitor.backgroundWait(f.now() + offset, 1200);
+  assert.equal(delay(0), 0);
+  await f.monitor.sync();
+  assert.equal(delay(1200), 0);
+  assert.ok(delay(1300) > 1200);
+  assert.ok(delay(2600) > 0);
+  let release;
+  f.upbitGate(new Promise(resolve => { release = resolve; }));
+  await f.alarm();
+  assert.ok(delay(0) > 0);
+  release(); await f.flush();
+  f.upbitFail(429); await f.tick(2500);
+  assert.ok(delay(0) >= 15000);
+  f.upbitFail(0); await f.tick(15000);
+  assert.equal(delay(1200), 0);
+  assert.ok(f.monitor.backgroundWait(f.now() + 2400, 1200, f.now() + 1200) > 2600);
+  const lastBackground = f.now() + 1200;
+  await f.tick(5000);
+  assert.equal(f.monitor.backgroundWait(f.now() + 1200, 1200, lastBackground), 0);
+});
+
 test("429 count survives restart, respects cooldown and expires after a rolling day", async () => {
   const f = await fastFixture({ pollBithumb: false });
   await f.monitor.sync();

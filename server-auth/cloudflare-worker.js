@@ -5065,6 +5065,18 @@ export class BoardStore {
           const reusable = saved?.version === 1 && Array.isArray(saved.notices) && saved.notices.length <= 12
             && saved.checkedAt > 0 && saved.checkedAt <= Date.now() && Date.now() - saved.checkedAt < 30 * 86400000
             ? saved : null;
+          // Reuse the original checkpoint only while it is still valid for the importer.
+          // Never advance checkedAt or substitute an all-category page for a missing trade page.
+          const feed = this.fastNotices.latestFeed;
+          if (reusable && !reusable.incomplete && !reusable.fallbackError && reusable.notices.length
+              && Date.now() - reusable.checkedAt < 12 * 60000 && feed?.at >= reusable.checkedAt
+              && Date.now() - feed.at <= 20000 && feed.rows.length) {
+            const latest = reusable.notices[0];
+            const candidates = feed.rows.filter(row => /신규\s*거래\s*지원|마켓\s*디지털\s*자산\s*추가|마켓\s*오픈\s*이벤트/.test(row.title));
+            if (candidates.some(row => String(row.id) === latest.id) && candidates.every(row =>
+              reusable.notices.some(saved => saved.id === String(row.id) && saved.title === row.title
+                && saved.revision === String(row.listed_at || row.first_listed_at || "")))) return reusable;
+          }
           const market = await this.readMarketData(), knownIds = [];
           for (const entry of Object.values(market?.spotListings?.upbit || {})) {
             try {
@@ -5073,7 +5085,8 @@ export class BoardStore {
                 && /^\d{1,20}$/.test(id || "")) knownIds.push(id);
             } catch { /* Only verified official notice URLs establish the checkpoint. */ }
           }
-          const value = await collectUpbitListingSource(this.fastNotices.fetcher, reusable, {
+          const backgroundFetch = (url, options) => this.fastNotices.fetcher(url, options, "background");
+          const value = await collectUpbitListingSource(backgroundFetch, reusable, {
             preferredHost, knownIds, latestFeed: () => this.fastNotices.latestFeed });
           this.upbitListingSourceCache = value;
           const bounded = { ...value, notices: [] };

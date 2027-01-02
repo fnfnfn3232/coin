@@ -159,8 +159,9 @@ export function noticeRetryDelay(response) {
   return Math.max(10000, ms || 0);
 }
 
-export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait, onLimit, resumeAt } = {}) {
-  let nextAt = 0, lastKind = "", lastStart = 0;
+const NOTICE_SPACING_MS = 1200;
+export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait, onLimit, resumeAt, backgroundWait } = {}) {
+  let nextAt = 0, lastKind = "", lastStart = 0, urgent = 0, lastBackground = 0;
   const starts = [];
   const pause = wait || ((ms, signal) => new Promise((resolve, reject) => {
     const done = () => { signal?.removeEventListener("abort", abort); resolve(); };
@@ -169,12 +170,16 @@ export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait, onLimi
     if (signal?.aborted) abort();
     else signal?.addEventListener("abort", abort, { once: true });
   }));
-  return async (url, options = {}) => {
-    const parsed = new URL(url), host = parsed.hostname;
-    if (!["pub-info.upbit.com", "api-manager.upbit.com"].includes(host)) return fetcher(url, options);
-    // A cooldown can expire for multiple waiters at once. Claim a slot only at dispatch.
+  const dispatch = async (url, options, parsed, background) => {
+    const host = parsed.hostname;
+    // Recheck priority on every wakeup, not just when the request first joins the queue.
     for (;;) {
-      const delay = Math.max(nextAt, resumeAt?.() || 0) - now();
+      const clock = now();
+      let delay = Math.max(nextAt, resumeAt?.() || 0) - clock;
+      if (background) {
+        const reserved = backgroundWait?.(clock, NOTICE_SPACING_MS, lastBackground) || 0;
+        delay = Math.max(delay, reserved, urgent ? 250 : 0);
+      }
       if (delay <= 0) break;
       await pause(delay, options.signal);
     }
@@ -187,7 +192,8 @@ export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait, onLimi
     const requests = starts.length;
     lastKind = kind;
     lastStart = at;
-    nextAt = at + 1200;
+    if (background) lastBackground = at;
+    nextAt = at + NOTICE_SPACING_MS;
     const response = await fetcher(url, options);
     if (response.status === 429) {
       const limitedAt = now();
@@ -197,6 +203,14 @@ export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait, onLimi
         kind, previousKind, gapMs, requests, retryHeader: response.headers.has("Retry-After"), until: nextAt });
     }
     return response;
+  };
+  return async (url, options = {}, priority = "alert") => {
+    const parsed = new URL(url);
+    if (!["pub-info.upbit.com", "api-manager.upbit.com"].includes(parsed.hostname)) return fetcher(url, options);
+    if (priority === "background") return dispatch(url, options, parsed, true);
+    urgent++;
+    try { return await dispatch(url, options, parsed, false); }
+    finally { urgent--; }
   };
 }
 
@@ -279,9 +293,14 @@ export async function collectUpbitListingSource(fetcher = fetch, previous = null
           // Only background reconciliation can reuse the all-category page, never the alert poll.
           const feed = latestFeed?.(), age = Date.now() - feed?.at;
           const fresh = feed?.source === (host === "pub-info.upbit.com" ? "pub_info" : "api_manager")
-            && age >= 0 && age <= 5000 && feed.rows?.length;
+            && age >= 0 && age <= Math.min(20000, Math.max(5000, feed.intervalMs || 0)) && feed.rows?.length;
           const all = fresh ? feed.rows : noticeList(await read(`${endpoint}?os=web&page=1&per_page=20&category=all`, 256000), "upbit");
-          for (const item of all) rows.set(String(item.id), item);
+          for (const item of all) {
+            const id = String(item.id);
+            if (fresh && rows.has(id) && Date.parse(item.listed_at || item.first_listed_at) <=
+                Date.parse(rows.get(id).listed_at || rows.get(id).first_listed_at)) continue;
+            rows.set(id, item);
+          }
           await loadBodies();
         } catch (error) {
           fallbackError = /^notice_http_\d{3}$/.test(error?.message || "") ? error.message : "notice_fallback_unavailable";

@@ -48,6 +48,7 @@ export class FastExchangeNotices {
     this.now = dependencies.now || Date.now;
     this.fetcher = dependencies.fetcher || createUpbitNoticeFetcher((...args) => fetch(...args), {
       now: this.now,
+      backgroundWait: (now, spacing, last) => this.backgroundWait(now, spacing, last),
       resumeAt: () => Math.max(this.limitHistory?.retryAt || 0, this.lastRejection?.until || 0),
       onLimit: data => {
         this.lastRejection = data;
@@ -184,6 +185,21 @@ export class FastExchangeNotices {
     return tasks;
   }
 
+  backgroundWait(now, spacing, lastBackground = 0) {
+    if (!this.active) return 0;
+    const job = this.polls.get("upbitPoll");
+    if (job?.controller || this.pending.size) return 250;
+    if (this.socket) return 0;
+    const poll = this.health.upbitPoll;
+    // A background read must not consume the spacing needed by the next feed request.
+    const due = poll.nextAt || this.nextTick;
+    if (!due || due <= now) return 250;
+    const recovering = poll.intervalMs > FAST_INTERVAL || now - poll.last429At < 60000;
+    const usedGap = recovering && lastBackground > 0 && lastBackground >= poll.checkedAt;
+    if (poll.state === "backoff" || usedGap || due - now < spacing + 50) return due - now + 100;
+    return 0;
+  }
+
   skipMinutePolls(now) {
     return ["upbit", "bithumb"].filter(source => {
       const key = source === "upbit" ? "upbitPoll" : source, health = this.health[key];
@@ -203,7 +219,7 @@ export class FastExchangeNotices {
     try {
       const { rows, source } = upbit ? await this.readUpbit(job) : await this.readBithumb(job.controller.signal);
       if (!this.active || this.generation !== generation) return;
-      if (upbit && rows.length) this.latestFeed = { source, rows, at: this.now() };
+      if (upbit && rows.length) this.latestFeed = { source, rows, at: this.now(), intervalMs: job.intervalMs };
       const digest = JSON.stringify(rows);
       if (digest !== job.digest) {
         const delivered = await this.deliver(upbit ? "upbit" : "bithumb", rows, this.now(), "fast_poll");

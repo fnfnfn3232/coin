@@ -448,6 +448,27 @@ test('listing source coalesces bounded official reads, caches them, and cannot b
   } finally { globalThis.fetch = original; }
 });
 
+test("background listing refresh reuses a verified checkpoint but fetches changed revisions at low priority", async () => {
+  const f = await fixture(), now = Date.now(), calls = [];
+  const title = "알파(AAA) 신규 거래지원 안내 (KRW 마켓)", date = new Date(now - 500000).toISOString();
+  const row = { id: 123, title, first_listed_at: date };
+  f.store.upbitListingSourceCache = { version: 1, checkedAt: now - 360000, incomplete: false,
+    notices: [{ id: "123", title, revision: date, first_listed_at: date, body: "official body" }] };
+  f.store.fastNotices.latestFeed = { at: now, source: "pub_info", rows: [row] };
+  f.store.fastNotices.fetcher = async (url, options, priority) => {
+    calls.push(priority);
+    return Response.json(url.includes("/123?") ? { data: { ...row, body: "revised" } }
+      : { success: true, data: { notices: [row] } });
+  };
+  const saved = await (await f.store.probeComparisonSource("upbit_listing_source")).json();
+  assert.equal(saved.checkedAt, now - 360000);
+  assert.deepEqual(calls, []);
+  row.listed_at = new Date(now).toISOString();
+  const updated = await (await f.store.probeComparisonSource("upbit_listing_source")).json();
+  assert.deepEqual(calls, ["background", "background"]);
+  assert.equal(updated.notices[0].body, "revised");
+});
+
 test('listing body persistence stays bounded and storage failure cannot discard a successful source', async () => {
   const f = await fixture();
   const title = "예시(AAA) 신규 거래지원 안내 (BTC 마켓)", first_listed_at = "2026-12-17T00:00:00Z";

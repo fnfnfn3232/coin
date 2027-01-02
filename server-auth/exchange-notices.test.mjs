@@ -20,6 +20,41 @@ test("both notice hosts respect the same cooldown; diagnostics exclude identifie
     requests: 2, retryHeader: true, until: 123200 });
 });
 
+test("a queued auxiliary read yields to the later live request at cooldown expiry", async () => {
+  let clock = 1000;
+  const calls = [], waits = [];
+  const fetcher = createUpbitNoticeFetcher(async url => {
+    calls.push([url, clock]);
+    return new Response("", { status: calls.length === 1 ? 429 : 200 });
+  }, { now: () => clock, wait: ms => new Promise(resolve => waits.push({ ms, resolve })) });
+  const feed = "https://pub-info.upbit.com/api/v1/announcements?category=all";
+  const history = "https://api-manager.upbit.com/api/v1/announcements?category=trade";
+  await fetcher(feed);
+  const low = fetcher(history, {}, "background");
+  const high = fetcher(feed);
+  clock += 10000;
+  waits.splice(0).forEach(item => item.resolve());
+  await high;
+  assert.deepEqual(calls, [[feed, 1000], [feed, 11000]]);
+  clock += 1200;
+  waits.shift().resolve();
+  await low;
+  assert.deepEqual(calls[2], [history, 12200]);
+});
+
+test("a cancelled background request cannot reserve a slot or block the next alert", async () => {
+  let clock = 1000;
+  const abort = new AbortController(), calls = [];
+  const url = "https://pub-info.upbit.com/api/v1/announcements";
+  const fetcher = createUpbitNoticeFetcher(async () => { calls.push(clock); return new Response(""); },
+    { now: () => clock, backgroundWait: () => 2000, wait: async (ms, signal) => {
+      abort.abort(); signal.throwIfAborted();
+    } });
+  await assert.rejects(fetcher(url, { signal: abort.signal }, "background"), { name: "AbortError" });
+  await fetcher(url);
+  assert.deepEqual(calls, [1000]);
+});
+
 test("concurrent requests cannot burst together when Retry-After expires", async () => {
   let clock = 1000;
   const calls = [], waits = [];
