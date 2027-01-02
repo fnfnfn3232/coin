@@ -205,6 +205,24 @@ test("scarce shared quota: reserve capacity for live notices without starving ch
   assert.ok(limited < 15 && success >= 187 && gap <= 60000 && extra > 0);
 });
 
+test("Upbit-only alarms follow precise recovery steps without rounding to a 2.5 second multiple", async () => {
+  for (const [initial, expected] of [[10000, 9000], [7000, 6500]]) {
+    const f = await fastFixture({ pollBithumb: false });
+    await f.monitor.sync();
+    const job = f.monitor.polls.get("upbitPoll");
+    Object.assign(job, { intervalMs: initial, successes: 2, holdUntil: f.now() });
+    await f.alarm(); await f.flush();
+    const start = f.now();
+    assert.equal(f.monitor.status().upbitPoll.intervalMs, expected);
+    await f.alarm(); await f.flush();
+    assert.equal(f.storage.alarm, start + expected);
+    assert.equal(f.upbitRequests.length, 2);
+    await f.alarm(); await f.flush();
+    assert.equal(f.monitor.status().upbitPoll.lastIntervalMs, expected);
+    assert.equal(f.upbitRequests.length, 3);
+  }
+});
+
 test("429 count survives restart, respects cooldown and expires after a rolling day", async () => {
   const f = await fastFixture({ pollBithumb: false });
   await f.monitor.sync();

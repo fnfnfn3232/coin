@@ -141,7 +141,12 @@ export class FastExchangeNotices {
     this.active = true;
     const now = this.now(), due = !this.nextTick || now >= this.nextTick;
     // One durable reservation before network I/O, shared by both feeds.
-    const next = due ? now + FAST_INTERVAL : this.nextTick;
+    // Keep a watchdog while a fetch is running. Once it has finished, wake at
+    // the actual deadline rather than rounding every probe up to a 2.5s tick.
+    const pollDue = this.health.upbitPoll.nextAt;
+    const align = !this.pollBithumb && !this.socket && !this.polls.get("upbitPoll")?.controller
+      && pollDue > now && this.health.upbitPoll.state === "polling";
+    const next = due ? (align ? pollDue : now + FAST_INTERVAL) : this.nextTick;
     if (await this.state.storage.getAlarm() !== next) await this.state.storage.setAlarm(next);
     this.nextTick = next;
     const record = await this.state.storage.get(FAST_KEY);
@@ -241,7 +246,8 @@ export class FastExchangeNotices {
       job.successes = (job.successes || 0) + 1;
       if (job.intervalMs > FAST_INTERVAL && (upbit ? job.successes >= 3 && started >= (job.holdUntil || 0) : started - job.stableSince >= FAST_RECOVERY_MS)) {
         const gradual = !upbit || job.holdUntil;
-        job.intervalMs = Math.max(FAST_INTERVAL, gradual ? job.intervalMs - FAST_INTERVAL : job.intervalMs / 2);
+        const step = upbit ? (job.intervalMs > 7000 ? 1000 : 500) : FAST_INTERVAL;
+        job.intervalMs = Math.max(FAST_INTERVAL, gradual ? job.intervalMs - step : job.intervalMs / 2);
         // Observe a full minute at each new rate after repeated rejections.
         if (upbit && gradual) job.holdUntil = job.intervalMs > FAST_INTERVAL ? started + 60000 : 0;
         job.successes = 0;
@@ -267,15 +273,22 @@ export class FastExchangeNotices {
           || (previous?.holdUntil > 0 && previous.holdUntil > now - 60000);
         job.holdMs = 0;
         if (recurring) {
-          job.intervalMs = Math.min(20000, attemptedMs + FAST_INTERVAL);
-          if (cleanWindow) {
-            const target = Math.ceil(60000 / accepted.length / FAST_INTERVAL) * FAST_INTERVAL;
+          const step = attemptedMs >= 7000 ? 1000 : 500;
+          job.intervalMs = Math.min(20000, attemptedMs + (job.failures || (attemptedMs === FAST_INTERVAL && !cleanWindow) ? FAST_INTERVAL : step));
+          if (job.failures && job.budget?.reset > now) {
+            // The original burst has not aged out yet; this says nothing about the new cadence.
+            job.intervalMs = attemptedMs;
+          } else if (cleanWindow) {
+            const target = Math.ceil(60000 / accepted.length / 500) * 500;
             job.intervalMs = Math.max(job.intervalMs, target);
             if (!(job.budget?.until >= now)) job.contendedSince = now;
             job.budget = { count: accepted.length, until: now + LIMIT_RELAPSE_MS, reset: accepted[0] + 60000 };
+          } else if (!error.pending && job.budget?.until > now) {
+            job.budget.until = now + LIMIT_RELAPSE_MS;
           }
-          job.holdMs = previous?.holdMs && now - previous.holdUntil <= 120000
-            ? Math.min(LIMIT_RELAPSE_MS, previous.holdMs * 2) : 120000;
+          const relapsed = now - previous?.last429At <= LIMIT_RELAPSE_MS + 300000;
+          job.holdMs = previous?.holdMs && (relapsed || now - previous.holdUntil <= 120000)
+            ? LIMIT_RELAPSE_MS : 120000;
         }
         job.holdUntil = job.holdMs ? now + job.holdMs : 0;
       }

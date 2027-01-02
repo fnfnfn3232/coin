@@ -5087,7 +5087,7 @@ export class BoardStore {
           }
           const backgroundFetch = (url, options) => this.fastNotices.fetcher(url, options, "background");
           const value = await collectUpbitListingSource(backgroundFetch, reusable, {
-            preferredHost, knownIds, latestFeed: () => this.fastNotices.latestFeed });
+            preferredHost, knownIds, liveFetcher: this.fastNotices.fetcher, latestFeed: () => this.fastNotices.latestFeed });
           this.upbitListingSourceCache = value;
           const bounded = { ...value, notices: [] };
           for (const notice of value.notices) {

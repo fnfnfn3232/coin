@@ -5,6 +5,30 @@ import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, pa
 
 const at = Date.parse("2026-12-15T10:00:00Z");
 
+test("live detail reads merge only in flight; background reuses only the same revision", async () => {
+  const { upbitDetail } = await import("./exchange-notices.js");
+  const row = { id: 123, title: "신규(NEW) 신규 거래지원 안내", first_listed_at: new Date(at).toISOString() };
+  let calls = 0, background = 0;
+  const liveFetcher = async () => {
+    calls++;
+    return Response.json({ data: { ...row, body: "KRW" } });
+  };
+  await Promise.all([upbitDetail(row, liveFetcher), upbitDetail(row, liveFetcher)]);
+  assert.equal(calls, 1);
+  const refresh = () => collectUpbitListingSource(async () => {
+    background++;
+    return Response.json({ data: { ...row, body: "updated" } });
+  }, null, { liveFetcher, knownIds: ["123"], seedRows: [row], seedCheckedAt: Date.now(),
+    latestFeed: () => ({ source: "pub_info", rows: [row], at: Date.now() }), wait: async () => {} });
+  assert.equal((await refresh()).notices[0].body, "KRW");
+  assert.equal(background, 0);
+  await upbitDetail(row, liveFetcher);
+  assert.equal(calls, 2);
+  row.listed_at = new Date(at + 1000).toISOString();
+  assert.equal((await refresh()).notices[0].body, "updated");
+  assert.equal(background, 1);
+});
+
 test("both notice hosts respect the same cooldown; diagnostics exclude identifiers and response content", async () => {
   let clock = 100000, rejection;
   const calls = [];

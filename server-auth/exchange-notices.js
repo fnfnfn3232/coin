@@ -224,7 +224,7 @@ export async function readUpbitFeed(fetcher, signal, useBackup = false) {
 }
 
 export async function collectUpbitListingSource(fetcher = fetch, previous = null,
-  { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), preferredHost = "", knownIds = [], seedRows = null, seedCheckedAt = 0, latestFeed } = {}) {
+  { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), preferredHost = "", knownIds = [], seedRows = null, seedCheckedAt = 0, latestFeed, liveFetcher = fetcher } = {}) {
   const signal = AbortSignal.timeout(30000);
   const cached = new Map((previous?.notices || []).map(row => [String(row.id), row]));
   const known = new Set([...knownIds, ...cached.keys()]);
@@ -275,7 +275,11 @@ export async function collectUpbitListingSource(fetcher = fetch, previous = null
         }
         try {
           attempted.add(String(item.id));
-          const payload = await read(`${endpoint}/${item.id}?os=web`, 512000);
+          const shared = revision && liveDetails.get(liveFetcher)?.get(detailKey(item));
+          const recent = shared && Date.now() - shared.at < 60000 ? await shared.promise.catch(() => null) : null;
+          const payload = recent?.body?.trim() && recent.title === item.title
+            && String(recent.listed_at || recent.first_listed_at) === revision
+            ? { data: recent } : await read(`${endpoint}/${item.id}?os=web`, 512000);
           const detail = payload?.data;
           if (!detail || String(detail.id) !== String(item.id) || typeof detail.body !== "string"
             || !detail.body.trim() || !Number.isFinite(Date.parse(detail.first_listed_at || item.first_listed_at || item.listed_at)))
@@ -317,7 +321,31 @@ export async function collectUpbitListingSource(fetcher = fetch, previous = null
   throw lastError || new Error("upbit_listing_source_unavailable");
 }
 
-export async function upbitDetail(item, fetcher) {
+// Only live reads populate this cache. Alerts never queue behind a background request
+// or reuse a completed result when retrying an incomplete or corrected notice.
+const liveDetails = new WeakMap();
+const detailKey = item => JSON.stringify([String(item.id), upbitNoticeIdentity(item), item.title, item.listed_at || item.first_listed_at]);
+
+export async function upbitDetail(item, fetcher = fetch) {
+  let cache = liveDetails.get(fetcher);
+  if (!cache) liveDetails.set(fetcher, cache = new Map());
+  const key = detailKey(item), existing = cache.get(key);
+  if (existing?.pending) return existing.promise;
+  const entry = { pending: true, at: Date.now(), promise: readLiveDetail(item, fetcher) };
+  cache.delete(key);
+  if (cache.size >= 12) cache.delete(cache.keys().next().value);
+  cache.set(key, entry);
+  try {
+    const detail = await entry.promise;
+    if (detail.body.length > 128000 && cache.get(key) === entry) cache.delete(key);
+    return detail;
+  } catch (error) {
+    if (cache.get(key) === entry) cache.delete(key);
+    throw error;
+  } finally { entry.pending = false; }
+}
+
+async function readLiveDetail(item, fetcher) {
   if (!/^\d{1,16}$/.test(String(item.id))) throw new Error('notice_detail_invalid');
   const url = `https://pub-info.upbit.com/api/v1/announcements/${item.id}`;
   let response;
