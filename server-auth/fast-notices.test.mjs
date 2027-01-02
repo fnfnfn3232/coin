@@ -170,10 +170,36 @@ test("429 count survives restart, respects cooldown and expires after a rolling 
   now += 15000;
   await monitor.sync();
   assert.equal(monitor.status().upbitPoll.state, "polling");
+  assert.equal(monitor.status().upbitPoll.limitCount10m, 2);
+  now = first + 600000;
+  assert.equal(monitor.status().upbitPoll.limitCount10m, 1);
   now = first + 86400000;
   assert.equal(monitor.status().upbitPoll.limitCount24h, 1);
   now += 15000;
   assert.equal(monitor.status().upbitPoll.limitCount24h, 0);
+});
+
+test("rolling quota: preserve recovery across different rejected intervals and return to full speed", async () => {
+  let now = fastAt, starts = [], limited = 0, last = 0, maxGap = 0, success = 0;
+  const monitor = new FastExchangeNotices({}, {}, async () => {}, { now: () => now });
+  monitor.active = true;
+  monitor.readUpbit = async () => {
+    starts = starts.filter(at => at > now - 60000);
+    if (starts.length >= 10 && now - fastAt < 3600000) {
+      limited++;
+      throw Object.assign(new Error("notice_http_429"), { retryMs: 10000 });
+    }
+    if (last) maxGap = Math.max(maxGap, now - last);
+    starts.push(now);
+    last = now;
+    success++;
+    return { rows: [{ id: 123 }] };
+  };
+  for (let tick = 0; tick < 1440; tick++) { await monitor.poll("upbitPoll", now); now += 2500; }
+  assert.ok(limited > 0 && limited <= 12);
+  assert.ok(success >= 470 && maxGap <= 42500);
+  for (let tick = 0; tick < 400; tick++) { await monitor.poll("upbitPoll", now); now += 2500; }
+  assert.equal(monitor.status().upbitPoll.intervalMs, 2500);
 });
 
 test("sustained Upbit limits: avoid rapid relapse and catch every notice after cooldown", async t => {

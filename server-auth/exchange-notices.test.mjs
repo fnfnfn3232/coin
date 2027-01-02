@@ -5,6 +5,21 @@ import { collectExchangeNotices, collectFastExchangeNotice, collectUpbitPoll, pa
 
 const at = Date.parse("2026-12-15T10:00:00Z");
 
+test("both notice hosts respect the same cooldown; diagnostics exclude identifiers and response content", async () => {
+  let clock = 100000, rejection;
+  const calls = [];
+  const fetcher = createUpbitNoticeFetcher(async () => {
+    calls.push(clock);
+    return calls.length === 2 ? new Response("private payload", { status: 429, headers: { "Retry-After": "19" } }) : new Response("");
+  }, { now: () => clock, wait: async ms => { clock += ms; }, resumeAt: () => 103000, onLimit: row => { rejection = row; } });
+  await fetcher("https://api-manager.upbit.com/api/v1/announcements/9912345");
+  await fetcher("https://pub-info.upbit.com/api/v1/announcements?category=all&extra=secret");
+  await fetcher("https://api-manager.upbit.com/api/v1/announcements?category=trade");
+  assert.deepEqual(calls, [103000, 104200, 123200]);
+  assert.deepEqual(rejection, { at: 104200, source: "pub_info", kind: "all", previousKind: "detail", gapMs: 1200,
+    requests: 2, retryHeader: true, until: 123200 });
+});
+
 test("concurrent requests cannot burst together when Retry-After expires", async () => {
   let clock = 1000;
   const calls = [], waits = [];

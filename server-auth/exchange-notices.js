@@ -159,8 +159,9 @@ export function noticeRetryDelay(response) {
   return Math.max(10000, ms || 0);
 }
 
-export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait } = {}) {
-  const next = new Map();
+export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait, onLimit, resumeAt } = {}) {
+  let nextAt = 0, lastKind = "", lastStart = 0;
+  const starts = [];
   const pause = wait || ((ms, signal) => new Promise((resolve, reject) => {
     const done = () => { signal?.removeEventListener("abort", abort); resolve(); };
     const timer = setTimeout(done, ms);
@@ -169,19 +170,31 @@ export function createUpbitNoticeFetcher(fetcher, { now = Date.now, wait } = {})
     else signal?.addEventListener("abort", abort, { once: true });
   }));
   return async (url, options = {}) => {
-    const host = new URL(url).hostname;
+    const parsed = new URL(url), host = parsed.hostname;
     if (!["pub-info.upbit.com", "api-manager.upbit.com"].includes(host)) return fetcher(url, options);
     // A cooldown can expire for multiple waiters at once. Claim a slot only at dispatch.
     for (;;) {
-      const delay = (next.get(host) || 0) - now();
+      const delay = Math.max(nextAt, resumeAt?.() || 0) - now();
       if (delay <= 0) break;
       await pause(delay, options.signal);
     }
     options.signal?.throwIfAborted();
-    next.set(host, now() + 1200);
+    const at = now(), previousKind = lastKind, gapMs = lastKind ? at - lastStart : null;
+    const kind = /\/announcements\/[^/]+$/.test(parsed.pathname) ? "detail"
+      : parsed.searchParams.get("category") === "all" ? "all" : "trade";
+    while (starts.length && starts[0] <= at - 60000) starts.shift();
+    starts.push(at);
+    const requests = starts.length;
+    lastKind = kind;
+    lastStart = at;
+    nextAt = at + 1200;
     const response = await fetcher(url, options);
     if (response.status === 429) {
-      next.set(host, Math.max(next.get(host) || 0, now() + noticeRetryDelay(response)));
+      const limitedAt = now();
+      nextAt = Math.max(nextAt, limitedAt + noticeRetryDelay(response));
+      // Do not retain headers, notice identifiers, query strings or response bodies.
+      onLimit?.({ at: limitedAt, source: host === "pub-info.upbit.com" ? "pub_info" : "api_manager",
+        kind, previousKind, gapMs, requests, retryHeader: response.headers.has("Retry-After"), until: nextAt });
     }
     return response;
   };

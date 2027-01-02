@@ -45,8 +45,15 @@ export async function upbitAnnouncementJwt(accessKey, secretKey) {
 export class FastExchangeNotices {
   constructor(state, env, deliver, dependencies = {}) {
     this.state = state; this.env = env; this.deliver = deliver;
-    this.fetcher = dependencies.fetcher || createUpbitNoticeFetcher((...args) => fetch(...args));
     this.now = dependencies.now || Date.now;
+    this.fetcher = dependencies.fetcher || createUpbitNoticeFetcher((...args) => fetch(...args), {
+      now: this.now,
+      resumeAt: () => Math.max(this.limitHistory?.retryAt || 0, this.lastRejection?.until || 0),
+      onLimit: data => {
+        this.lastRejection = data;
+        console.warn("upbit_request_rejected", JSON.stringify(data));
+      }
+    });
     this.pollBithumb = dependencies.pollBithumb !== false;
     this.later = dependencies.setTimeout || setTimeout; this.cancel = dependencies.clearTimeout || clearTimeout;
     this.generation = 0; this.active = false; this.pending = new Map();
@@ -64,10 +71,15 @@ export class FastExchangeNotices {
 
   status() {
     const result = structuredClone(this.health);
-    const cutoff = this.now() - 86400000;
+    const now = this.now(), cutoff = now - 86400000;
     const events = this.limits || [];
     const first = events.findIndex(at => at > cutoff);
-    if (this.limits) result.upbitPoll.limitCount24h = first < 0 ? 0 : events.length - first;
+    if (this.limits) {
+      result.upbitPoll.limitCount24h = first < 0 ? 0 : events.length - first;
+      const recent = events.findLastIndex(at => at <= now - 600000);
+      result.upbitPoll.limitCount10m = events.length - recent - 1;
+    }
+    if (this.lastRejection) result.upbitPoll.lastRejection = { ...this.lastRejection };
     return result;
   }
 
@@ -135,6 +147,7 @@ export class FastExchangeNotices {
     if (!this.limits) {
       this.limitHistory = await this.state.storage.get(LIMIT_HISTORY);
       this.limits = this.limitHistory?.events || [];
+      this.lastRejection ??= this.limitHistory?.lastRejection;
     }
     if (!this.polls.has("upbitPoll")) {
       const previous = this.limitHistory;
@@ -143,7 +156,7 @@ export class FastExchangeNotices {
         const rateLimit = { last429At, rateLimitStage, retryAt };
         const waiting = retryAt > now;
         const holdUntil = previous.holdUntil || 0;
-        const intervalMs = waiting || holdUntil > now ? previous.intervalMs : FAST_INTERVAL;
+        const intervalMs = waiting || holdUntil > now - 60000 ? previous.intervalMs : FAST_INTERVAL;
         this.polls.set("upbitPoll", { failures: 0, count: 0, intervalMs, rateLimit, holdUntil });
         Object.assign(this.health.upbitPoll, rateLimit, waiting
           ? { state: "backoff", error: "upbit_rate_limited", nextAt: retryAt, intervalMs } : {});
@@ -205,6 +218,8 @@ export class FastExchangeNotices {
       if (job.intervalMs > FAST_INTERVAL && (upbit ? job.successes >= 3 && started >= (job.holdUntil || 0) : started - job.stableSince >= FAST_RECOVERY_MS)) {
         const gradual = !upbit || job.holdUntil;
         job.intervalMs = Math.max(FAST_INTERVAL, gradual ? job.intervalMs - FAST_INTERVAL : job.intervalMs / 2);
+        // Observe a full minute at each new rate after repeated rejections.
+        if (upbit && gradual) job.holdUntil = job.intervalMs > FAST_INTERVAL ? started + 60000 : 0;
         job.successes = 0;
         job.stableSince = started;
       }
@@ -225,7 +240,7 @@ export class FastExchangeNotices {
         job.holdMs = 0;
         if (recurring) {
           job.intervalMs = Math.min(20000, attemptedMs + FAST_INTERVAL);
-          job.holdMs = previous?.attemptedMs === attemptedMs && previous.holdMs
+          job.holdMs = previous?.holdMs && now - previous.holdUntil <= 120000
             ? Math.min(LIMIT_RELAPSE_MS, previous.holdMs * 2) : 120000;
         }
         job.holdUntil = job.holdMs ? now + job.holdMs : 0;
@@ -240,7 +255,7 @@ export class FastExchangeNotices {
         this.limitDirty = true;
         job.rateLimit = { last429At, retryAt: last429At + delay, rateLimitStage: error.pending ? "detail" : "feed" };
         this.limitHistory = { ...job.rateLimit, intervalMs: job.intervalMs, attemptedMs,
-          holdUntil: job.holdUntil, holdMs: job.holdMs, events: this.limits };
+          holdUntil: job.holdUntil, holdMs: job.holdMs, events: this.limits, lastRejection: this.lastRejection };
         console.warn("upbit_notice_429", JSON.stringify({ ...job.rateLimit, attemptedMs, lastIntervalMs,
           nextIntervalMs: job.intervalMs, holdUntil: job.holdUntil, retryMs: error.retryMs }));
       }

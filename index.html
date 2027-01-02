@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <!-- Refresh script hashes with: node security-policy.cjs --write -->
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-ridKs88NVirkoVglpKpe/fEQIJP8a4THA+GQ9lb0k08='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6VRsk7y2JUy1BzT/IYaYHBXEFKj/12C4opNLaij0iMQ=' 'sha256-eD2w8urRsoTUMXBlfU0anRGYRl0ibTMyuEV8CHVt+Sw='; script-src-attr 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://coin-board-auth.dlatl20000.workers.dev" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -15125,12 +15125,18 @@
           const upbit = live ? "실시간 연결됨" : pollLabel(fast?.upbitPoll);
           const socketError = stream?.error ? ` · WebSocket: ${upbitErrors[stream.error] || "연결 확인 필요"}` : "";
           const limit = fast?.upbitPoll;
-          const lastLimit = (Number.isInteger(limit?.limitCount24h) ? ` · 최근 24시간 고속 조회 429 ${limit.limitCount24h}회` : "")
+          const rejected = limit?.lastRejection;
+          const requestKind = kind => ({ all: "전체 목록", trade: "거래 목록", detail: "본문" })[kind] || "기록 없음";
+          const diagnosis = rejected ? ` · 최근 제한 ${monitorTime(rejected.at)} (${rejected.source === "pub_info" ? "기본" : "예비"} 주소, ${requestKind(rejected.kind)})`
+            + (Number.isFinite(rejected.gapMs) ? ` · 직전 ${requestKind(rejected.previousKind)} 요청 후 ${(rejected.gapMs / 1000).toFixed(1)}초` : "")
+            + ` · 당시 1분간 공지 요청 ${rejected.requests}회 · 재시도 시간 지정 ${rejected.retryHeader ? "있음" : "없음"}` : "";
+          const lastLimit = (Number.isInteger(limit?.limitCount10m) ? ` · 고속 조회 429 최근 10분 ${limit.limitCount10m}회` : "")
+            + (Number.isInteger(limit?.limitCount24h) ? ` · 최근 24시간 고속 조회 429 ${limit.limitCount24h}회` : "")
             + (limit?.last429At ? ` · 마지막 429(${limit.rateLimitStage === "detail" ? "본문" : "목록"}) ${monitorTime(limit.last429At)} · 당시 재시도 가능 ${monitorTime(limit.retryAt)}` : "");
           const lastCheck = poll => poll?.checkedAt ? ` · ${monitorTime(poll.checkedAt)}` : "";
           const polling = ["polling", "backoff"].includes(limit?.state);
           document.getElementById("upbitNoticeAdminStatus").textContent = !status.enabled && !live && !polling ? "" :
-            `업비트: ${upbit}${live ? (stream.lastMessageAt ? ` · 마지막 공지 ${monitorTime(stream.lastMessageAt)}` : "") : lastCheck(fast?.upbitPoll)}${socketError}${lastLimit}`;
+            `업비트: ${upbit}${live ? (stream.lastMessageAt ? ` · 마지막 공지 ${monitorTime(stream.lastMessageAt)}` : "") : lastCheck(fast?.upbitPoll)}${socketError}${lastLimit}${diagnosis}`;
           const source = status.exchangeSources?.upbit;
           const delayed = source && (source.error || !source.checkedAt || Date.now() - source.checkedAt > 180000);
           const collection = status.connected && status.exchangeNoticeVersion ? ` · 업비트 공지 ${!source ? "대기 중" : delayed ? "수집 지연" : "수집 중"}` : "";
